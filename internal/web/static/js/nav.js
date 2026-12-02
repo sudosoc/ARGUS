@@ -31,6 +31,11 @@
     { id: "g-analysis", label: "Analysis", icon: "graph", tabs: ["graph", "findings"] },
     { id: "g-case", label: "Case file", icon: "shield", tabs: ["evidence", "reports"] },
   ];
+  /** Append sections to a page that was defined by an earlier script (a section belongs where a person looks for it, not where it was written). */
+  UI.extendTab = function extendTab(id, sections) {
+    const t = TABS.find((x) => x.id === id);
+    if (t) for (const s of sections) if (!t.sections.some((x) => x.id === s.id)) t.sections.push(s);
+  };
   UI.TAB_ORDER = UI.GROUPS.flatMap((g) => g.tabs);
   const groupOf = (tab) => UI.GROUPS.find((g) => g.tabs.includes(tab)) || UI.GROUPS[0];
   const ordered = () => [...TABS].sort((a, b) => UI.TAB_ORDER.indexOf(a.id) - UI.TAB_ORDER.indexOf(b.id));

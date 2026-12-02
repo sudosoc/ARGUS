@@ -173,7 +173,7 @@
   };
 
   const relations = {
-    id: "relations", label: "Connections", icon: "network", group: "Public accounts", always: true, count: (M) => rels(M).length,
+    id: "relations", label: "Mentions, replies & forwards", icon: "network", group: "Public accounts", always: true, count: (M) => rels(M).length,
     render(page, M) {
       const r = rels(M);
       if (!r.length) { none(page, "No connections", "Connections come from the public posts that were copied (mentions, replies, forwards) and from the accounts each profile names.", "tick an optional posts collector."); return; }
@@ -184,7 +184,7 @@
   };
 
   const proof = {
-    id: "evidence", label: "Evidence", icon: "file", group: "Traceability", always: true, count: (M) => evidence(M).length,
+    id: "evidence", label: "Account evidence", icon: "file", group: "Traceability", always: true, count: (M) => evidence(M).length,
     render(page, M) {
       const e = evidence(M);
       if (!e.length) { none(page, "No pages were recorded", "Every page ARGUS reads for the profile cards and the posts collectors is recorded here with its time, access result and SHA-256.", "run an investigation with the profile card collector."); return; }

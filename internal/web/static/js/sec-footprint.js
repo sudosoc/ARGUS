@@ -20,7 +20,7 @@
       page.append(K.findings("What the sites say about themselves", "globe", list, { empty: "No website findings. Give a domain (or an e-mail on your own domain) to read its site, contacts, people and published metadata." }));
     } };
 
-  const publicAccounts = { id: "accounts", label: "Public accounts", icon: "user", group: "Digital footprint", count: (M) => M.accounts.length,
+  const publicAccounts = { id: "accounts", label: "Username scan results", icon: "user", group: "Digital footprint", count: (M) => M.accounts.length,
     render(page, M) {
       const by = new Map();
       for (const f of M.accounts) { const k = f.module === "social" ? UI.cat(f.category).label : "Deep profile"; by.set(k, (by.get(k) || 0) + 1); }
@@ -144,5 +144,8 @@
   const collectors = K.section("collectors", "Social collectors & frameworks", "user", (M) => M.hits.filter((f) => f.category === "social-scraper" || f.category === "osint-framework"), { group: "Social profiles",
     intro: "Output of the optional social-media collectors (facebook-scraper, instagram-osint, Insta OSINT Engine, open-nami, The 3rd Eye) and of SpiderFoot. The complete raw output of each run is under Evidence → Collection coverage.",
     empty: "None of these tools ran.", unlock: "install the tool, and for The 3rd Eye turn on the Google API key in API settings." });
-  UI.defineTab({ id: "footprint", label: "Footprint", icon: "globe", count: (M) => M.accounts.length, sections: [collectors, webPresence, publicAccounts, historical, reuse, mentions, cached, platforms, analysis, connections, activity, interactions, cross] });
+  UI.defineTab({ id: "footprint", label: "Footprint", icon: "globe", count: (M) => M.accounts.length, sections: [collectors, webPresence, publicAccounts, historical, reuse, mentions, cached, platforms] });
+  // The social-profile sections are about accounts, so they live on the Accounts page (Subject group).
+  analysis.label = "Profile analysis"; connections.label = "Declared links"; activity.label = "Activity events (no text)"; interactions.label = "Social circle & developer traces";
+  UI.extendTab("accounts", [analysis, connections, activity, interactions, cross]);
 })();
