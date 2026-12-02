@@ -62,6 +62,8 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 		hosts = []string{host}
 	}
 	sp := &spacer{}
+	var lastHost string
+	var lastCode int
 	for _, h := range hosts {
 		if !sp.wait(ctx) {
 			return nil, "", ""
@@ -76,6 +78,7 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 			return nil, "", h + " refused the request (HTTP " + itoa(status) + "): not collected"
 		}
 		if !ok || acct.ID == "" {
+			lastHost, lastCode = h, status
 			continue
 		}
 		if acct.Noindex {
@@ -121,6 +124,18 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 			}
 		}
 		return out, acct.URL, ""
+	}
+	if len(hosts) == 1 {
+		why := "no account with this name"
+		switch {
+		case lastCode == 0:
+			why = "the server could not be reached"
+		case lastCode == 401 || lastCode == 403:
+			why = "the server does not answer lookups without signing in (HTTP " + itoa(lastCode) + ")"
+		case lastCode != 404:
+			why = "the server answered HTTP " + itoa(lastCode)
+		}
+		return nil, "", lastHost + ": " + why + " (Mastodon names are written name@server)"
 	}
 	return nil, "", "no account with this name on the largest Mastodon servers (name@server finds one elsewhere)"
 }
