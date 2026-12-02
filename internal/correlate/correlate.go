@@ -6,8 +6,9 @@
 //
 // Every signal has a weight (how convincing it would be alone), a source (what each side was read from, with evidence ids)
 // and a reason in words. Independent signals combine; contrary evidence lowers the result. Two things are never done:
-// similarity alone is never listed as a match (a copied picture, name and bio is also what an impersonation looks like), and
-// writing style never counts for more than a little. The strongest signal is the owners' own statement: each account
+// similarity alone never makes a pair "likely" or "the same" (a copied picture, name and bio is also what an impersonation
+// looks like), a shared username with no picture, link, mention or identifier behind it is not listed at all, and writing
+// style never counts for more than a little. The strongest signal is the owners' own statement: each account
 // pointing at the other.
 package correlate
 
@@ -392,6 +393,10 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	if c.Score < minListed && !crossRef {
 		return c, false
 	}
+	// A shared username with nothing else behind it is not a lead: the same handle belongs to different people on many sites.
+	if handleOnly(c.Signals) {
+		return c, false
+	}
 	switch {
 	case c.Score >= 0.85 && strong:
 		c.Verdict = "same"
@@ -409,6 +414,21 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 		return c.Signals[i].Weight > c.Signals[j].Weight
 	})
 	return c, true
+}
+
+// handleOnly says that a pair shares a username and nothing that ties it to one owner: no picture, link, explicit mention or
+// identifier. A name or a writing habit does not make up for that.
+func handleOnly(sig []models.CorrSignal) bool {
+	handle := false
+	for _, s := range sig {
+		switch s.Kind {
+		case "cross-reference", "identifier", "image", "link":
+			return false
+		case "username":
+			handle = true
+		}
+	}
+	return handle
 }
 
 // claims reports whether x names y among the accounts it says are the owner's, and whether that claim is confirmed.
