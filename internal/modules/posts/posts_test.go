@@ -261,7 +261,7 @@ func TestScanEmitsOneFindingPerAccountWithItems(t *testing.T) {
 }
 
 const igJSON = `{"user":"lhassan","profile":{"userid":123,"username":"lhassan","full_name":"Layla Hassan","biography":"Security engineer. Mail: layla@example-lab.org","followers":1200,"followees":300,"mediacount":87,"igtvcount":2,"is_private":false,"is_verified":true,"external_url":"https://layla.example","business_category_name":"Education","is_business_account":true,"profile_pic_url":"https://cdn.example/p.jpg","has_public_story":true},
-"posts":[{"shortcode":"AbC1","date":"2026-05-01T10:00:00Z","caption":"Conference day #dfir with @sam.example https://example.org/talk","hashtags":["DFIR"],"mentions":["sam.example"],"likes":55,"comments":4,"url":"https://cdn.example/1.jpg","is_video":false,"typename":"GraphImage","mediacount":1,"location":{"name":"Cairo, Egypt","lat":30.04,"lng":31.23},"tagged":["omar.example"]},
+"posts":[{"shortcode":"AbC1","date":"2026-05-01T10:00:00Z","caption":"Conference day #dfir with @sam.example https://example.org/talk","hashtags":["DFIR"],"mentions":["sam.example"],"likes":55,"comments":4,"url":"https://cdn.example/1.jpg","more_media":["https://cdn.example/1b.jpg","https://cdn.example/1c.jpg"],"is_video":false,"typename":"GraphImage","mediacount":1,"location":{"name":"Cairo, Egypt","lat":30.04,"lng":31.23},"tagged":["omar.example"]},
 {"shortcode":"AbC2","date":"2026-04-01T10:00:00Z","caption":"","hashtags":[],"mentions":[],"likes":9,"comments":0,"url":"https://cdn.example/2.jpg","is_video":true,"typename":"GraphVideo","accessibility_caption":"Photo of a stage with a screen"}],"partial":"rate_limited"}`
 
 func TestInstagramParse(t *testing.T) {
@@ -273,7 +273,7 @@ func TestInstagramParse(t *testing.T) {
 		t.Fatalf("items %d note %q", len(r.Items), r.Note)
 	}
 	p := r.Items[0]
-	if p.URL != "https://www.instagram.com/p/AbC1/" || p.Tags[0] != "dfir" || len(p.Mentions) != 2 || p.Place != "Cairo, Egypt" || p.Lat != 30.04 || len(p.Links) != 1 || p.Likes != 55 {
+	if p.URL != "https://www.instagram.com/p/AbC1/" || p.Tags[0] != "dfir" || len(p.Mentions) != 2 || len(p.Media) != 3 || p.Place != "Cairo, Egypt" || p.Lat != 30.04 || len(p.Links) != 1 || p.Likes != 55 {
 		t.Errorf("post %+v", p)
 	}
 	if !strings.Contains(r.Items[1].Text, "stage with a screen") {

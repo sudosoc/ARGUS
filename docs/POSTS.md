@@ -18,7 +18,7 @@ On the command line name them: `argus -u someone -modules postsgithub,postsblues
 * **Bluesky:** up to 200 posts and replies from the public feed, shares marked as shares.
 * **GitHub:** public activity (commit messages, issues, pull requests, comments, stars) and the public repositories with their topics.
 * **Instagram (through Instaloader):** the public profile (name, bio, picture, link, followers, verified, business category) and up to 24 recent posts
-  (`ARGUS_INSTAGRAM_POSTS`, at most 200) with caption, tags, tagged people, likes, comments and the **location the person tagged**, which also feeds the
+  (`ARGUS_INSTAGRAM_POSTS`, at most 200) with caption, tags, tagged people, all the pictures of a multi-picture post, likes, comments and the **location the person tagged**, which also feeds the
   Movement view. It never signs in: the helper runs in a clean environment with no session or cookie and never reads stories, highlights or followers.
   Instagram often refuses visitors; the first refusal stops it and is recorded. A private account gives only its public card.
 * **Reddit:** public posts and comments, when Reddit shows them to a visitor without an account. Reddit often refuses, and then the
@@ -40,7 +40,7 @@ Each place's result, including why it is partial or empty, is in **Posts → Sou
 
 * **Posts → Posts:** the copied items, searchable, with the original link.
 * **Posts → Sources:** what came from each account and why anything is missing.
-* **Posts → Activity:** items per month, hour and day of the week, what kinds of items they are.
+* **Posts → Activity:** items per month, hour and day of the week, what kinds of items they are, and how much reaction they get (average likes and replies, the most liked).
 * **Posts → Topics & people:** most used tags and subjects, who they reply to, share and mention, sites they link to, languages written
   and measurable writing habits (length, links, questions, emoji, capitals).
 * The Insights brief mentions how much was copied and what was written about most; languages written feed the persona.

@@ -205,6 +205,7 @@ type Content struct {
 	Interactions []Labelled    `json:"interactions,omitempty"` // accounts the person talks to or shares
 	Domains      []Labelled    `json:"domains,omitempty"`
 	Style        *WritingStyle `json:"style,omitempty"`
+	Engagement   *Engagement   `json:"engagement,omitempty"`
 	First        string        `json:"first,omitempty"`
 	Last         string        `json:"last,omitempty"`
 	Notes        []string      `json:"notes,omitempty"`
@@ -225,4 +226,13 @@ type WritingStyle struct {
 	EmojiShare    float64 `json:"emoji_share"`
 	ShoutShare    float64 `json:"shout_share"` // items mostly in capitals
 	ReplyShare    float64 `json:"reply_share"` // of authored items, how many answer someone
+}
+
+// Engagement is how much reaction the person's items get, where the place shows it.
+type Engagement struct {
+	AvgLikes   float64 `json:"avg_likes"`
+	AvgReplies float64 `json:"avg_replies"`
+	TopURL     string  `json:"top_url,omitempty"` // the most liked item
+	TopLikes   int     `json:"top_likes,omitempty"`
+	Items      int     `json:"items"` // how many items showed a count
 }

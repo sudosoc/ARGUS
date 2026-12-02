@@ -118,6 +118,7 @@ type igPost struct {
 		Lat  float64 `json:"lat"`
 		Lng  float64 `json:"lng"`
 	} `json:"location"`
+	More      []string `json:"more_media"`
 	Tagged    []string `json:"tagged"`
 	Sponsored bool     `json:"sponsored"`
 	Pinned    bool     `json:"pinned"`
@@ -244,6 +245,11 @@ func parseInstagram(out []byte, name, profileURL string, runErr error, timedOut 
 		post.Mentions = append(post.Mentions, p.Tagged...) // people tagged in the picture
 		if p.URL != "" {
 			post.Media = []string{p.URL}
+		}
+		for _, m := range p.More {
+			if len(post.Media) < maxMedia && m != p.URL {
+				post.Media = append(post.Media, m)
+			}
 		}
 		if p.Location != nil {
 			post.Place, post.Lat, post.Lon = p.Location.Name, p.Location.Lat, p.Location.Lng
