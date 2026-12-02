@@ -1481,6 +1481,13 @@
 "{}/{} reachable": "{}/{} متاح",
 "{}–{} of {}": "{}–{} من {}",
 "· strong lead": "· خيط قوي",
+"main search": "البحث الأساسي",
+"followed lead": "خيط متابَع",
+"sign-in wall": "حائط تسجيل دخول",
+"rate limited": "تقييد معدل الطلبات",
+"blocked": "محجوب",
+"unreachable": "تعذر الوصول",
+"other error": "خطأ آخر",
 "· weak lead": "· خيط ضعيف"
 };
   // Short labels on chips (the type of an input or of a value).
