@@ -132,7 +132,8 @@ Instagram via `instagram.py` run with the Instaloader venv's python in a **clean
 - **Compare people**: pictures side by side, weighted signals for and against, account-level correlations, advice; the resolver keeps same-platform accounts apart so "may be the same person" is shown, not merged.
 - **Accounts / correlations / history / evidence** (`docs/ACCOUNTS.md`): see section 5; weights: cross-reference both ways 0.95 (one way 0.55, confirmed 0.8), identifiers 0.85–0.9, shared personal site 0.5
   (link page 0.6, shop 0.2), same picture 0.5 / near 0.3 (default avatars ignored), handle 0.15–0.4 by length, name 0.3/0.15, against 0.2, writing ≤ 0.25; score cap 0.99; without an owner statement or shared
-  identifier/site a pair is never "likely/same"; writing alone never lists a pair.
+  identifier/site a pair is never "likely/same"; writing alone never lists a pair;
+  a same-username pair with no cross-reference, identifier, picture or link is **not listed** (`correlate.handleOnly`), whatever the handle length or names.
 - **Posts** tab: feed (search), sources (why partial), activity (months/hours/weekdays/engagement), topics & people; protected topics excluded from analysis (raw posts shown as evidence).
 - **Exports**: `evidence` (JSON package, schema `argus.evidence/1`) and `accounts` (CSV) in addition to the usual formats.
 - **Insights and exports never include what `sensitive` withholds.**
@@ -152,10 +153,13 @@ Instagram via `instagram.py` run with the Instaloader venv's python in a **clean
 - X/Twitter is not read (needs JavaScript/sign-in). Facebook/Instagram mostly show sign-in walls to visitors.
 - `profilecard` produces many "coverage gap" entries when a site walls it (up to ~40 per username); consider grouping them in the UI.
 - The UI has many tabs; consolidation is wanted (see the user's note about crowding).
+- `live-check.sh` also looks for Go in `~/.local/go` and `/usr/local/go`, and prints the last console lines of a failed run (without this it
+  silently fell back to an old installed binary on the user's machine and every run failed with no reason).
 - Live check (2026-12-02, user's WSL) showed: readers for Telegram (channel 9M followers, 80 posts), Instagram (Instaloader, 24 posts) and Threads work; a bare username
   (e.g. `telegram`) matches *different people* on ~20 sites, so correlations between them are noise (130-230 pairs "possible 49%"). Fixed: names that only contain the handle
-  no longer count as a name signal; "User not found" titles served with HTTP 200 are now not_found. Still to do: do not list handle-only pairs at all unless the handle is long
-  or there is another signal; group the per-site "coverage gap" rows; show Reddit 403 / Facebook 400 as "blocked" once, not per page.
+  no longer count as a name signal; "User not found" titles served with HTTP 200 are now not_found. Handle-only pairs are now dropped (done). Coverage gaps are grouped in the Coverage view: one line per search (main or followed
+  lead), inside it one row per site and kind (blocked / sign-in wall / rate limited / unreachable), pages on demand (done). A short (≤4) or common typed username/alias is warned about before the run (`plan.UsernameWarnings`:
+  plan drawer, `-plan`, CLI run) (done). Was to do: group the per-site "coverage gap" rows; show Reddit 403 / Facebook 400 as "blocked" once, not per page.
 - Plan 333 (private) holds the agreed next integrations and ideas; open it only on his word.
 
 ## 10. Where things are documented

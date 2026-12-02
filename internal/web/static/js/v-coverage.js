@@ -9,6 +9,35 @@
 
   const stat = (n, l, warn) => el("div", { class: "kpi static" + (warn ? " warn" : "") }, el("span", { class: "n num", text: UI.n(n) }), el("span", { class: "l", text: l }));
 
+  // the site a failed check was reading, without the name of the collector's view of it
+  const siteOf = (f) => (f.source || f.module || "unknown").replace(/ (profile card|public posts|posts|channel)$/i, "");
+
+  function kindOf(error) {
+    const e = (error || "").toLowerCase();
+    if (/sign-in|sign in|without an account/.test(e)) return "sign-in wall";
+    if (/too many requests|rate.?limit|429/.test(e)) return "rate limited";
+    if (/refused|blocked|bot check|http (400|401|403|451|999)/.test(e)) return "blocked";
+    if (/could not be reached|timeout|timed out|no such host|connection/.test(e)) return "unreachable";
+    return "other error";
+  }
+
+  function tally(list) {
+    const n = {};
+    for (const f of list) { const k = kindOf(f.error); n[k] = (n[k] || 0) + 1; }
+    return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${UI.tr ? UI.tr(k) : k}: ${c}`).join(" · ");
+  }
+
+  // built when opened, so thousands of rows stay fast
+  function lazyDetails(summary, build) {
+    const det = el("details", { class: "gap" }, el("summary", {}, UI.icon("chevron", "caret"), ...summary));
+    det.addEventListener("toggle", () => {
+      if (!det.open || det.dataset.built) return;
+      det.dataset.built = "1";
+      det.append(...build());
+    });
+    return det;
+  }
+
   function coverage() {
     const S = UI.S, root = $("tab-coverage");
     root.replaceChildren();
@@ -81,21 +110,25 @@
     // ---- gaps
     const gp = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("alert"), "Coverage gaps", el("span", { class: "count" + (fails.length ? " warn" : ""), text: String(fails.length) })));
     if (!fails.length) gp.append(el("p", { class: "hint", text: "Every check that ran completed." }));
-    const byMod = {};
-    for (const f of fails) (byMod[f.module] = byMod[f.module] || []).push(f);
-    for (const [m, list] of Object.entries(byMod).sort((a, b) => b[1].length - a[1].length)) {
-      const reasons = {};
-      for (const f of list) { const r = UI.clip((f.error || "unknown").replace(/\d+/g, "#"), 70); reasons[r] = (reasons[r] || 0) + 1; }
-      const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([r, n]) => `${n}× ${r}`).join(" · ");
-      const det = el("details", { class: "gap" }, el("summary", {}, UI.icon("chevron", "caret"), el("span", { class: "tag mod", text: m }), el("b", { class: "num", text: UI.n(list.length) }), el("span", { class: "muted gap-why", text: top })));
-      const kv = el("dl", { class: "kv" });
-      // every gap is listed (built when the group is opened, so thousands stay fast)
-      det.addEventListener("toggle", () => {
-        if (!det.open || kv.childElementCount) return;
-        for (const f of list) kv.append(el("dt", { text: f.source }), el("dd", { text: (f.error || "") + (f.via ? "  (via " + f.via + ")" : "") }));
-      });
-      det.append(kv);
-      gp.append(det);
+    // one line per search (the question itself, then each followed lead); inside it a site that refused is listed once,
+    // however many pages or collectors hit the same wall
+    const bySearch = {};
+    for (const f of fails) (bySearch[f.via || ""] = bySearch[f.via || ""] || []).push(f);
+    for (const [via, list] of Object.entries(bySearch).sort((a, b) => (a[0] ? 1 : 0) - (b[0] ? 1 : 0) || b[1].length - a[1].length)) {
+      gp.append(lazyDetails([el("span", { class: "tag mod", text: via ? "followed lead" : "main search" }), via ? el("span", { class: "mono", text: via }) : null,
+        el("b", { class: "num", text: UI.n(list.length) }), el("span", { class: "muted gap-why", text: tally(list) })], () => {
+        const bySite = {};
+        for (const f of list) { const k = siteOf(f) + "\n" + kindOf(f.error); (bySite[k] = bySite[k] || []).push(f); }
+        return Object.entries(bySite).sort((a, b) => b[1].length - a[1].length).map(([k, rows]) => {
+          const [site, kind] = k.split("\n");
+          return lazyDetails([el("b", { text: site }), el("span", { class: "tag bad", text: kind }),
+            el("span", { class: "num", text: UI.n(rows.length) }), el("span", { class: "muted gap-why", text: UI.clip(rows[0].error || "unknown", 90) })], () => {
+            const kv = el("dl", { class: "kv" });
+            for (const f of rows) kv.append(el("dt", { text: f.source }), el("dd", { text: f.module + ": " + (f.error || "") }));
+            return [kv];
+          });
+        });
+      }));
     }
     root.append(gp);
 

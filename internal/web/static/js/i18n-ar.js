@@ -1481,6 +1481,15 @@
 "{}/{} reachable": "{}/{} متاح",
 "{}–{} of {}": "{}–{} من {}",
 "· strong lead": "· خيط قوي",
+"main search": "البحث الأساسي",
+"followed lead": "خيط متابَع",
+"sign-in wall": "حائط تسجيل دخول",
+"rate limited": "تقييد معدل الطلبات",
+"blocked": "محجوب",
+"unreachable": "تعذر الوصول",
+"other error": "خطأ آخر",
+"The username “{}” is common: accounts found under it on other sites are probably different people. Add a name, an e-mail or a link, and check each account yourself.": "اسم المستخدم «{}» شائع: الحسابات الموجودة بيه على المواقع التانية غالبًا لناس مختلفين. ضيف اسم أو بريد أو رابط، وراجع كل حساب بنفسك.",
+"The username “{}” is short: accounts found under it on other sites are probably different people. Add a name, an e-mail or a link, and check each account yourself.": "اسم المستخدم «{}» قصير: الحسابات الموجودة بيه على المواقع التانية غالبًا لناس مختلفين. ضيف اسم أو بريد أو رابط، وراجع كل حساب بنفسك.",
 "· weak lead": "· خيط ضعيف"
 };
   // Short labels on chips (the type of an input or of a value).

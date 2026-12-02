@@ -15,6 +15,13 @@ QUICK=0; [[ "${1:-}" == "--quick" ]] && QUICK=1
 UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
+# The installer puts Go in ~/.local/go (or /usr/local/go), which is often not on PATH: find it there too.
+if ! command -v go >/dev/null 2>&1; then
+  for d in "$HOME/.local/go/bin" /usr/local/go/bin; do
+    [[ -x "$d/go" ]] && { PATH="$PATH:$d"; break; }
+  done
+fi
+
 echo "== environment"
 echo "date:     $(date -u +%FT%TZ)"
 echo "system:   $(uname -srm)$(grep -qi microsoft /proc/version 2>/dev/null && echo '  (WSL)')"
@@ -103,7 +110,9 @@ run() { # run LABEL ARGS...
   echo; echo "== $label"
   local dir="$WORK/out-$RANDOM"; mkdir -p "$dir"
   timeout 240 "$ARGUS" "$@" -no-pivot -o "$dir" -formats json -no-color >"$dir/console.txt" 2>&1
-  echo "  exit code $?   ($(wc -l <"$dir/console.txt") console lines)"
+  local rc=$?
+  echo "  exit code $rc   ($(wc -l <"$dir/console.txt") console lines)"
+  [[ $rc != 0 ]] && tail -n 8 "$dir/console.txt" | sed 's/^/  | /'
   summ "$dir"
 }
 

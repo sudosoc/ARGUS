@@ -40,7 +40,7 @@ was read from, with evidence ids) and a **reason** in words:
 
 Independent signals combine; contrary evidence lowers the result; the score never reaches 100%. **Similarity alone is not proof of identity**:
 without something the owner stated (a cross-reference, a shared identifier, a shared personal site or link page) a pair is never "likely" or "the same"; writing
-style alone never lists a pair; a lone likeness stays "possible" or "weak". Every correlation carries this caveat.
+style alone never lists a pair; **a pair that shares a username and no picture, link, mention or identifier is not listed at all** (a name or writing habit does not make up for it); a lone likeness stays "possible" or "weak". Every correlation carries this caveat.
 
 ## Connections (`Relations`)
 

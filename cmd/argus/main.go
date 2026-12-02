@@ -226,10 +226,16 @@ func run() int {
 			return 2
 		}
 		printPlan(run, skipped)
+		for _, w := range plan.UsernameWarnings(target.Username, target.Alias) {
+			fmt.Println("Warning: " + w)
+		}
 		return 0
 	}
 
 	ui.Banner(engine.Version)
+	for _, w := range plan.UsernameWarnings(target.Username, target.Alias) {
+		fmt.Fprintln(os.Stderr, "Warning: "+w)
+	}
 	eng.OnFinding = ui.Finding
 	eng.OnProgress = ui.Progress
 	eng.OnModule = func(l engine.ModuleLive) {

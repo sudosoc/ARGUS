@@ -160,7 +160,7 @@ func TestWritingStyleIsOnlyEverASmallAddition(t *testing.T) {
 	if len(cs) != 0 {
 		t.Errorf("writing alone must not list a pair: %+v", cs)
 	}
-	// with a second likeness it is added, but small
+	// with real evidence behind the pair it is added, but small
 	rep.Accounts[0].Handle, rep.Accounts[1].Handle = "layla_dfir", "layla_dfir"
 	rep.Accounts[0].Key, rep.Accounts[1].Key = "mastodon:layla_dfir", "bluesky:layla_dfir"
 	for i := range rep.Posts {
@@ -170,6 +170,9 @@ func TestWritingStyleIsOnlyEverASmallAddition(t *testing.T) {
 		if rep.Posts[i].Handle == "b" {
 			rep.Posts[i].Handle = "layla_dfir"
 		}
+	}
+	for i := 0; i < 2; i++ {
+		rep.Accounts[i].Links = []models.Link{{URL: "https://layla.example/", Kind: "own-site"}}
 	}
 	// both accounts now collide on one key for the style index; give them distinct platforms (already) and check the signal
 	cs, _ = Run(rep)
@@ -181,9 +184,6 @@ func TestWritingStyleIsOnlyEverASmallAddition(t *testing.T) {
 		if s.Kind == "writing" && s.Weight > 0.25 {
 			t.Errorf("writing weighs at most 0.25: %+v", s)
 		}
-	}
-	if c.Verdict == "likely" || c.Verdict == "same" {
-		t.Errorf("%+v", c)
 	}
 }
 
@@ -264,5 +264,28 @@ func TestNamesThatOnlyContainTheHandleAreNotANameMatch(t *testing.T) {
 	cs, _ := Run(rep)
 	if c := find(cs, "campsite:telegram", "deviantart:telegram"); c != nil && hasKind(c, "name") {
 		t.Errorf("names that match only through the handle must not count as a name signal: %+v", c)
+	}
+}
+
+func TestAPairSharingOnlyTheUsernameIsNotListed(t *testing.T) {
+	two := func(mut func(*models.Account)) []models.Correlation {
+		rep := &models.Report{Accounts: []models.Account{
+			acct("Instagram", "layla_hassan_eg", mut),
+			acct("TikTok", "layla_hassan_eg", mut),
+		}}
+		cs, _ := Run(rep)
+		return cs
+	}
+	if cs := two(nil); len(cs) != 0 {
+		t.Errorf("a long handle alone must not be listed: %+v", cs)
+	}
+	if cs := two(func(a *models.Account) { a.Name = "Layla Hassan" }); len(cs) != 0 {
+		t.Errorf("a handle and a name are still not evidence of one owner: %+v", cs)
+	}
+	if cs := two(func(a *models.Account) { a.Emails = []string{"layla@example.org"} }); len(cs) != 1 {
+		t.Errorf("a shared identifier lists the pair: %+v", cs)
+	}
+	if cs := two(func(a *models.Account) { a.Links = []models.Link{{URL: "https://layla.example/", Kind: "own-site"}} }); len(cs) != 1 {
+		t.Errorf("a shared personal site lists the pair: %+v", cs)
 	}
 }
