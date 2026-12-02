@@ -455,6 +455,10 @@ install_extras() {
     py_install facebook-scraper facebook-scraper lxml_html_clean || true
     # Instaloader reads the public part of an Instagram account without signing in (the postsinstagram collector; opt-in).
     py_install instaloader instaloader || true
+    # Optional tools of the opt-in module "syswrapopt" (each in its own virtualenv; they run only when you choose that module).
+    py_install socialscan socialscan || true
+    py_install yt-dlp yt-dlp || true
+    py_install gallery-dl gallery-dl || true
   else
     warn "no usable Python >= 3.10 with venv support: skipping maigret, sherlock, holehe and h8mail"
   fi
@@ -478,6 +482,19 @@ install_extras() {
        && $PRIV install -m 0755 "$TMP/gobin/subfinder" "$BIN_DIR/subfinder"; then ok "installed subfinder"
     else warn "could not install subfinder (optional: go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest)"; fi
   fi
+
+  # ProjectDiscovery tools (MIT, Go): dnsx resolves the typed domain, httpx probes its web front, katana crawls a little of it.
+  local pd mod
+  for pd in dnsx:github.com/projectdiscovery/dnsx/cmd/dnsx httpx:github.com/projectdiscovery/httpx/cmd/httpx katana:github.com/projectdiscovery/katana/cmd/katana; do
+    mod="${pd#*:}"; pd="${pd%%:*}"
+    if have "$pd"; then ok "$pd already installed"
+    elif [[ -n "$GO_BIN" ]]; then
+      info "installing $pd with go install (optional, may take a few minutes)"
+      if PATH="$(dirname "$GO_BIN"):$PATH" GOBIN="$TMP/gobin" retry 2 "$GO_BIN" install "$mod@latest" >/dev/null 2>&1 \
+         && $PRIV install -m 0755 "$TMP/gobin/$pd" "$BIN_DIR/$pd"; then ok "installed $pd"
+      else warn "could not install $pd (optional: go install $mod@latest)"; fi
+    fi
+  done
 }
 
 # --------------------------------------------------------------------- PATH --

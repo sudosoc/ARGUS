@@ -4,10 +4,12 @@
 package syswrap
 
 import (
+	"context"
 	"os"
 	"strings"
 	"time"
 
+	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -29,6 +31,9 @@ type Tool struct {
 	// The key is passed in the environment variable of that provider; when the provider is
 	// disabled or has no key the tool is skipped and the run says so.
 	APIProvider string
+
+	// Guard returns a reason not to run the tool at all (for example robots.txt closes the site to crawlers); "" means go ahead.
+	Guard func(ctx context.Context, c *httpx.Client, in Inputs) string
 
 	ArgsDir  func(in Inputs, dir string) [][]string
 	ParseDir func(in Inputs, dir, stdout string) []models.Finding

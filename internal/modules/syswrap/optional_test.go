@@ -1,0 +1,97 @@
+// Copyright (C) 2026 Seif, SUDOSOC
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package syswrap
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/sudosoc/argus/internal/models"
+)
+
+// The socialscan sample has the shape of a real run (see optional.go): strings "True"/"False", and success "False" on a failed check.
+const socialscanSample = `{"nobody": [
+ {"platform":"Instagram","query":"nobody","available":"False","valid":"True","success":"True","message":""},
+ {"platform":"Reddit","query":"nobody","available":"True","valid":"True","success":"True","message":""},
+ {"platform":"Tumblr","query":"nobody","available":"False","valid":"False","success":"False","message":"ClientConnectorDNSError"}]}`
+
+func TestSocialscanCountsOnlyChecksThatWorked(t *testing.T) {
+	fs := parseSocialscan(Inputs{Username: "nobody"}, socialscanSample)
+	if len(fs) != 1 {
+		t.Fatalf("one finding expected, got %d", len(fs))
+	}
+	d := fs[0].Details
+	if d["taken"] != "Instagram (nobody)" || d["free"] != "Reddit (nobody)" || d["not checked"] != "1" {
+		t.Errorf("a failed check must not count as taken: %+v", d)
+	}
+	if got := parseSocialscan(Inputs{}, `{"x":[{"platform":"A","query":"x","available":"False","success":"False"}]}`); got != nil {
+		t.Errorf("only failed checks must give nothing, got %+v", got)
+	}
+}
+
+func TestGalleryDlErrorBecomesAGap(t *testing.T) {
+	out := `[[-1, {"error": "HttpError", "message": " ProxyError: 403 Forbidden"}]]`
+	fs := parseGalleryDl(Inputs{Username: "x"}, []string{"-j", "https://imgur.com/user/x"}, out)
+	if len(fs) != 1 || fs[0].Status != models.StatusError || !strings.Contains(fs[0].Details["error"], "403") {
+		t.Errorf("an error message must be reported as a gap, got %+v", fs)
+	}
+}
+
+func TestGalleryDlListsFilesWithoutDownloading(t *testing.T) {
+	out := `[[2, {"category":"flickr","username":"ann"}], [3, "https://live.example/a.jpg", {"category":"flickr","username":"ann","date":"2025-03-01 10:00:00"}],
+ [3, "https://live.example/b.jpg", {"category":"flickr","date":"2026-01-02 09:00:00"}]]`
+	fs := parseGalleryDl(Inputs{Username: "ann"}, []string{"https://www.flickr.com/photos/ann"}, out)
+	if len(fs) != 1 || fs[0].Details["files listed"] != "2" || fs[0].Details["dates"] != "2025-03-01 → 2026-01-02" {
+		t.Errorf("unexpected: %+v", fs)
+	}
+}
+
+func TestYtdlpChannelCard(t *testing.T) {
+	out := `{"title":"Ann - Videos","channel":"Ann","channel_id":"UC1","channel_url":"https://www.youtube.com/channel/UC1","channel_follower_count":1200,
+ "entries":[{"id":"v1","title":"First","url":"https://www.youtube.com/watch?v=v1"}]}`
+	fs := parseYtdlp(Inputs{Username: "ann"}, []string{"https://www.youtube.com/@ann"}, out)
+	if len(fs) != 1 || fs[0].Details["subscribers"] != "1200" || !strings.Contains(fs[0].Details["videos"], "First") {
+		t.Errorf("unexpected: %+v", fs)
+	}
+}
+
+func TestDiscoveryParsers(t *testing.T) {
+	in := Inputs{Domain: "example.org"}
+	if fs := parseDnsx(in, nil, `{"host":"example.org","a":["93.184.216.34"],"mx":["mail.example.org"]}`); len(fs) != 1 || fs[0].Details["A"] != "93.184.216.34" {
+		t.Errorf("dnsx: %+v", fs)
+	}
+	if fs := parseDnsx(in, nil, `{"host":"other.org","a":["1.1.1.1"]}`); fs != nil {
+		t.Errorf("dnsx must ignore other hosts: %+v", fs)
+	}
+	if fs := parseHttpx(in, nil, `{"url":"https://example.org","title":"Home","status_code":200,"webserver":"nginx","tech":["Nginx"],"a":["93.184.216.34"]}`); len(fs) != 1 || fs[0].Details["server"] != "nginx" {
+		t.Errorf("httpx: %+v", fs)
+	}
+	out := "https://example.org/\nhttps://example.org/a.pdf\nhttps://evil.test/x\nhttps://example.org/a.pdf\n"
+	fs := parseKatana(in, nil, out)
+	if len(fs) != 1 || fs[0].Details["addresses"] != "2" || fs[0].Details["files found"] != "1" {
+		t.Errorf("katana must keep this host only, once each: %+v", fs)
+	}
+}
+
+func TestRobotsClosesAll(t *testing.T) {
+	if !robotsClosesAll("User-agent: *\nDisallow: /\n") {
+		t.Error("a full disallow for everyone closes the site")
+	}
+	for _, ok := range []string{"User-agent: *\nDisallow: /admin\n", "User-agent: Googlebot\nDisallow: /\n", "User-agent: *\nDisallow:\n"} {
+		if robotsClosesAll(ok) {
+			t.Errorf("must not read as closed: %q", ok)
+		}
+	}
+}
+
+func TestOptionalToolsAreSeparate(t *testing.T) {
+	def, opt := Split([]string{"whois", "yt-dlp", "socialscan"})
+	if len(def) != 1 || len(opt) != 2 {
+		t.Errorf("split: %v %v", def, opt)
+	}
+	s, err := New(Config{Optional: true})
+	if err != nil || !s.OptIn() || s.Name() != OptInModule {
+		t.Fatalf("the opt-in module must be opt-in and named %s: %v", OptInModule, err)
+	}
+}

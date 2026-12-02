@@ -154,11 +154,22 @@ func Build(o Options) (*Built, error) {
 	}
 	eng.Register(footMod)
 
-	sysMod, err := syswrap.New(syswrap.Config{Tools: o.Tools, ToolsFile: o.ToolsFile, TimeoutCap: o.ToolTimeout, Keys: o.Keys})
-	if err != nil {
-		return nil, fmt.Errorf("syswrap module: %w", err)
+	// Tools named with -tools are split between the default module and the opt-in one (socialscan, yt-dlp, gallery-dl).
+	defTools, optTools := syswrap.Split(o.Tools)
+	if len(o.Tools) == 0 || len(defTools) > 0 {
+		sysMod, err := syswrap.New(syswrap.Config{Tools: defTools, ToolsFile: o.ToolsFile, TimeoutCap: o.ToolTimeout, Keys: o.Keys})
+		if err != nil {
+			return nil, fmt.Errorf("syswrap module: %w", err)
+		}
+		eng.Register(sysMod)
 	}
-	eng.Register(sysMod)
+	if len(o.Tools) == 0 || len(optTools) > 0 {
+		optMod, err := syswrap.New(syswrap.Config{Tools: optTools, Optional: true, TimeoutCap: o.ToolTimeout, Keys: o.Keys})
+		if err != nil {
+			return nil, fmt.Errorf("syswrap opt-in module: %w", err)
+		}
+		eng.Register(optMod)
+	}
 
 	eng.Register(domain.New(domain.Config{Wayback: !o.NoWayback}))
 	eng.Register(ip.New())
