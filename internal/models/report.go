@@ -26,7 +26,8 @@ const (
 	EntURL      = "url"
 	EntLocation = "location"
 	EntOrg      = "organisation"
-	EntImage    = "image" // a profile picture / photo URL
+	EntImage    = "image"   // a profile picture / photo URL
+	EntAccount  = "account" // a public account: platform:handle
 )
 
 // Entity is something new learned about the subject (an email, a domain, a
@@ -42,19 +43,21 @@ type Entity struct {
 // Finding is one piece of intelligence (or one failed/negative check) emitted
 // by a scanner module.
 type Finding struct {
-	Module     string            `json:"module"`
-	Source     string            `json:"source"`
-	Category   string            `json:"category,omitempty"`
-	URL        string            `json:"url,omitempty"`
-	Status     Status            `json:"status"`
-	Confidence float64           `json:"confidence"`
-	Details    map[string]string `json:"details,omitempty"`
-	Entities   []Entity          `json:"entities,omitempty"`
-	Record     *Record           `json:"record,omitempty"` // set when the finding describes a person profile
-	Posts      []Post            `json:"posts,omitempty"`  // public posts copied by the posts collectors (moved to Report.Posts)
-	PostSource *PostSource       `json:"post_source,omitempty"`
-	Via        string            `json:"via,omitempty"` // set when found by following another finding, e.g. "email:a@b.c"
-	Timestamp  time.Time         `json:"timestamp"`
+	Module      string            `json:"module"`
+	Source      string            `json:"source"`
+	Category    string            `json:"category,omitempty"`
+	URL         string            `json:"url,omitempty"`
+	Status      Status            `json:"status"`
+	Confidence  float64           `json:"confidence"`
+	Details     map[string]string `json:"details,omitempty"`
+	Entities    []Entity          `json:"entities,omitempty"`
+	Record      *Record           `json:"record,omitempty"` // set when the finding describes a person profile
+	Posts       []Post            `json:"posts,omitempty"`  // public posts copied by the posts collectors (moved to Report.Posts)
+	PostSource  *PostSource       `json:"post_source,omitempty"`
+	Evidence    []Evidence        `json:"evidence,omitempty"` // the pages this finding was read from (a module sets it; the engine moves it to Report.Evidence)
+	EvidenceIDs []string          `json:"evidence_ids,omitempty"`
+	Via         string            `json:"via,omitempty"` // set when found by following another finding, e.g. "email:a@b.c"
+	Timestamp   time.Time         `json:"timestamp"`
 }
 
 // ModuleRun summarises the execution of one scanner.
@@ -84,20 +87,24 @@ type Report struct {
 	// Failures lists checks that could not be completed (blocked, timed out,
 	// service offline). They are coverage gaps: a missing result is not proof
 	// that nothing exists.
-	Identities  []Identity        `json:"identities,omitempty"` // resolved people, best match first
-	Ambiguity   string            `json:"ambiguity,omitempty"`  // set when several people plausibly match
-	Photos      []Photo           `json:"photos,omitempty"`
-	Timeline    []TimelineEvent   `json:"timeline,omitempty"`
-	Notes       map[string]string `json:"notes,omitempty"` // analyst notes keyed by what they are about
-	Geo         *GeoSummary       `json:"geo,omitempty"`   // where the subject probably is, with evidence
-	ManualLeads []Lead            `json:"manual_leads,omitempty"`
-	Failures    []Failure         `json:"failures,omitempty"`
-	ToolRuns    []ToolRun         `json:"tool_runs,omitempty"` // the complete, unparsed output of every external tool and raw check list
-	Settings    map[string]string `json:"settings,omitempty"`  // how the run was configured, for reproducibility
-	Integrity   *Integrity        `json:"integrity,omitempty"`
-	Insights    *Insights         `json:"insights,omitempty"` // conclusions derived from the evidence by fixed rules
-	Posts       []Post            `json:"posts,omitempty"`    // public posts and other items copied from accounts the operator opted in
-	PostSources []PostSource      `json:"post_sources,omitempty"`
+	Identities   []Identity        `json:"identities,omitempty"` // resolved people, best match first
+	Ambiguity    string            `json:"ambiguity,omitempty"`  // set when several people plausibly match
+	Photos       []Photo           `json:"photos,omitempty"`
+	Timeline     []TimelineEvent   `json:"timeline,omitempty"`
+	Notes        map[string]string `json:"notes,omitempty"` // analyst notes keyed by what they are about
+	Geo          *GeoSummary       `json:"geo,omitempty"`   // where the subject probably is, with evidence
+	ManualLeads  []Lead            `json:"manual_leads,omitempty"`
+	Failures     []Failure         `json:"failures,omitempty"`
+	ToolRuns     []ToolRun         `json:"tool_runs,omitempty"` // the complete, unparsed output of every external tool and raw check list
+	Settings     map[string]string `json:"settings,omitempty"`  // how the run was configured, for reproducibility
+	Integrity    *Integrity        `json:"integrity,omitempty"`
+	Insights     *Insights         `json:"insights,omitempty"`     // conclusions derived from the evidence by fixed rules
+	Posts        []Post            `json:"posts,omitempty"`        // public posts and other items copied from accounts the operator opted in
+	Accounts     []Account         `json:"accounts,omitempty"`     // one entry per public account ARGUS read, with everything it gathered
+	Correlations []Correlation     `json:"correlations,omitempty"` // which accounts may be one person's, with weighted reasons
+	Relations    []Relation        `json:"relations,omitempty"`    // who mentions, replies to, forwards or links to whom
+	Evidence     []Evidence        `json:"evidence,omitempty"`     // every page fetched: when, status, access result, hash
+	PostSources  []PostSource      `json:"post_sources,omitempty"`
 }
 
 // ToolRun is the complete, unfiltered output of one external tool run (or the

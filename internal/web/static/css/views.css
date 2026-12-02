@@ -406,3 +406,10 @@ tr.detail > td { background: var(--well); padding: var(--sp-3) var(--sp-4) var(-
 .cmp-img { width: 100%; max-height: 260px; object-fit: contain; display: block; }
 .related .chip { max-width: 100%; }
 .related .chip .chip-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
+
+/* ---- accounts ---- */
+.acct-head { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.acct-photo { width: 84px; height: 84px; border-radius: var(--r-md); object-fit: cover; border: 1px solid var(--line); flex: none; }
+.acct-name { font-size: var(--fs-lg); }
+.corr-h { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding-bottom: var(--sp-2); }
+.corr-h .grow { flex: 1; }

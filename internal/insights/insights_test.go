@@ -353,3 +353,21 @@ func TestTaggedPostLocationsFeedMovement(t *testing.T) {
 		t.Fatalf("a location tagged on a post should be a sighting: %s", b)
 	}
 }
+
+func TestAccountsFeedBriefAndActions(t *testing.T) {
+	rep := fixture()
+	rep.Accounts = []models.Account{{Key: "instagram:l", Platform: "Instagram", Handle: "l", Changes: []models.Change{{Field: "bio"}}}, {Key: "github:l", Platform: "GitHub", Handle: "l"}}
+	rep.Correlations = []models.Correlation{{A: "instagram:l", B: "github:l", Score: 0.9, Verdict: "same", Signals: []models.CorrSignal{{Kind: "cross-reference", Reason: "each account points to the other"}}}}
+	in := Build(rep)
+	if !strings.Contains(strings.Join(in.Brief.Paragraphs, " "), "2 public accounts were read, and 1 of the links") {
+		t.Errorf("%v", in.Brief.Paragraphs)
+	}
+	var link, change bool
+	for _, a := range in.Actions {
+		link = link || strings.HasPrefix(a.Title, "Confirm that two accounts")
+		change = change || strings.HasPrefix(a.Title, "Look at what changed")
+	}
+	if !link || !change {
+		t.Errorf("actions %+v", in.Actions)
+	}
+}

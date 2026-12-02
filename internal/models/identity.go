@@ -88,15 +88,16 @@ type Related struct {
 
 // Comparison is the evidence for and against two resolved people being the same individual.
 type Comparison struct {
-	A       int         `json:"a"`
-	B       int         `json:"b"`
-	ALabel  string      `json:"a_label"`
-	BLabel  string      `json:"b_label"`
-	Verdict string      `json:"verdict"` // same | likely | possible | unlikely
-	Score   float64     `json:"score"`   // 0-1, how likely they are one person, from the signals below
-	Signals []Signal    `json:"signals"`
-	Photos  []PhotoPair `json:"photos,omitempty"`
-	Advice  []string    `json:"advice,omitempty"` // what would settle it
+	A        int           `json:"a"`
+	B        int           `json:"b"`
+	ALabel   string        `json:"a_label"`
+	BLabel   string        `json:"b_label"`
+	Verdict  string        `json:"verdict"` // same | likely | possible | unlikely
+	Score    float64       `json:"score"`   // 0-1, how likely they are one person, from the signals below
+	Signals  []Signal      `json:"signals"`
+	Photos   []PhotoPair   `json:"photos,omitempty"`
+	Advice   []string      `json:"advice,omitempty"`   // what would settle it
+	Accounts []Correlation `json:"accounts,omitempty"` // account-to-account correlations between the two people (see Report.Correlations)
 }
 
 // Signal is one observation that raises or lowers the likelihood.

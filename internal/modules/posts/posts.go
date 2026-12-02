@@ -46,11 +46,12 @@ type collector struct {
 
 // result is what one place gave for one account.
 type result struct {
-	Items   []models.Post
-	URL     string
-	Note    string            // explains an empty or partial result
-	Record  *models.Record    // the profile, when the place gave it
-	Details map[string]string // facts about the profile (followers, verified…)
+	Items    []models.Post
+	URL      string
+	Note     string            // explains an empty or partial result
+	Record   *models.Record    // the profile, when the place gave it
+	Details  map[string]string // facts about the profile (followers, verified…)
+	Evidence []models.Evidence // what was fetched to produce it
 }
 
 // legacy adapts a fetcher that returns (items, profile URL, note).
@@ -138,7 +139,7 @@ func finding(c collector, handle string, res result) models.Finding {
 			src.Oldest = p.Time
 		}
 	}
-	f := models.Finding{Source: c.platform + " public posts", Category: "posts", URL: profileURL, Confidence: 0.9, PostSource: src, Posts: items,
+	f := models.Finding{Source: c.platform + " public posts", Category: "posts", URL: profileURL, Confidence: 0.9, PostSource: src, Posts: items, Evidence: res.Evidence,
 		Details: map[string]string{"account": handle}}
 	switch {
 	case len(items) > 0:

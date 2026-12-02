@@ -117,6 +117,22 @@ func brief(c *ctx, in *models.Insights) models.Brief {
 		}
 		b.Paragraphs = append(b.Paragraphs, "Closest connections: "+strings.Join(ns, ", ")+".")
 	}
+	if n := len(c.rep.Accounts); n > 0 {
+		s := fmt.Sprintf("%s public accounts were read", itoa(n))
+		strong := 0
+		for _, cr := range c.rep.Correlations {
+			if cr.Verdict == "same" || cr.Verdict == "likely" {
+				strong++
+			}
+		}
+		switch {
+		case strong > 0:
+			s += fmt.Sprintf(", and %s of the links between them are likely or stronger (see Accounts → Possible links; similarity alone is not proof)", itoa(strong))
+		case len(c.rep.Correlations) > 0:
+			s += fmt.Sprintf(", with %s weak or possible link(s) between them", itoa(len(c.rep.Correlations)))
+		}
+		b.Paragraphs = append(b.Paragraphs, s+".")
+	}
 	if ct := in.Content; ct != nil && ct.Total > 0 {
 		places := map[string]bool{}
 		for _, s := range ct.Sources {

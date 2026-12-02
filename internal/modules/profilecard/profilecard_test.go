@@ -7,10 +7,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
@@ -120,14 +122,14 @@ func TestScanFlow(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	old := rewrite
-	rewrite = func(u string) string { // https://www.instagram.com/x/ -> <server>/instagram/x/
+	old := fetch.Rewrite
+	fetch.Rewrite = func(u string) string { // https://www.instagram.com/x/ -> <server>/instagram/x/
 		rest := strings.TrimPrefix(u, "https://")
 		host, path, _ := strings.Cut(rest, "/")
 		host = strings.TrimPrefix(host, "www.")
 		return srv.URL + "/" + strings.SplitN(host, ".", 2)[0] + "/" + path
 	}
-	defer func() { rewrite = old }()
+	defer func() { fetch.Rewrite = old }()
 	c, err := httpx.New(httpx.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +180,7 @@ func TestOnlyTypedUsernames(t *testing.T) {
 // A bio link is read, and what its site says is attributed to the profile only when the site links back.
 func TestFollowLinkOnlyTrustedWhenItLinksBack(t *testing.T) {
 	media.AllowPrivateHostsForTests(true)
-	defer media.AllowPrivateHostsForTests(false)
+	defer media.AllowPrivateHostsForTests(true)
 	linktree := `<meta property="og:title" content="Layla | Linktree"><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"links":[{"title":"Site","url":"https://layla.example/"},{"title":"Other","url":"https://other.example/"}]}}}</script>`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -194,13 +196,13 @@ func TestFollowLinkOnlyTrustedWhenItLinksBack(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	old := rewrite
-	rewrite = func(u string) string {
+	old := fetch.Rewrite
+	fetch.Rewrite = func(u string) string {
 		rest := strings.TrimPrefix(u, "https://")
 		host, path, _ := strings.Cut(rest, "/")
 		return srv.URL + "/" + strings.SplitN(strings.TrimPrefix(host, "www."), ".", 2)[0] + "/" + path
 	}
-	defer func() { rewrite = old }()
+	defer func() { fetch.Rewrite = old }()
 	c, _ := httpx.New(httpx.Options{})
 	var sp spec
 	for _, s := range specs {
@@ -247,10 +249,10 @@ func TestFollowLinkOnlyTrustedWhenItLinksBack(t *testing.T) {
 	}
 	// an address that resolves to a private host is never requested
 	media.AllowPrivateHostsForTests(false)
-	if _, _, ok := fetchPublic(context.Background(), c, "http://127.0.0.1:1/"); ok {
+	if _, _, _, ok := fetchPublic(context.Background(), c, "http://127.0.0.1:1/"); ok {
 		t.Error("loopback must be refused")
 	}
-	if _, _, ok := fetchPublic(context.Background(), c, "http://169.254.169.254/latest/meta-data/"); ok {
+	if _, _, _, ok := fetchPublic(context.Background(), c, "http://169.254.169.254/latest/meta-data/"); ok {
 		t.Error("the cloud metadata address must be refused")
 	}
 }
@@ -274,7 +276,7 @@ func TestYouTubeJoinedAndSubscribers(t *testing.T) {
 // The accounts the username scan found are read too: a real profile is kept, sign-in and "no such user" pages are not.
 func TestEnrichDiscoveredAccounts(t *testing.T) {
 	media.AllowPrivateHostsForTests(true)
-	defer media.AllowPrivateHostsForTests(false)
+	defer media.AllowPrivateHostsForTests(true)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/good/"):
@@ -290,13 +292,13 @@ func TestEnrichDiscoveredAccounts(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	old := rewrite
-	rewrite = func(u string) string {
+	old := fetch.Rewrite
+	fetch.Rewrite = func(u string) string {
 		rest := strings.TrimPrefix(u, "https://")
 		host, path, _ := strings.Cut(rest, "/")
 		return srv.URL + "/" + strings.SplitN(strings.TrimPrefix(host, "www."), ".", 2)[0] + "/" + path
 	}
-	defer func() { rewrite = old }()
+	defer func() { fetch.Rewrite = old }()
 	mk := func(site, host string) models.Finding {
 		return models.Finding{Module: "social", Source: site + " profile", Status: models.StatusFound, URL: "https://" + host + "/lhassan", Details: map[string]string{"username": "lhassan"}}
 	}
@@ -312,4 +314,10 @@ func TestEnrichDiscoveredAccounts(t *testing.T) {
 	if len(got) != 1 || got[0].Source != "GoodSite profile card" || got[0].Record == nil || got[0].Record.Name != "Layla Hassan" || got[0].Record.Usernames[0] != "goodsite:lhassan" {
 		t.Fatalf("only the real profile should be kept: %+v", got)
 	}
+}
+
+func TestMain(m *testing.M) {
+	fetch.CacheTTL, fetch.HostInterval = 0, 0 // every test reads its own server, and fast
+	media.AllowPrivateHostsForTests(true)     // the test servers are on loopback; individual tests switch the guard back on
+	os.Exit(m.Run())
 }

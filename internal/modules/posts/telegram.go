@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 )
@@ -25,6 +26,11 @@ var (
 	tgViews   = regexp.MustCompile(`(?s)<span class="tgme_widget_message_views">([^<]+)</span>`)
 	tgPhoto   = regexp.MustCompile(`tgme_widget_message_photo_wrap[^>]*style="[^"]*background-image:url\('([^']+)'\)`)
 	tgFwd     = regexp.MustCompile(`(?s)tgme_widget_message_forwarded_from_name[^>]*>(?:<span[^>]*>)?([^<]+)`)
+	tgFwdHref = regexp.MustCompile(`tgme_widget_message_forwarded_from_name"[^>]*href="([^"]*)"|href="([^"]*)"[^>]*tgme_widget_message_forwarded_from_name`)
+	tgLinkMen = regexp.MustCompile(`https?://(?:t\.me|telegram\.me)/([A-Za-z][A-Za-z0-9_]{4,31})(?:/\d+)?\b`)
+	tgCounter = regexp.MustCompile(`(?s)<span class="counter_value">([^<]+)</span>\s*<span class="counter_type">([^<]+)</span>`)
+	tgDesc    = regexp.MustCompile(`(?s)<div class="tgme_channel_info_description"[^>]*>(.*?)</div>`)
+	tgHeadPic = regexp.MustCompile(`(?s)tgme_page_photo_image[^>]*src="([^"]+)"`)
 	tgReply   = regexp.MustCompile(`(?s)tgme_widget_message_reply[^>]*href="([^"]+)"`)
 	tgName    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{4,31}$`)
 	tgTitle   = regexp.MustCompile(`(?s)<div class="tgme_channel_info_header_title"[^>]*>(?:<span[^>]*>)?(.*?)(?:</span>)?</div>`)
@@ -42,6 +48,8 @@ func telegram(ctx context.Context, c *httpx.Client, handle string) result {
 	}
 	sp := &spacer{}
 	var out []models.Post
+	var evidence []models.Evidence
+	var head *channelHead
 	before := ""
 	for page := 0; page < 4 && len(out) < maxPosts; page++ {
 		if !sp.wait(ctx) {
@@ -51,23 +59,31 @@ func telegram(ctx context.Context, c *httpx.Client, handle string) result {
 		if before != "" {
 			u += "?before=" + before
 		}
-		resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second, MaxBody: 2 << 20, Headers: map[string]string{"Accept": "text/html"}})
-		if err != nil {
+		pg := fetch.For(c).Get(ctx, u, fetch.Options{Timeout: 20 * time.Second, MaxBody: 2 << 20, Module: "poststelegram"})
+		evidence = append(evidence, pg.Evidence)
+		switch pg.Access {
+		case fetch.OK:
+		case fetch.RateLimited, fetch.Blocked, fetch.Challenge:
+			return result{Items: out, URL: profileURL, Evidence: evidence, Note: "Telegram refused the request (" + pg.Access + ", HTTP " + itoa(pg.Status) + "): " + map[bool]string{true: "partial", false: "not read"}[len(out) > 0]}
+		case fetch.Timeout, fetch.Network:
 			if len(out) > 0 {
-				return result{Items: out, URL: profileURL, Note: "the connection stopped after " + itoa(len(out)) + " posts; partial"}
+				return result{Items: out, URL: profileURL, Evidence: evidence, Note: "the connection stopped after " + itoa(len(out)) + " posts; partial"}
 			}
-			return result{URL: profileURL, Note: "Telegram could not be reached: " + err.Error()}
+			return result{URL: profileURL, Evidence: evidence, Note: "Telegram could not be reached: " + pg.Evidence.Note}
+		default:
+			if len(out) == 0 {
+				return result{URL: profileURL, Evidence: evidence, Note: "no public preview (" + pg.Access + ", HTTP " + itoa(pg.Status) + "): nothing was read"}
+			}
+			page = 99 // another answer after some pages: keep what was read
+			continue
 		}
-		if resp.StatusCode == 429 || resp.StatusCode == 403 {
-			return result{Items: out, URL: profileURL, Note: "Telegram refused the request (HTTP " + itoa(resp.StatusCode) + "): " + map[bool]string{true: "partial", false: "not read"}[len(out) > 0]}
+		if page == 0 {
+			head = parseTelegramHeader(string(pg.Body), name, profileURL)
 		}
-		if resp.StatusCode != 200 {
-			break
-		}
-		items, oldest := parseTelegram(string(resp.Body), name)
+		items, oldest := parseTelegram(string(pg.Body), name)
 		if len(items) == 0 {
 			if page == 0 {
-				return result{URL: profileURL, Note: "no public preview: it is not a channel, or the channel does not publish one (nothing was read)"}
+				return result{URL: profileURL, Evidence: evidence, Note: "no public preview: it is not a channel, or the channel does not publish one (nothing was read)"}
 			}
 			break
 		}
@@ -77,7 +93,11 @@ func telegram(ctx context.Context, c *httpx.Client, handle string) result {
 		}
 		before = oldest
 	}
-	return result{Items: out, URL: profileURL}
+	res := result{Items: out, URL: profileURL, Evidence: evidence}
+	if head != nil {
+		res.Record, res.Details = head.record, head.details
+	}
+	return res
 }
 
 // parseTelegram reads the messages of one preview page and the id of the oldest one (for the next page).
@@ -117,11 +137,21 @@ func parseTelegram(doc, channel string) ([]models.Post, string) {
 		}
 		if f := tgFwd.FindStringSubmatch(blk); f != nil {
 			p.Kind, p.Author = "boost", strings.TrimSpace(html.UnescapeString(f[1]))
+			if h := tgFwdHref.FindStringSubmatch(blk); h != nil {
+				if m := tgLinkMen.FindStringSubmatch(h[1] + h[2]); m != nil { // the link of the forwarded-from name names the channel
+					p.Author = m[1]
+				}
+			}
 		} else if tgReply.MatchString(blk) {
 			p.Kind = "reply"
 		}
 		for _, mm := range tgMention.FindAllStringSubmatch(text, -1) {
 			p.Mentions = append(p.Mentions, strings.ToLower(mm[1]))
+		}
+		for _, mm := range tgLinkMen.FindAllStringSubmatch(textHTML, -1) { // a link to another channel is a mention of it
+			if !strings.EqualFold(mm[1], channel) && !strings.EqualFold(mm[1], "joinchat") {
+				p.Mentions = append(p.Mentions, strings.ToLower(mm[1]))
+			}
 		}
 		p.Mentions, p.Tags, p.Links = uniq(p.Mentions), uniq(p.Tags), uniq(p.Links)
 		if ch != "" && !strings.EqualFold(ch, channel) {
@@ -152,4 +182,37 @@ func parseCount(s string) int {
 	}
 	f, _ := strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
 	return int(f * mult)
+}
+
+type channelHead struct {
+	record  *models.Record
+	details map[string]string
+}
+
+// parseTelegramHeader reads the channel card at the top of the preview: its title, description, picture and counters
+// (subscribers, photos, videos, files, links).
+func parseTelegramHeader(doc, channel, profileURL string) *channelHead {
+	t := tgTitle.FindStringSubmatch(doc)
+	if t == nil {
+		return nil
+	}
+	title := strings.TrimSpace(plain(t[1]))
+	rec := &models.Record{Platform: "Telegram", URL: profileURL, Name: title, Self: true, Usernames: []string{"telegram:" + strings.ToLower(channel)}}
+	if d := tgDesc.FindStringSubmatch(doc); d != nil {
+		rec.Bio = strings.TrimSpace(plain(strings.ReplaceAll(strings.ReplaceAll(d[1], "<br/>", "\n"), "<br>", "\n")))
+		for _, l := range links(d[1]) {
+			rec.Websites = append(rec.Websites, l)
+		}
+	}
+	if p := tgHeadPic.FindStringSubmatch(doc); p != nil {
+		rec.Photo = html.UnescapeString(p[1])
+	}
+	det := map[string]string{"name": title}
+	for _, c := range tgCounter.FindAllStringSubmatch(doc, -1) {
+		det[strings.ToLower(strings.TrimSpace(c[2]))] = strings.TrimSpace(c[1]) // "subscribers: 1.2K"
+	}
+	if rec.Bio != "" {
+		det["bio"] = rec.Bio
+	}
+	return &channelHead{rec, det}
 }

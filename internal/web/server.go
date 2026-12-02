@@ -31,6 +31,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sudosoc/argus/internal/account"
 	"github.com/sudosoc/argus/internal/app"
 	"github.com/sudosoc/argus/internal/engine"
 	"github.com/sudosoc/argus/internal/files"
@@ -678,8 +679,9 @@ func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 	sc.mu.Lock()
 	ids := sc.idents
 	var photos []models.Photo
+	var corrs []models.Correlation
 	if sc.report != nil {
-		ids, photos = sc.report.Identities, sc.report.Photos
+		ids, photos, corrs = sc.report.Identities, sc.report.Photos, sc.report.Correlations
 	}
 	sc.mu.Unlock()
 	var ia, ib *models.Identity
@@ -695,5 +697,8 @@ func (s *Server) handleCompare(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no such person in this scan")
 		return
 	}
-	writeJSON(w, http.StatusOK, identity.Compare(*ia, *ib, photos))
+	writeJSON(w, http.StatusOK, identity.CompareWithAccounts(*ia, *ib, photos, corrs, func(f models.Fact) string {
+		plat, h, _ := strings.Cut(f.Value, ":")
+		return account.Key(plat, h)
+	}))
 }

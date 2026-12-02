@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/extract"
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
@@ -61,9 +62,6 @@ var (
 	reIGBio   = regexp.MustCompile(`(?is)on Instagram:\s*["“](.*)["”]\s*$`)
 	reThreads = regexp.MustCompile(`(?i)^([\d.,]+\s*[KMB]?)\s+Followers?`)
 )
-
-// rewrite lets tests send every request to a local server.
-var rewrite = func(u string) string { return u }
 
 var specs = []spec{
 	{name: "Instagram", url: func(h string) string { return "https://www.instagram.com/" + h + "/" }, valid: regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`),
@@ -200,38 +198,47 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.Finding {
 	page := sp.url(handle)
 	f := models.Finding{Source: sp.name + " profile card", Category: "profile", URL: strings.TrimSuffix(page, "?xml=1"), Confidence: 0.7, Details: map[string]string{"account": handle}}
-	resp, err := c.Do(ctx, httpx.Request{URL: rewrite(page), Timeout: 20e9, MaxBody: 3 << 20,
-		Headers: map[string]string{"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9"}})
-	if err != nil {
-		f.Status, f.Details["error"] = models.StatusError, err.Error()
-		return f
-	}
-	switch {
-	case resp.StatusCode == 404 || resp.StatusCode == 410:
+	pg := fetch.For(c).Get(ctx, page, fetch.Options{Timeout: 20 * time.Second, Module: "profilecard"})
+	f.Evidence = append(f.Evidence, pg.Evidence)
+	f.Details["access"] = pg.Access
+	switch pg.Access {
+	case fetch.OK:
+	case fetch.NotFound:
 		f.Status = models.StatusNotFound
 		return f
-	case resp.StatusCode == 429 || resp.StatusCode == 403 || resp.StatusCode == 401 || resp.StatusCode == 451:
-		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s refused the request (HTTP %d): not read", sp.name, resp.StatusCode)
+	case fetch.RateLimited, fetch.Blocked, fetch.Challenge:
+		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s refused the request (%s, HTTP %d): not read", sp.name, accessWords(pg.Access), pg.Status)
 		return f
-	case resp.StatusCode != 200:
-		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s answered HTTP %d", sp.name, resp.StatusCode)
-		return f
-	}
-	doc := string(resp.Body)
-	final := strings.ToLower(resp.FinalURL)
-	if strings.Contains(final, "/login") || strings.Contains(final, "/accounts/login") || strings.Contains(final, "/checkpoint") {
+	case fetch.SignIn:
 		f.Status, f.Details["error"] = models.StatusError, sp.name+" sent a sign-in page: nothing can be read without an account (the account may exist)"
 		return f
-	}
-	cd := sp.parse(doc, handle)
-	cd = tidy(cd, sp)
-	if cd.empty() || isWall(sp, cd, doc) {
-		f.Status, f.Details["error"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)"
+	case fetch.Timeout, fetch.Network:
+		f.Status, f.Details["error"] = models.StatusError, sp.name+" could not be reached: "+pg.Evidence.Note
+		return f
+	default:
+		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s answered HTTP %d (%s)", sp.name, pg.Status, pg.Access)
 		return f
 	}
+	doc := string(pg.Body)
+	cd := tidy(sp.parse(doc, handle), sp)
+	if cd.empty() || isWall(sp, cd, doc) {
+		f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)", fetch.SignIn
+		return f
+	}
+	cd.Links = append(cd.Links, expandShort(ctx, c, cd.Links, &f)...)
 	f = build(f, sp, handle, cd)
 	followLinks(ctx, c, &f, sp, handle, dedupe(cd.Links))
 	return f
+}
+
+func accessWords(a string) string {
+	switch a {
+	case fetch.RateLimited:
+		return "too many requests"
+	case fetch.Challenge:
+		return "a bot check"
+	}
+	return "blocked"
 }
 
 func isWall(sp spec, cd card, doc string) bool {

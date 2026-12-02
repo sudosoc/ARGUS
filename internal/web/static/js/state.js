@@ -24,6 +24,8 @@
     ["maltego", "Maltego", "CSV for Maltego's Import Graph from Table", "csv"],
     ["md", "Markdown", "Markdown notes for Obsidian / Logseq", "md"],
     ["sql", "SQLite script", "SQL script that builds a SQLite database of the findings", "sql"],
+    ["evidence", "Evidence package", "Accounts, correlations, relations, posts and every page read with its time, status and SHA-256", "json"],
+    ["accounts", "Accounts (CSV)", "One row per public account with its card, links, activity, changes and correlations", "csv"],
   ];
 
   UI.newState = (id) => ({

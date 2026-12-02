@@ -50,6 +50,8 @@ import (
 
 // Options is the complete configuration of one engine.
 type Options struct {
+	// HistoryPath is where earlier readings of each public profile are kept (empty: no history is kept or compared).
+	HistoryPath string
 	// engine / transport
 	Workers    int
 	Timeout    time.Duration
@@ -115,7 +117,7 @@ func Build(o Options) (*Built, error) {
 	}
 	eng := engine.New(engine.Config{
 		Workers: o.Workers, Modules: o.Modules, DeriveFromName: o.Derive, KeepAll: o.KeepAll,
-		Pivot: !o.NoPivot, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth,
+		Pivot: !o.NoPivot, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
 	}, httpClient)
 
 	eng.Meta = map[string]string{

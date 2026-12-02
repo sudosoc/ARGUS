@@ -57,6 +57,10 @@ func Export(r *models.Report, dir, base string, formats []string) ([]string, err
 			write = writeMarkdown
 		case "sql":
 			write = writeSQL
+		case "evidence":
+			write = writeEvidence
+		case "accounts":
+			write = writeAccountsCSV
 		case "":
 			continue
 		default:
@@ -339,12 +343,16 @@ func Render(w io.Writer, r *models.Report, format string) error {
 		return writeMarkdown(w, r)
 	case "sql":
 		return writeSQL(w, r)
+	case "evidence":
+		return writeEvidence(w, r)
+	case "accounts":
+		return writeAccountsCSV(w, r)
 	}
 	return fmt.Errorf("unknown format %q (%s)", format, Formats)
 }
 
 // Formats lists the report formats.
-const Formats = "json, csv, txt, html, pdf, graphml, stix, entities, misp, spiderfoot, maltego, md, sql"
+const Formats = "json, csv, txt, html, pdf, graphml, stix, entities, misp, spiderfoot, maltego, md, sql, evidence, accounts"
 
 // ContentType returns the MIME type and file extension for a format.
 func ContentType(format string) (mime, ext string, ok bool) {
@@ -375,6 +383,10 @@ func ContentType(format string) (mime, ext string, ok bool) {
 		return "text/markdown", "md", true
 	case "sql":
 		return "application/sql", "sql", true
+	case "evidence":
+		return "application/json", "evidence.json", true
+	case "accounts":
+		return "text/csv", "accounts.csv", true
 	}
 	return "", "", false
 }

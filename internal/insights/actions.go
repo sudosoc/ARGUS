@@ -76,6 +76,20 @@ func actions(c *ctx, in *models.Insights) []models.Action {
 		}
 	}
 
+	// accounts that may be one person's
+	for _, cr := range c.rep.Correlations {
+		if cr.Verdict == "same" || cr.Verdict == "likely" || cr.Verdict == "possible" {
+			add(68, "verify", "Confirm that two accounts belong to one person", fmt.Sprintf("%s and %s correlate (%s, %d%%): %s", cr.A, cr.B, cr.Verdict, int(cr.Score*100+0.5), firstSignal(cr)), "Open Accounts → Possible links, read each signal and the page it came from; look for the owner stating it (each account naming the other). Similarity alone is not proof.", "joins accounts into one identity, or rules a lookalike out", "")
+			break
+		}
+	}
+	for _, ac := range c.rep.Accounts {
+		if len(ac.Changes) > 0 {
+			add(57, "verify", "Look at what changed on a profile", fmt.Sprintf("%s @%s differs from the last time it was read (%s).", ac.Platform, ac.Handle, ac.Changes[0].Field), "Open Accounts → Profile changes: a new bio, name or picture can mean a rebrand, a sale of the account or a takeover.", "dates changes in the person's presentation", "")
+			break
+		}
+	}
+
 	// manual leads for what was supplied
 	order := []string{"name", "email", "phone", "username", "image", "domain", "company"}
 	picked := 0
@@ -151,4 +165,11 @@ func coverage(rep *models.Report) (checks, errs int) {
 		errs += m.Errors
 	}
 	return
+}
+
+func firstSignal(c models.Correlation) string {
+	if len(c.Signals) == 0 {
+		return ""
+	}
+	return c.Signals[0].Reason
 }

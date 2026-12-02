@@ -179,7 +179,7 @@ window.UI = window.UI || {};
   UI.TYPES = {
     name: C("Names", "user"), username: C("Handles", "at"), email: C("E-mail addresses", "mail"), phone: C("Phone numbers", "phone"),
     domain: C("Domains", "globe"), ip: C("IP addresses", "server"), organisation: C("Organisations", "building"), location: C("Places", "pin"),
-    url: C("URLs", "link"), image: C("Pictures", "image"), asn: C("ASNs", "network"), wallet: C("Wallets", "wallet"),
+    url: C("URLs", "link"), image: C("Pictures", "image"), account: C("Accounts", "at"), asn: C("ASNs", "network"), wallet: C("Wallets", "wallet"),
   };
   UI.type = (t) => UI.TYPES[t] || { label: UI.humanize(t), icon: "hash" };
 

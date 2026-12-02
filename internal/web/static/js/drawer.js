@@ -80,6 +80,7 @@
 
   // ----------------------------------------------------------------- entity
   UI.showEntity = function showEntity(e) {
+    if (e.type === "account" && UI.showAccountByKey && UI.showAccountByKey(e.value)) return;
     const body = UI.openDrawer(e.value, UI.type(e.type).label.replace(/s$/, ""));
     const key = e.type + ":" + e.value.toLowerCase();
     const full = (UI.S && UI.S.entities.get(key)) || e;
