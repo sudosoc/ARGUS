@@ -321,3 +321,16 @@ func TestMain(m *testing.M) {
 	media.AllowPrivateHostsForTests(true)     // the test servers are on loopback; individual tests switch the guard back on
 	os.Exit(m.Run())
 }
+
+func TestMissingTitleRegex(t *testing.T) {
+	for _, bad := range []string{"User not found", "Not Found - Lnk.Bio", "Page not found | Site", "404", "Profile unavailable"} {
+		if !missingTitle.MatchString(bad) {
+			t.Errorf("%q should read as a missing profile", bad)
+		}
+	}
+	for _, good := range []string{"Instagram", "Layla Hassan", "Notre Dame Fans", "Telegram News ✔"} {
+		if missingTitle.MatchString(good) {
+			t.Errorf("%q is a real name", good)
+		}
+	}
+}

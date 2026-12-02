@@ -255,3 +255,14 @@ func BenchmarkRun(b *testing.B) {
 		Run(rep)
 	}
 }
+
+func TestNamesThatOnlyContainTheHandleAreNotANameMatch(t *testing.T) {
+	rep := &models.Report{Accounts: []models.Account{
+		acct("Campsite", "telegram", func(a *models.Account) { a.Name = "telegram's Campsite.bio" }),
+		acct("DeviantArt", "telegram", func(a *models.Account) { a.Name = "Telegram on DeviantArt" }),
+	}}
+	cs, _ := Run(rep)
+	if c := find(cs, "campsite:telegram", "deviantart:telegram"); c != nil && hasKind(c, "name") {
+		t.Errorf("names that match only through the handle must not count as a name signal: %+v", c)
+	}
+}

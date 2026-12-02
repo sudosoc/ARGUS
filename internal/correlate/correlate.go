@@ -218,6 +218,17 @@ func norm(h string) string {
 	return b.String()
 }
 
+// alnum lower-cases s and keeps only letters and digits.
+func alnum(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func trigrams(s string) map[string]bool {
 	out := map[string]bool{}
 	r := []rune(s)
@@ -340,7 +351,10 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	}
 
 	// ---- names
-	if a.Name != "" && b.Name != "" {
+	// Two names that both merely contain the shared handle ("telegram's Campsite", "Telegram on DeviantArt") match through
+	// the handle, which is already counted above: they say nothing about the person.
+	viaHandle := na != "" && na == nb && strings.Contains(alnum(a.Name), na) && strings.Contains(alnum(b.Name), na)
+	if a.Name != "" && b.Name != "" && !viaHandle {
 		switch m := identity.MatchNames(a.Name, b.Name); {
 		case m == identity.NameStrong:
 			add("name", 0.3, fmt.Sprintf("the names match (“%s”, “%s”)", a.Name, b.Name))
