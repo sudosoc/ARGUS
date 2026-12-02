@@ -51,9 +51,9 @@ func TestThreadsCard(t *testing.T) {
 }
 
 func TestTikTokCard(t *testing.T) {
-	doc := `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":{"webapp.user-detail":{"userInfo":{"user":{"uniqueId":"lhassan","nickname":"Layla","signature":"DFIR notes","avatarLarger":"https://p16.example/a.jpeg","verified":true,"privateAccount":false,"bioLink":{"link":"https://layla.example"},"region":"EG","language":"ar"},"stats":{"followerCount":9100,"followingCount":12,"heartCount":50000,"videoCount":33}}}}}</script>`
+	doc := `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">{"__DEFAULT_SCOPE__":{"webapp.user-detail":{"userInfo":{"user":{"uniqueId":"lhassan","nickname":"Layla","signature":"DFIR notes","avatarLarger":"https://p16.example/a.jpeg","verified":true,"privateAccount":false,"bioLink":{"link":"https://layla.example"},"region":"EG","language":"ar","createTime":1630713600},"stats":{"followerCount":9100,"followingCount":12,"heartCount":50000,"videoCount":33}}}}}</script>`
 	c := parseTikTok(doc, "lhassan")
-	if c.Name != "Layla" || c.Bio != "DFIR notes" || c.Numbers["followers"] != "9100" || c.Numbers["videos"] != "33" || !c.Verified || c.Extra["region"] != "EG" || len(c.Links) != 1 {
+	if c.Created != "2021-09-04" || c.Name != "Layla" || c.Bio != "DFIR notes" || c.Numbers["followers"] != "9100" || c.Numbers["videos"] != "33" || !c.Verified || c.Extra["region"] != "EG" || len(c.Links) != 1 {
 		t.Fatalf("%+v", c)
 	}
 }
@@ -76,7 +76,7 @@ func TestSteamXML(t *testing.T) {
 	doc := `<?xml version="1.0" encoding="UTF-8"?><profile><steamID64>7656119800000001</steamID64><steamID><![CDATA[lhassan]]></steamID><privacyState>public</privacyState>
 <avatarFull><![CDATA[https://avatars.example/s.jpg]]></avatarFull><memberSince>March 3, 2015</memberSince><location><![CDATA[Cairo, Egypt]]></location><realname><![CDATA[Layla Hassan]]></realname><summary><![CDATA[Hello <b>there</b>]]></summary></profile>`
 	c := parseSteam(doc, "lhassan")
-	if c.Name != "Layla Hassan" || c.Extra["location"] != "Cairo, Egypt" || c.Extra["member since"] != "March 3, 2015" || c.Bio != "Hello there" || c.Photo != "https://avatars.example/s.jpg" {
+	if c.Name != "Layla Hassan" || c.Created != "2015-03-03" || c.Extra["location"] != "Cairo, Egypt" || c.Extra["member since"] != "March 3, 2015" || c.Bio != "Hello there" || c.Photo != "https://avatars.example/s.jpg" {
 		t.Fatalf("%+v", c)
 	}
 }
@@ -231,6 +231,17 @@ func TestFollowLinkOnlyTrustedWhenItLinksBack(t *testing.T) {
 			t.Error("an e-mail from a site that does not link back must not be attributed")
 		}
 	}
+	var strongDomain, strongHandle bool
+	for _, e := range f.Entities {
+		strongDomain = strongDomain || (e.Type == models.EntDomain && e.Value == "layla.example" && e.Strong)
+		strongHandle = strongHandle || (e.Type == models.EntUsername && e.Value == "lhassan" && e.Strong)
+		if e.Type == models.EntDomain && e.Value == "other.example" {
+			t.Error("a site that does not link back must not become a lead to follow")
+		}
+	}
+	if !strongDomain || !strongHandle {
+		t.Errorf("a verified site's domain and accounts are worth following: %+v", f.Entities)
+	}
 	if !strings.Contains(d["site other.example back-link"], "does not link back") || !strings.Contains(d["site other.example e-mail (not confirmed)"], "someone@other.example") {
 		t.Errorf("the unverified site is a lead only: %v", d)
 	}
@@ -241,5 +252,64 @@ func TestFollowLinkOnlyTrustedWhenItLinksBack(t *testing.T) {
 	}
 	if _, _, ok := fetchPublic(context.Background(), c, "http://169.254.169.254/latest/meta-data/"); ok {
 		t.Error("the cloud metadata address must be refused")
+	}
+}
+
+func TestIsoDay(t *testing.T) {
+	for in, want := range map[string]string{"1630713600": "2021-09-04", "March 3, 2015": "2015-03-03", "Mar 3, 2015": "2015-03-03", "2019-07-01": "2019-07-01", "nonsense": "", "": ""} {
+		if got := isoDay(in); got != want {
+			t.Errorf("isoDay(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestYouTubeJoinedAndSubscribers(t *testing.T) {
+	doc := `<meta property="og:title" content="Layla - YouTube"><script>var x={"subscriberCountText":{"simpleText":"1.2K subscribers"},"joinedDateText":{"content":"Joined Mar 3, 2015"},"videosCountText":{"runs":[{"text":"88"}]}}</script>`
+	c := parseYouTube(doc, "layla")
+	if c.Numbers["subscribers"] != "1.2K" || c.Created != "2015-03-03" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+// The accounts the username scan found are read too: a real profile is kept, sign-in and "no such user" pages are not.
+func TestEnrichDiscoveredAccounts(t *testing.T) {
+	media.AllowPrivateHostsForTests(true)
+	defer media.AllowPrivateHostsForTests(false)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/good/"):
+			w.Write([]byte(`<title>Layla Hassan on GoodSite</title><meta property="og:title" content="Layla Hassan"><meta property="og:description" content="DFIR. Cairo. lhassan is my handle"><meta property="og:image" content="https://cdn.example/g.png">`))
+		case strings.HasPrefix(r.URL.Path, "/wall/"):
+			w.Write([]byte(`<meta property="og:title" content="Log in to WallSite"><body>lhassan</body>`))
+		case strings.HasPrefix(r.URL.Path, "/soft/"):
+			w.Write([]byte(`<meta property="og:title" content="User not found"><body>lhassan</body>`))
+		case strings.HasPrefix(r.URL.Path, "/nohandle/"):
+			w.Write([]byte(`<meta property="og:title" content="A nice landing page"><meta property="og:description" content="Welcome">`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	old := rewrite
+	rewrite = func(u string) string {
+		rest := strings.TrimPrefix(u, "https://")
+		host, path, _ := strings.Cut(rest, "/")
+		return srv.URL + "/" + strings.SplitN(strings.TrimPrefix(host, "www."), ".", 2)[0] + "/" + path
+	}
+	defer func() { rewrite = old }()
+	mk := func(site, host string) models.Finding {
+		return models.Finding{Module: "social", Source: site + " profile", Status: models.StatusFound, URL: "https://" + host + "/lhassan", Details: map[string]string{"username": "lhassan"}}
+	}
+	rep := &models.Report{Findings: []models.Finding{
+		mk("GoodSite", "good.example"), mk("WallSite", "wall.example"), mk("SoftSite", "soft.example"), mk("NoHandle", "nohandle.example"),
+		mk("Instagram", "www.instagram.com"), // read in depth by the card reader already
+		{Module: "profiles", Source: "Dev profile", Status: models.StatusFound, URL: "https://dev.example/lhassan", Record: &models.Record{Platform: "Dev"}},
+		mk("Dev", "dev.example"), // already has a record
+	}}
+	c, _ := httpx.New(httpx.Options{})
+	var got []models.Finding
+	enrich(context.Background(), c, rep, func(f models.Finding) { got = append(got, f) })
+	if len(got) != 1 || got[0].Source != "GoodSite profile card" || got[0].Record == nil || got[0].Record.Name != "Layla Hassan" || got[0].Record.Usernames[0] != "goodsite:lhassan" {
+		t.Fatalf("only the real profile should be kept: %+v", got)
 	}
 }

@@ -74,6 +74,13 @@ func followLinks(ctx context.Context, c *httpx.Client, f *models.Finding, sp spe
 				f.Record.Websites = append(f.Record.Websites, p.URL)
 			}
 			f.Record.Websites = append(f.Record.Websites, l)
+			// What a verified site declares is worth following: its domain, and the handles of its accounts.
+			f.Entities = append(f.Entities, models.Entity{Type: models.EntDomain, Value: h, Strong: true})
+			for _, p := range extract.Social(all) {
+				if p.Handle != "" {
+					f.Entities = append(f.Entities, models.Entity{Type: models.EntUsername, Value: p.Handle, Strong: true})
+				}
+			}
 		} else {
 			if len(emails) > 0 {
 				d[label+" e-mail (not confirmed)"] = strings.Join(first(emails, 4), ", ")

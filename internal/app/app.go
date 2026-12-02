@@ -185,6 +185,7 @@ func Build(o Options) (*Built, error) {
 	eng.Register(bskygraph.New())
 	eng.Register(codesearch.New())
 	eng.Register(profilecard.New())
+	eng.AddEnricher(profilecard.Enricher())
 	for _, m := range posts.New() { // opt-in: copies public posts only when named
 		eng.Register(m)
 	}

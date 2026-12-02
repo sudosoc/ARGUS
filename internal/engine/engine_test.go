@@ -543,3 +543,39 @@ func TestOptInCollectorsRunOnlyWhenNamedAndPostsAreCollected(t *testing.T) {
 		}
 	}
 }
+
+// An enricher runs only when the module it belongs to ran, and its findings join the report as a visible module run.
+func TestEnricherRunsOnlyWithItsModule(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	mk := func(withModule bool) *Engine {
+		e := New(Config{}, c)
+		if withModule {
+			e.Register(&fake{name: "cards", can: func(models.Target) bool { return true }})
+		}
+		e.Register(&fake{name: "social", can: func(models.Target) bool { return true }})
+		e.AddEnricher(Enricher{Module: "cards", Run: func(_ context.Context, _ *httpx.Client, rep *models.Report, emit func(models.Finding)) {
+			emit(models.Finding{Source: "Extra profile card", Status: models.StatusFound, Details: map[string]string{"n": "1"}})
+		}})
+		return e
+	}
+	rep, err := mk(true).Run(context.Background(), models.Target{Username: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run, found bool
+	for _, m := range rep.Modules {
+		run = run || (m.Name == "cards (enrich)" && m.Found == 1)
+	}
+	for _, f := range rep.Findings {
+		found = found || (f.Source == "Extra profile card" && f.Module == "cards")
+	}
+	if !run || !found {
+		t.Errorf("enrichment missing: modules=%+v", rep.Modules)
+	}
+	rep, _ = mk(false).Run(context.Background(), models.Target{Username: "a"})
+	for _, f := range rep.Findings {
+		if f.Source == "Extra profile card" {
+			t.Error("the enricher ran although its module did not")
+		}
+	}
+}

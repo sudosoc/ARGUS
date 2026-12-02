@@ -88,6 +88,7 @@
       if (!c) { if (postsOf(M).length) wait(page); else askFirst(page); return; }
       if (!c.total) { page.append(K.empty("layers", "Nothing to analyse", "No public items could be copied; the Sources section says why.")); return; }
       page.append(K.stats([[c.total, "items copied", { lead: true }], [c.authored, "written by the person"], [c.first ? c.first.slice(0, 4) : "—", "oldest"], [c.last ? K.date(c.last) : "—", "newest"]]));
+      if (c.engagement) page.append(K.panel("How much reaction the items get", "pulse", K.kv({ "Average likes": c.engagement.avg_likes, "Average replies": c.engagement.avg_replies, "Most liked": c.engagement.top_likes + " likes", "Based on": c.engagement.items + " items that show a count" }), c.engagement.top_url && UI.safeHref(c.engagement.top_url) ? el("a", { class: "btn sm", href: UI.safeHref(c.engagement.top_url), target: "_blank", rel: "noopener noreferrer" }, UI.icon("external"), el("span", { text: "Open the most liked" })) : null));
       if ((c.kinds || []).length) page.append(K.panel("What the items are", "list", K.bars(c.kinds.map((k) => [k.label, k.n]))));
       if ((c.per_month || []).length) page.append(K.panel("Items per month", "clock", K.bars(c.per_month.map((m) => [m.month, m.n]))));
       if (c.authored >= 5) {

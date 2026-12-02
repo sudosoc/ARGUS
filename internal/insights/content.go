@@ -57,6 +57,8 @@ func content(c *ctx) *models.Content {
 	topics := map[string]int{}
 	inter := map[string]*[3]int{} // replies, mentions, boosts
 	domains := map[string]int{}
+	var likeSum, replySum, counted, topLikes int
+	var topURL string
 	var words, linkN, mediaN, questN, emojiN, shoutN, replyN, proseN int
 	for _, p := range ps {
 		kinds[p.Kind]++
@@ -99,6 +101,14 @@ func content(c *ctx) *models.Content {
 			bump(p.ReplyTo, 0)
 		case "boost":
 			bump(p.Author, 2)
+		}
+		if authored(p) && (p.Likes > 0 || p.Replies > 0) {
+			counted++
+			likeSum += p.Likes
+			replySum += p.Replies
+			if p.Likes > topLikes {
+				topLikes, topURL = p.Likes, p.URL
+			}
 		}
 		if authored(p) {
 			out.Authored++
@@ -200,6 +210,10 @@ func content(c *ctx) *models.Content {
 			QuestionShare: f(questN), EmojiShare: f(emojiN), ShoutShare: f(shoutN), ReplyShare: f(replyN)}
 	} else if proseN > 0 {
 		out.Notes = append(out.Notes, "Too little writing (fewer than five items) to describe a writing style.")
+	}
+	if counted >= 5 {
+		f1 := func(a, n int) float64 { return float64(int(float64(a)/float64(n)*10+0.5)) / 10 }
+		out.Engagement = &models.Engagement{AvgLikes: f1(likeSum, counted), AvgReplies: f1(replySum, counted), TopURL: topURL, TopLikes: topLikes, Items: counted}
 	}
 	if out.Authored < 20 {
 		out.Notes = append(out.Notes, "Fewer than 20 items the person wrote: the rhythm and the habits are only a hint.")

@@ -67,7 +67,7 @@ type Meta struct {
 
 var meta = map[string]Meta{
 	"social":      {"Which sites have an account with this username", []string{"username"}, "each site that is probed, one request per site", "heavy"},
-	"profilecard": {"The public profile page of this username on each big network, as a visitor sees it", []string{"username"}, "one page from each of Instagram, Facebook, Threads, TikTok, YouTube, Twitch, Telegram, Snapchat, Pinterest, SoundCloud, Medium, Steam, Linktree and Carrd (no sign-in)", "medium"},
+	"profilecard": {"The public profile page of this username on each big network, as a visitor sees it", []string{"username"}, "one page from each of about 30 sites (Instagram, Facebook, Threads, TikTok, YouTube, Telegram, Steam, Linktree, Tumblr, Behance, Vimeo, Spotify and more), then one page for each account the username scan found, and the personal site a bio links to (no sign-in)", "medium"},
 	"profiles":    {"What the public profile of this username says", []string{"username"}, "GitHub, GitLab, Keybase, npm, Mastodon, Stack Overflow and similar public APIs", "medium"},
 	"people":      {"Public profiles and records for this name", []string{"name", "username", "email", "location", "company"}, "LinkedIn public view, ORCID, Wikidata, OpenAlex, GitHub", "medium"},
 	"images":      {"Public pictures of the subject", []string{"name", "username"}, "avatar hosts and web image search", "medium"},

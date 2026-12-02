@@ -18,8 +18,10 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/sudosoc/argus/internal/extract"
 	"github.com/sudosoc/argus/internal/httpx"
@@ -34,6 +36,7 @@ type card struct {
 	Links                    []string          // addresses the page or the bio declares
 	Verified, Private        bool
 	Extra                    map[string]string
+	Created                  string // when the account was made, as YYYY-MM-DD, when the page says
 }
 
 func (c card) empty() bool {
@@ -91,6 +94,24 @@ var specs = []spec{
 		parse: parseLinkPage, suffix: []string{"| Linktree"}, wall: []string{"linktree"}},
 	{name: "Carrd", url: func(h string) string { return "https://" + h + ".carrd.co/" }, valid: regexp.MustCompile(`^[a-z0-9-]{3,40}$`),
 		parse: parseLinkPage, wall: []string{}},
+	{name: "Tumblr", url: func(h string) string { return "https://" + h + ".tumblr.com/" }, valid: regexp.MustCompile(`^[A-Za-z0-9-]{2,32}$`), parse: parseOG, suffix: []string{"- Tumblr", "| Tumblr"}, wall: []string{"tumblr"}},
+	{name: "Substack", url: func(h string) string { return "https://" + h + ".substack.com/about" }, valid: regexp.MustCompile(`^[A-Za-z0-9-]{2,40}$`), parse: parseOG, suffix: []string{"| Substack", "- Substack"}, wall: []string{"substack"}},
+	{name: "Bandcamp", url: func(h string) string { return "https://" + h + ".bandcamp.com/" }, valid: regexp.MustCompile(`^[A-Za-z0-9-]{2,40}$`), parse: parseOG, wall: []string{"bandcamp"}},
+	{name: "Gumroad", url: func(h string) string { return "https://" + h + ".gumroad.com/" }, valid: regexp.MustCompile(`^[A-Za-z0-9-]{2,40}$`), parse: parseOG, wall: []string{"gumroad"}},
+	{name: "Behance", url: func(h string) string { return "https://www.behance.net/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"on Behance", "- Behance"}, wall: []string{"behance"}},
+	{name: "Dribbble", url: func(h string) string { return "https://dribbble.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Dribbble", "- Dribbble"}, wall: []string{"dribbble"}},
+	{name: "Vimeo", url: func(h string) string { return "https://vimeo.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"on Vimeo", "- Vimeo"}, wall: []string{"vimeo"}},
+	{name: "DeviantArt", url: func(h string) string { return "https://www.deviantart.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"- DeviantArt", "| DeviantArt"}, wall: []string{"deviantart"}},
+	{name: "Flickr", url: func(h string) string { return "https://www.flickr.com/people/" + h + "/" }, valid: regexp.MustCompile(`^[A-Za-z0-9_@.-]{2,40}$`), parse: parseOG, suffix: []string{"| Flickr", "- Flickr"}, wall: []string{"flickr"}},
+	{name: "Spotify", url: func(h string) string { return "https://open.spotify.com/user/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseOG, suffix: []string{"on Spotify", "| Spotify"}, wall: []string{"spotify"}},
+	{name: "Last.fm", url: func(h string) string { return "https://www.last.fm/user/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Last.fm", "- Last.fm"}, wall: []string{"last.fm"}},
+	{name: "Letterboxd", url: func(h string) string { return "https://letterboxd.com/" + h + "/" }, valid: regexp.MustCompile(`^[A-Za-z0-9_]{2,40}$`), parse: parseOG, suffix: []string{"• Letterboxd", "- Letterboxd"}, wall: []string{"letterboxd"}},
+	{name: "Hashnode", url: func(h string) string { return "https://hashnode.com/@" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Hashnode", "- Hashnode"}, wall: []string{"hashnode"}},
+	{name: "Product Hunt", url: func(h string) string { return "https://www.producthunt.com/@" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Product Hunt", "- Product Hunt"}, wall: []string{"product hunt"}},
+	{name: "Patreon", url: func(h string) string { return "https://www.patreon.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Patreon", "- Patreon"}, wall: []string{"patreon"}},
+	{name: "Ko-fi", url: func(h string) string { return "https://ko-fi.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Ko-fi", "- Ko-fi"}, wall: []string{"ko-fi"}},
+	{name: "VK", url: func(h string) string { return "https://vk.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_.]{3,40}$`), parse: parseOG, suffix: []string{"| VK", "- VK"}, wall: []string{"vk", "vkontakte"}},
+	{name: "Kick", url: func(h string) string { return "https://kick.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Kick", "- Kick"}, wall: []string{"kick"}},
 }
 
 // Names lists the places read, for the documentation and the plan.
@@ -251,6 +272,9 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 	}
 	for k, v := range cd.Extra {
 		d[k] = v
+	}
+	if cd.Created != "" {
+		d["created"] = cd.Created // the timeline reads this
 	}
 	if cd.Verified {
 		d["verified"] = "yes"
@@ -551,6 +575,9 @@ func parseTikTok(doc, handle string) card {
 				c.Numbers[label] = v
 			}
 		}
+		if f, ok := user["createTime"].(float64); ok {
+			c.Created = isoDay(fmt.Sprintf("%.0f", f))
+		}
 		if r := str(user, "region"); r != "" {
 			c.Extra = map[string]string{"region": r}
 		}
@@ -569,6 +596,7 @@ func parseTikTok(doc, handle string) card {
 
 var (
 	reYTSubs   = regexp.MustCompile(`"subscriberCountText"\s*:\s*\{\s*"(?:simpleText|content)"\s*:\s*"([^"]+)"`)
+	reYTJoined = regexp.MustCompile(`"joinedDateText"\s*:\s*\{[^}]*?"(?:content|simpleText)"\s*:\s*"Joined ([^"]+)"`)
 	reYTVideos = regexp.MustCompile(`"videosCountText"\s*:\s*\{[^}]*?"(?:text|simpleText)"\s*:\s*"([^"]+)"`)
 )
 
@@ -579,6 +607,9 @@ func parseYouTube(doc, handle string) card {
 	}
 	if s := reYTVideos.FindStringSubmatch(doc); s != nil {
 		c.Numbers["videos"] = strings.TrimSpace(s[1])
+	}
+	if s := reYTJoined.FindStringSubmatch(doc); s != nil {
+		c.Created = isoDay(s[1])
 	}
 	return c
 }
@@ -649,6 +680,7 @@ func parseSteam(doc, handle string) card {
 	}
 	if x.Since != "" {
 		c.Extra["member since"] = x.Since
+		c.Created = isoDay(x.Since)
 	}
 	if x.ID64 != "" {
 		c.Extra["steam id"] = x.ID64
@@ -699,4 +731,21 @@ func collectLinks(v any, out *[]string, depth int) {
 			collectLinks(x, out, depth+1)
 		}
 	}
+}
+
+// isoDay turns the date formats the pages use (a Unix time, "March 3, 2015", "Mar 3, 2015", 2015-03-03) into YYYY-MM-DD.
+func isoDay(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 946684800 && n < 4102444800 {
+		return time.Unix(n, 0).UTC().Format("2006-01-02")
+	}
+	for _, l := range []string{"2006-01-02", "January 2, 2006", "Jan 2, 2006", "2 January 2006", "2 Jan 2006", "January 2006", "Jan 2006"} {
+		if t, err := time.Parse(l, v); err == nil {
+			return t.Format("2006-01-02")
+		}
+	}
+	return ""
 }

@@ -84,11 +84,20 @@ type ModuleLive struct {
 	Error string    `json:"error,omitempty"`
 }
 
+// Enricher runs after the first pass (and the pivots) and may add findings built from what the pass found: for example
+// reading the profile page of every account a username scan discovered. It runs only when the module it belongs to was part
+// of the run, so the plan the operator confirmed still decides what is collected.
+type Enricher struct {
+	Module string // the module this belongs to; it runs only if that module ran
+	Run    func(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(models.Finding))
+}
+
 // Engine wires scanners, the HTTP client and the worker pool together.
 type Engine struct {
-	cfg      Config
-	http     *httpx.Client
-	scanners []scanner.Scanner
+	cfg       Config
+	http      *httpx.Client
+	scanners  []scanner.Scanner
+	enrichers []Enricher
 
 	// Optional live hooks, called from internal goroutines (must be
 	// concurrency-safe). Set before Run.
@@ -126,6 +135,62 @@ func New(cfg Config, c *httpx.Client) *Engine {
 
 // Register adds a module. Call before Run.
 func (e *Engine) Register(s scanner.Scanner) { e.scanners = append(e.scanners, s) }
+
+// AddEnricher registers a post-pass enricher.
+func (e *Engine) AddEnricher(en Enricher) { e.enrichers = append(e.enrichers, en) }
+
+// enrichStage runs the enrichers whose module ran and records each as a module run, so it shows in coverage.
+func (e *Engine) enrichStage(ctx context.Context, rep *models.Report) {
+	for _, en := range e.enrichers {
+		ran := false
+		for _, m := range rep.Modules {
+			if m.Name == en.Module && m.Via == "" {
+				ran = true
+			}
+		}
+		if !ran || ctx.Err() != nil {
+			continue
+		}
+		start := time.Now()
+		var mu sync.Mutex
+		run := models.ModuleRun{Name: en.Module + " (enrich)"}
+		var kept []models.Finding
+		if e.OnModule != nil {
+			e.OnModule(ModuleLive{Name: run.Name, State: "running", Started: start.UTC()})
+		}
+		en.Run(ctx, e.http, rep, func(f models.Finding) {
+			f.Module = en.Module
+			if f.Timestamp.IsZero() {
+				f.Timestamp = time.Now().UTC()
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			run.Checked++
+			switch f.Status {
+			case models.StatusFound:
+				run.Found++
+			case models.StatusError:
+				run.Errors++
+			}
+			if f.Status == models.StatusFound || f.Status == models.StatusUncertain {
+				addImageEntities(&f)
+				for k := range f.Entities {
+					f.Entities[k].Source = en.Module + ": " + f.Source
+				}
+				kept = append(kept, f)
+				if e.OnFinding != nil {
+					e.OnFinding(f)
+				}
+			}
+		})
+		run.DurationMS = time.Since(start).Milliseconds()
+		rep.Modules = append(rep.Modules, run)
+		rep.Findings = append(rep.Findings, kept...)
+		if e.OnModule != nil {
+			e.OnModule(ModuleLive{Name: run.Name, State: "done", Started: start.UTC(), Ended: time.Now().UTC(), Checked: run.Checked, Found: run.Found, Errors: run.Errors})
+		}
+	}
+}
 
 // Scanners lists registered modules (for -list-modules).
 func (e *Engine) Scanners() []scanner.Scanner { return e.scanners }
@@ -238,6 +303,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 		}
 	}
 
+	e.enrichStage(ctx, rep)
 	rep.Entities = collectEntities(rep)
 	collectPosts(rep)
 	e.photoStage(ctx, rep)

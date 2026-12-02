@@ -70,7 +70,7 @@ The web form asks **what you want to find out** (identify, check a claimed ident
 
 ## Public profile cards
 
-`profilecard` is built in and runs by default in the identify, verify and exposure questions: for the username you typed it reads the public profile page of Instagram, Facebook, Threads, TikTok, YouTube, Twitch, Telegram, Snapchat, Pinterest, SoundCloud, Medium, Steam, Linktree and Carrd as a visitor sees it (name, bio, picture, followers, link in the bio), follows the bio's personal site and trusts it only when it links back, and feeds the result into identity resolution and Compare. Nothing is signed into; a sign-in page is reported as a coverage gap, never as "not found". See [docs/PROFILECARD.md](docs/PROFILECARD.md).
+`profilecard` is built in and runs by default in the identify, verify and exposure questions: for the username you typed it reads the public profile page of about 30 sites (Instagram, Facebook, Threads, TikTok, YouTube, Telegram, Steam, Linktree, Tumblr, Behance, Vimeo, Spotify…) as a visitor sees it (name, bio, picture, followers, link in the bio), then reads the page of every account the username scan found,, follows the bio's personal site and trusts it only when it links back, and feeds the result into identity resolution and Compare. Nothing is signed into; a sign-in page is reported as a coverage gap, never as "not found". See [docs/PROFILECARD.md](docs/PROFILECARD.md).
 
 ## Copying public posts (opt-in)
 

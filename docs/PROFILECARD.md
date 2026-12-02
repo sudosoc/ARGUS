@@ -17,15 +17,27 @@ and turns it into a person record for identity resolution. It is built into ARGU
 | Telegram | name, description, picture, subscribers or members, links in the description |
 | Steam | real name (if public), location, member since, summary, picture |
 | Linktree, Carrd | name, text and **every link the person lists** |
+| Tumblr, Substack, Bandcamp, Gumroad, Behance, Dribbble, Vimeo, DeviantArt, Flickr, Spotify, Last.fm, Letterboxd, Hashnode, Product Hunt, Patreon, Ko-fi, VK, Kick | name, description, picture (what the page's own tags give) |
 
 Beyond the card it also reads every address the page **declares as the owner's** (`rel="me"`, the links of a link-in-bio page).
+
+## Every account the username scan found
+
+The username scan (`social`) says *an account with this name exists on site X* for thousands of sites. When `profilecard` is part of the run, ARGUS then
+reads the public page of up to 60 of those accounts (one page each, skipping the ones already read) and keeps a real profile: a name, a bio, a picture,
+the links on the page. A sign-in page, a challenge, an error page that answers 200, or a landing page that never mentions the handle is dropped quietly, so
+this adds data without adding noise.
+
+## Dates
+
+When the page states when the account was made (TikTok, Steam, YouTube) it goes onto the timeline as *account created*.
 
 ## Following the link in the bio
 
 Up to two personal sites a profile links to are read (one page each). What such a site says is **attributed to the profile only when the site
 links back to it** (verified both ways, the way `rel="me"` works): then its other accounts and e-mail addresses are added to the record, the
 finding is marked *verified by their own site* and its confidence goes up. A site that does not link back is shown as a lead only, with a note,
-because a bio can link to anyone's site. Every address is checked to be a public host before it is asked for, and redirects are followed by hand
+because a bio can link to anyone's site. A verified site's domain and the handles of its accounts also become leads ARGUS follows (the domain, profile and username collectors you selected). Every address is checked to be a public host before it is asked for, and redirects are followed by hand
 with the same check, so a bio cannot make ARGUS read an internal address.
 
 ## In Compare

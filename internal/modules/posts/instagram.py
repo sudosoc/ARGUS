@@ -95,6 +95,12 @@ try:
                 item["pinned"] = True
         except Exception:
             pass
+        try:  # the other pictures of a multi-picture post are already in the data Instagram sent: no extra request
+            kids = ((getattr(post, "_node", None) or {}).get("edge_sidecar_to_children") or {}).get("edges", [])
+            more = [k.get("node", {}).get("display_url") for k in kids]
+            item["more_media"] = [m for m in more if m][:9]
+        except Exception:
+            pass
         out["posts"].append(item)
 except ex.InstaloaderException as e:
     out["partial"] = refused(e)
