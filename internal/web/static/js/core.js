@@ -185,14 +185,14 @@ window.UI = window.UI || {};
 
   // What each collector needs, and the order they are listed in.
   UI.MODULE_NEEDS = {
-    social: "username", profiles: "username", domain: "domain", ip: "IP", asn: "ASN", company: "company", people: "full name", images: "name or username",
+    social: "username", profiles: "username", profilecard: "username", domain: "domain", ip: "IP", asn: "ASN", company: "company", people: "full name", images: "name or username",
     activity: "username", breach: "e-mail", sitefiles: "domain", bizreg: "company", devtrace: "username or e-mail", mentions: "full name", docmeta: "domain",
     records: "name, domain or IP", footprint: "e-mail / phone", phone: "phone", crypto: "wallet", dorks: "anything", syswrap: "domain / username",
     iddecode: "username or ID", keys: "e-mail or username", lookalike: "domain", webhistory: "domain", sanctions: "name or company", bskygraph: "username", codesearch: "username, e-mail or domain",
     uploads: "an uploaded file", context: "coordinates or a period",
-    postsmastodon: "username", postsbluesky: "username", postsgithub: "username", postsreddit: "username",
+    postsmastodon: "username", postsbluesky: "username", postsgithub: "username", postsreddit: "username", postsinstagram: "username",
   };
-  UI.MODULE_ORDER = ["social", "profiles", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "iddecode", "keys", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "uploads", "context", "dorks", "syswrap", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit"];
+  UI.MODULE_ORDER = ["social", "profiles", "profilecard", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "iddecode", "keys", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "uploads", "context", "dorks", "syswrap", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram"];
   UI.modRank = (m) => { const i = UI.MODULE_ORDER.indexOf(m); return i < 0 ? 999 : i; };
 
   // --------------------------------------------------------- hint buttons

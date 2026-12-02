@@ -40,8 +40,25 @@ type collector struct {
 	module   string // module name, for example postsmastodon
 	platform string
 	desc     string
-	// fetch copies the account's public items. note explains an empty or partial result.
-	fetch func(ctx context.Context, c *httpx.Client, handle string) (items []models.Post, profileURL, note string)
+	// fetch copies the account's public items.
+	fetch func(ctx context.Context, c *httpx.Client, handle string) result
+}
+
+// result is what one place gave for one account.
+type result struct {
+	Items   []models.Post
+	URL     string
+	Note    string            // explains an empty or partial result
+	Record  *models.Record    // the profile, when the place gave it
+	Details map[string]string // facts about the profile (followers, verified…)
+}
+
+// legacy adapts a fetcher that returns (items, profile URL, note).
+func legacy(f func(context.Context, *httpx.Client, string) ([]models.Post, string, string)) func(context.Context, *httpx.Client, string) result {
+	return func(ctx context.Context, c *httpx.Client, h string) result {
+		items, u, note := f(ctx, c, h)
+		return result{Items: items, URL: u, Note: note}
+	}
 }
 
 // Scanner runs one collector for the typed usernames.
@@ -91,11 +108,11 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		wg.Add(1)
 		if err := d.Pool.Submit(ctx, func() {
 			defer wg.Done()
-			items, profileURL, note := s.c.fetch(ctx, d.HTTP, h)
+			res := s.c.fetch(ctx, d.HTTP, h)
 			if d.Progress != nil {
 				d.Progress(s.Name(), 1, 1)
 			}
-			emit(finding(s.c, h, items, profileURL, note))
+			emit(finding(s.c, h, res))
 		}); err != nil {
 			wg.Done()
 			return err
@@ -106,7 +123,8 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 }
 
 // finding turns a collection into one finding that carries the items.
-func finding(c collector, handle string, items []models.Post, profileURL, note string) models.Finding {
+func finding(c collector, handle string, res result) models.Finding {
+	items, profileURL, note := res.Items, res.URL, res.Note
 	src := &models.PostSource{Platform: c.platform, Handle: handle, URL: profileURL, Count: len(items), Note: note}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Time > items[j].Time })
 	for _, p := range items {
@@ -151,8 +169,26 @@ func finding(c collector, handle string, items []models.Post, profileURL, note s
 		f.Status = models.StatusNotFound
 		f.Details["note"] = "no public items were found"
 	}
+	if res.Record != nil { // the profile itself (name, bio, picture, link) enters identity resolution
+		f.Record = res.Record
+		if f.Status == models.StatusNotFound {
+			f.Status = models.StatusFound
+		}
+		for k, v := range res.Details {
+			f.Details[k] = v
+		}
+		if res.Record.Photo != "" {
+			f.Entities = append(f.Entities, models.Entity{Type: models.EntImage, Value: res.Record.Photo})
+		}
+		for _, w := range res.Record.Websites {
+			f.Entities = append(f.Entities, models.Entity{Type: models.EntURL, Value: w})
+		}
+		for _, e := range res.Record.Emails {
+			f.Entities = append(f.Entities, models.Entity{Type: models.EntEmail, Value: e})
+		}
+	}
 	// A refusal or a limit is a gap in coverage, not proof that nothing exists.
-	if len(items) == 0 && (strings.Contains(note, "refused") || strings.Contains(note, "did not show") || strings.Contains(note, "stopped")) {
+	if len(items) == 0 && res.Record == nil && (strings.Contains(note, "refused") || strings.Contains(note, "did not show") || strings.Contains(note, "stopped") || strings.Contains(note, "asked to sign in") || strings.Contains(note, "could not be reached") || strings.Contains(note, "not installed")) {
 		f.Status = models.StatusError
 		f.Details["error"] = note
 	}
@@ -275,9 +311,10 @@ func (s *spacer) wait(ctx context.Context) bool {
 // New returns every posts collector.
 func New() []*Scanner {
 	return []*Scanner{
-		{c: collector{module: "postsmastodon", platform: "Mastodon", desc: "public posts of a Mastodon account, copied without signing in (opt-in)", fetch: mastodon}},
-		{c: collector{module: "postsbluesky", platform: "Bluesky", desc: "public posts of a Bluesky account, copied without signing in (opt-in)", fetch: bluesky}},
-		{c: collector{module: "postsgithub", platform: "GitHub", desc: "public activity and repositories of a GitHub account (opt-in)", fetch: github}},
-		{c: collector{module: "postsreddit", platform: "Reddit", desc: "public posts and comments of a Reddit account, when Reddit shows them to people without an account (opt-in)", fetch: reddit}},
+		{c: collector{module: "postsmastodon", platform: "Mastodon", desc: "public posts of a Mastodon account, copied without signing in (opt-in)", fetch: legacy(mastodon)}},
+		{c: collector{module: "postsbluesky", platform: "Bluesky", desc: "public posts of a Bluesky account, copied without signing in (opt-in)", fetch: legacy(bluesky)}},
+		{c: collector{module: "postsgithub", platform: "GitHub", desc: "public activity and repositories of a GitHub account (opt-in)", fetch: legacy(github)}},
+		{c: collector{module: "postsinstagram", platform: "Instagram", desc: "public profile and posts of an Instagram account read with Instaloader, never signed in (opt-in; Instagram often refuses visitors)", fetch: instagram}},
+		{c: collector{module: "postsreddit", platform: "Reddit", desc: "public posts and comments of a Reddit account, when Reddit shows them to people without an account (opt-in)", fetch: legacy(reddit)}},
 	}
 }

@@ -7,6 +7,11 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+"Copy the public Instagram posts of the username you typed": "نسخ منشورات Instagram العامة لاسم المستخدم الذي كتبته",
+"Instagram's public pages through Instaloader (no sign-in; often refused)": "صفحات Instagram العامة عبر Instaloader (دون تسجيل دخول؛ تُرفض كثيرًا)",
+"The public profile page of this username on each big network, as a visitor sees it": "صفحة البروفايل العامة لهذا الاسم على كل شبكة كبيرة، كما يراها الزائر",
+"one page from each of Instagram, Facebook, Threads, TikTok, YouTube, Twitch, Telegram, Snapchat, Pinterest, SoundCloud, Medium, Steam, Linktree and Carrd (no sign-in)": "صفحة واحدة من كل من Instagram وFacebook وThreads وTikTok وYouTube وTwitch وTelegram وSnapchat وPinterest وSoundCloud وMedium وSteam وLinktree وCarrd (دون تسجيل دخول)",
+"at {}": "في {}",
 "Back to the list": "العودة إلى القائمة",
 "May be the same person as": "قد يكون نفس الشخص مثل",
 "how likely they are one person, and what is different": "مدى احتمال أنهما شخص واحد، وما الفرق بينهما",

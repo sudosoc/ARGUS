@@ -20,6 +20,9 @@ type Post struct {
 	Mentions []string `json:"mentions,omitempty"` // accounts named in the text
 	Links    []string `json:"links,omitempty"`
 	Media    []string `json:"media,omitempty"` // picture addresses (never downloaded unless the picture stage asks)
+	Place    string   `json:"place,omitempty"` // a tagged location (Instagram), with its coordinates when the platform gives them
+	Lat      float64  `json:"lat,omitempty"`
+	Lon      float64  `json:"lon,omitempty"`
 	Likes    int      `json:"likes,omitempty"`
 	Reposts  int      `json:"reposts,omitempty"`
 	Replies  int      `json:"replies,omitempty"`
