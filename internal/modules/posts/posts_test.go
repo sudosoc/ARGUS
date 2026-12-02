@@ -421,3 +421,17 @@ func TestTelegramChannelHeaderAndForwardRelations(t *testing.T) {
 		t.Errorf("a link to another channel and an @name are both mentions: %+v", last.Mentions)
 	}
 }
+
+func TestMastodonSaysWhyALookupFailed(t *testing.T) {
+	fast(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(401) }))
+	defer srv.Close()
+	oldBase := mastodonBase
+	mastodonBase = func(string) string { return srv.URL }
+	defer func() { mastodonBase = oldBase }()
+	media.AllowPrivateHostsForTests(true)
+	_, _, note := mastodon(context.Background(), client(t), "ann@test.example")
+	if !strings.Contains(note, "401") || !strings.Contains(note, "signing in") {
+		t.Errorf("the note must give the reason, got %q", note)
+	}
+}
