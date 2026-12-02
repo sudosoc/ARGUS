@@ -9,6 +9,17 @@
 
   const stat = (n, l, warn) => el("div", { class: "kpi static" + (warn ? " warn" : "") }, el("span", { class: "n num", text: UI.n(n) }), el("span", { class: "l", text: l }));
 
+  // gapReason turns an error text into a short, shared reason so identical refusals from one site read as one line.
+  function gapReason(e) {
+    const t = (e || "unknown").toLowerCase();
+    if (/\b(403|forbidden)\b|blocked/.test(t)) return "blocked by the site (HTTP 403)";
+    if (/\b(400|bad request)\b/.test(t)) return "refused the request (HTTP 400)";
+    if (/\b429\b|rate/.test(t)) return "rate-limited";
+    if (/sign.?in|login|log in/.test(t)) return "sign-in wall";
+    if (/timeout|timed out|deadline/.test(t)) return "timed out";
+    return UI.clip((e || "unknown").replace(/\d+/g, "#"), 70);
+  }
+
   function coverage() {
     const S = UI.S, root = $("tab-coverage");
     root.replaceChildren();
@@ -88,11 +99,29 @@
       for (const f of list) { const r = UI.clip((f.error || "unknown").replace(/\d+/g, "#"), 70); reasons[r] = (reasons[r] || 0) + 1; }
       const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([r, n]) => `${n}× ${r}`).join(" · ");
       const det = el("details", { class: "gap" }, el("summary", {}, UI.icon("chevron", "caret"), el("span", { class: "tag mod", text: m }), el("b", { class: "num", text: UI.n(list.length) }), el("span", { class: "muted gap-why", text: top })));
-      const kv = el("dl", { class: "kv" });
-      // every gap is listed (built when the group is opened, so thousands stay fast)
+      const kv = el("div", { class: "gapsub" });
+      // inside a group, one line per (reason, site) instead of one per page: "Reddit blocked · 12 pages", each openable
+      // (built when the group is opened, so thousands stay fast)
       det.addEventListener("toggle", () => {
         if (!det.open || kv.childElementCount) return;
-        for (const f of list) kv.append(el("dt", { text: f.source }), el("dd", { text: (f.error || "") + (f.via ? "  (via " + f.via + ")" : "") }));
+        const sub = new Map();
+        for (const f of list) {
+          const site = (f.source || "").split(/[\s@:/]/)[0] || m;
+          const why = gapReason(f.error);
+          const k = why + "\u0000" + site;
+          if (!sub.has(k)) sub.set(k, { why, site, items: [] });
+          sub.get(k).items.push(f);
+        }
+        for (const g of [...sub.values()].sort((a, b) => b.items.length - a.items.length)) {
+          const d = el("details", { class: "gap" }, el("summary", {}, UI.icon("chevron", "caret"), el("span", { class: "tag", text: g.site }), el("b", { class: "num", text: UI.n(g.items.length) + (g.items.length === 1 ? " page" : " pages") }), el("span", { class: "muted gap-why", text: g.why })));
+          const dl = el("dl", { class: "kv" });
+          d.addEventListener("toggle", () => {
+            if (!d.open || dl.childElementCount) return;
+            for (const f of g.items) dl.append(el("dt", { text: f.source }), el("dd", { text: (f.error || "") + (f.via ? "  (via " + f.via + ")" : "") }));
+          });
+          d.append(dl);
+          kv.append(d);
+        }
       });
       det.append(kv);
       gp.append(det);

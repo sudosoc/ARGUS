@@ -154,8 +154,10 @@ Instagram via `instagram.py` run with the Instaloader venv's python in a **clean
 - The UI has many tabs; consolidation is wanted (see the user's note about crowding).
 - Live check (2026-12-02, user's WSL) showed: readers for Telegram (channel 9M followers, 80 posts), Instagram (Instaloader, 24 posts) and Threads work; a bare username
   (e.g. `telegram`) matches *different people* on ~20 sites, so correlations between them are noise (130-230 pairs "possible 49%"). Fixed: names that only contain the handle
-  no longer count as a name signal; "User not found" titles served with HTTP 200 are now not_found. Still to do: do not list handle-only pairs at all unless the handle is long
-  or there is another signal; group the per-site "coverage gap" rows; show Reddit 403 / Facebook 400 as "blocked" once, not per page.
+  no longer count as a name signal; "User not found" titles served with HTTP 200 are now not_found. Done since (this session): a pair that rests on a shared handle with no anchor (same/near picture, link, identifier or owner cross-reference)
+  is **not listed at all** (`correlate.pair`, `anchored`/`handled`); the Coverage tab groups gaps per collector, then per (reason, site) with one openable line ("Reddit · 12 pages · blocked
+  by the site (HTTP 403)"); the plan (`POST /api/plan` `warnings`, `argus -plan`) warns about short (≤5) or very common usernames (`internal/plan/handles.go`). Still to do: UI consolidation
+  (Posts/Accounts/Correlations under one section, advanced hidden), Evidence for GitHub/Mastodon/Bluesky/Reddit reads, Go-generated sentences in Arabic.
 - Plan 333 (private) holds the agreed next integrations and ideas; open it only on his word.
 
 ## 10. Where things are documented

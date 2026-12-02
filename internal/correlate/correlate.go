@@ -384,10 +384,22 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	// Without something the owner stated (a cross-reference, a shared identifier, a shared personal site or link page), a
 	// likeness (a handle, a picture, a name, a writing style) can raise a lead but never make a pair "likely" or "the same".
 	strong := crossRef
+	anchored := crossRef // something beyond a shared handle: an owner statement, an identifier, a link or a picture
+	handled := false
 	for _, s := range c.Signals {
-		if s.Kind == "identifier" || s.Kind == "link" {
-			strong = true
+		switch s.Kind {
+		case "identifier", "link":
+			strong, anchored = true, true
+		case "image":
+			anchored = true
+		case "username", "related-username":
+			handled = true
 		}
+	}
+	// A bare username matches different people on dozens of sites ("telegram"), so a pair that rests on the handle (with or
+	// without a similar name) and has no anchor is not listed at all.
+	if handled && !anchored {
+		return c, false
 	}
 	if c.Score < minListed && !crossRef {
 		return c, false

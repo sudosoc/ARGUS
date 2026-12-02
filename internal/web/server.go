@@ -629,7 +629,8 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		Skipped    []skip          `json:"skipped"`
 		Requests   int             `json:"requests"` // rough total for the proposed collectors
 		Never      []string        `json:"never"`
-	}{Goal: goal.ID, Goals: plan.Goals, Supplied: kinds, Never: sensitive.Categories, Collectors: []planCollector{}, Skipped: []skip{}}
+		Warnings   []string        `json:"warnings"` // why some of what was entered needs care (short or common usernames)
+	}{Goal: goal.ID, Warnings: plan.HandleWarnings(probe.Usernames()), Goals: plan.Goals, Supplied: kinds, Never: sensitive.Categories, Collectors: []planCollector{}, Skipped: []skip{}}
 	for _, sc := range run {
 		m := plan.Of(sc.Name())
 		uses := []string{}

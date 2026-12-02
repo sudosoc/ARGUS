@@ -41,3 +41,12 @@ func TestEveryCollectorIsDescribedAndGoalsAreValid(t *testing.T) {
 		t.Error("everything includes every collector")
 	}
 }
+
+func TestHandleWarnings(t *testing.T) {
+	if w := plan.HandleWarnings([]string{"bob", "telegram", "layla_hassan_eg"}); len(w) != 2 {
+		t.Errorf("short and common handles warn, a long one does not: %v", w)
+	}
+	if w := plan.HandleWarnings([]string{"", "@layla_dfir"}); len(w) != 0 {
+		t.Errorf("%v", w)
+	}
+}

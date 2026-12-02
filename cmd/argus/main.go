@@ -226,6 +226,9 @@ func run() int {
 			return 2
 		}
 		printPlan(run, skipped)
+		for _, w := range plan.HandleWarnings(target.Usernames()) {
+			fmt.Println("Warning: " + w)
+		}
 		return 0
 	}
 

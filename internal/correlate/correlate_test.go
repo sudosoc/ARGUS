@@ -160,7 +160,9 @@ func TestWritingStyleIsOnlyEverASmallAddition(t *testing.T) {
 	if len(cs) != 0 {
 		t.Errorf("writing alone must not list a pair: %+v", cs)
 	}
-	// with a second likeness it is added, but small
+	// with a second likeness (and an anchor: the same picture) it is added, but small
+	rep.Photos = []models.Photo{{URL: "pa", DHash: "ffff0000ffff0000"}, {URL: "pb", DHash: "ffff0000ffff0001"}}
+	rep.Accounts[0].Photo, rep.Accounts[1].Photo = "pa", "pb"
 	rep.Accounts[0].Handle, rep.Accounts[1].Handle = "layla_dfir", "layla_dfir"
 	rep.Accounts[0].Key, rep.Accounts[1].Key = "mastodon:layla_dfir", "bluesky:layla_dfir"
 	for i := range rep.Posts {
@@ -264,5 +266,23 @@ func TestNamesThatOnlyContainTheHandleAreNotANameMatch(t *testing.T) {
 	cs, _ := Run(rep)
 	if c := find(cs, "campsite:telegram", "deviantart:telegram"); c != nil && hasKind(c, "name") {
 		t.Errorf("names that match only through the handle must not count as a name signal: %+v", c)
+	}
+}
+
+func TestSharedHandleWithoutAnchorIsNotListed(t *testing.T) {
+	// a long handle and the same full name on two sites, but no picture, link, identifier or owner statement
+	rep := &models.Report{Accounts: []models.Account{
+		acct("Instagram", "layla_hassan_eg", func(a *models.Account) { a.Name = "Layla Hassan" }),
+		acct("TikTok", "layla_hassan_eg", func(a *models.Account) { a.Name = "Layla Hassan" }),
+	}}
+	if cs, _ := Run(rep); len(cs) != 0 {
+		t.Errorf("a shared handle alone must not be listed: %+v", cs)
+	}
+	// the same pair with a shared e-mail is listed
+	for i := range rep.Accounts {
+		rep.Accounts[i].Emails = []string{"layla@layla.example"}
+	}
+	if cs, _ := Run(rep); find(cs, "instagram:layla_hassan_eg", "tiktok:layla_hassan_eg") == nil {
+		t.Errorf("handle plus identifier must be listed: %+v", cs)
 	}
 }
