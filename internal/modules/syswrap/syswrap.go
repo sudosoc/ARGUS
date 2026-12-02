@@ -29,6 +29,9 @@ type Config struct {
 	MaxProcs   int           // concurrent child processes (default 4)
 	MaxOutput  int           // bytes of stdout kept per run (default 64 MiB); anything beyond is flagged as truncated
 	TimeoutCap time.Duration // upper bound for any tool's timeout; 0 = tool default
+	// Optional selects the opt-in set (tools that copy content or query account-creation pages: socialscan, yt-dlp, gallery-dl)
+	// instead of the default set. It runs as its own module, "syswrapopt", and only when that name is chosen.
+	Optional bool
 	// Keys resolves a settings provider to its API key and whether it is enabled. Nil means no keys.
 	Keys func(provider string) (key string, enabled bool)
 }
@@ -49,8 +52,10 @@ func New(cfg Config) (*Scanner, error) {
 	if cfg.MaxOutput <= 0 {
 		cfg.MaxOutput = 64 << 20
 	}
-	tools := append(append(builtinTools(), extraTools()...), socialTools()...)
-	if cfg.ToolsFile != "" {
+	tools := append(append(append(builtinTools(), extraTools()...), socialTools()...), discoveryTools()...)
+	if cfg.Optional {
+		tools = optionalTools()
+	} else if cfg.ToolsFile != "" {
 		custom, err := loadCustomTools(cfg.ToolsFile)
 		if err != nil {
 			return nil, err
@@ -77,8 +82,38 @@ func New(cfg Config) (*Scanner, error) {
 	return &Scanner{cfg: cfg, tools: tools}, nil
 }
 
-func (s *Scanner) Name() string { return "syswrap" }
+// OptInModule is the name of the opt-in tool module.
+const OptInModule = "syswrapopt"
+
+// Split sorts tool names into those of the default module and those of the opt-in module.
+func Split(names []string) (def, opt []string) {
+	o := map[string]bool{}
+	for _, t := range optionalTools() {
+		o[strings.ToLower(t.Name)] = true
+	}
+	for _, n := range names {
+		if o[strings.ToLower(n)] {
+			opt = append(opt, n)
+		} else {
+			def = append(def, n)
+		}
+	}
+	return
+}
+
+// OptIn marks the opt-in tool module as off unless it is named.
+func (s *Scanner) OptIn() bool { return s.cfg.Optional }
+
+func (s *Scanner) Name() string {
+	if s.cfg.Optional {
+		return OptInModule
+	}
+	return "syswrap"
+}
 func (s *Scanner) Description() string {
+	if s.cfg.Optional {
+		return "optional external tools that copy public content or query account pages (socialscan, yt-dlp, gallery-dl)"
+	}
 	return "wraps external CLI tools (whois, dig, theHarvester, sherlock, custom)"
 }
 func (s *Scanner) CanRun(t models.Target) bool {
@@ -127,6 +162,12 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			emit(models.Finding{Source: tool.Name, Category: "tooling", Status: models.StatusError,
 				Details: map[string]string{"error": tool.binary() + " not installed or not in PATH"}})
 			continue
+		}
+		if tool.Guard != nil {
+			if why := tool.Guard(ctx, d.HTTP, in); why != "" {
+				emit(models.Finding{Source: tool.Name, Category: "tooling", Status: models.StatusError, Details: map[string]string{"error": why}})
+				continue
+			}
 		}
 		if tool.ArgsDir != nil {
 			for _, args := range tool.ArgsDir(in, dirPlaceholder) {
