@@ -48,6 +48,7 @@ func Compare(a, b models.Identity, photos []models.Photo) models.Comparison {
 		}
 	}
 
+	ab, ba := declares(a, b), declares(b, a) // a link on one profile to the other account: the owner's own statement
 	// ---- names
 	best, shared := nameRelation(a, b)
 	switch best {
@@ -58,7 +59,7 @@ func Compare(a, b models.Identity, photos []models.Photo) models.Comparison {
 	default:
 		if shared != "" {
 			add("Shared name part", "for", 0.15, "both contain “"+shared+"”: common in a family, a team or a nickname, so a weak sign")
-		} else if hasFullName(a) && hasFullName(b) {
+		} else if hasFullName(a) && hasFullName(b) && ab == "" && ba == "" { // a declared link outweighs a different name (aliases, stage names)
 			add("Different full names", "against", 0.35, "each states a full name and they share no part")
 		}
 	}
@@ -71,6 +72,14 @@ func Compare(a, b models.Identity, photos []models.Photo) models.Comparison {
 		add("Related handles", "for", 0.25, r)
 	} else if r := handleInName(ha, hb, a, b); r != "" {
 		add("Handle in the other's name", "for", 0.3, r)
+	}
+
+	// ---- one profile names the other (a link on the profile, a link-in-bio page, rel="me")
+	switch {
+	case ab != "" && ba != "":
+		add("Linked both ways", "for", 0.95, "each profile links to the other ("+ab+"; "+ba+"): the owner declared both accounts")
+	case ab != "" || ba != "":
+		add("Linked from the other profile", "for", 0.8, strings.TrimSpace(ab+ba)+": the owner of one profile put the other account on it")
 	}
 
 	// ---- values both state
@@ -422,4 +431,41 @@ func advice(c models.Comparison, a, b models.Identity) []string {
 		out = append(out, "Nothing in common was found. Add an e-mail, a username or a place for either person and run again.")
 	}
 	return out
+}
+
+// declares reports a link on one of x's profiles (its websites) that points at an account of y.
+func declares(x, y models.Identity) string {
+	pages := map[string]string{}
+	for _, r := range y.Records {
+		if n := normURL(r.URL); n != "" {
+			pages[n] = r.Platform
+		}
+	}
+	for _, w := range x.Websites {
+		n := normURL(w.Value)
+		if n == "" {
+			continue
+		}
+		if plat, ok := pages[n]; ok {
+			return "a link to the " + plat + " account"
+		}
+		for _, u := range y.Usernames {
+			plat, h, ok := strings.Cut(strings.ToLower(u.Value), ":")
+			if !ok || h == "" {
+				continue
+			}
+			if strings.Contains(n, plat) && (strings.HasSuffix(n, "/"+h) || strings.HasSuffix(n, "/@"+h)) {
+				return "a link to " + plat + "/" + h
+			}
+		}
+	}
+	return ""
+}
+
+func normURL(u string) string {
+	p, err := url.Parse(strings.TrimSpace(u))
+	if err != nil || p.Hostname() == "" {
+		return ""
+	}
+	return strings.TrimPrefix(strings.ToLower(p.Hostname()), "www.") + strings.TrimRight(strings.ToLower(p.EscapedPath()), "/")
 }

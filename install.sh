@@ -453,6 +453,8 @@ install_extras() {
     # Public Facebook pages without an API key. Its release (0.2.59, 2024) needs lxml_html_clean on current Python; it is
     # no longer maintained and Facebook changes often, so expect little or nothing from it (see README).
     py_install facebook-scraper facebook-scraper lxml_html_clean || true
+    # Instaloader reads the public part of an Instagram account without signing in (the postsinstagram collector; opt-in).
+    py_install instaloader instaloader || true
   else
     warn "no usable Python >= 3.10 with venv support: skipping maigret, sherlock, holehe and h8mail"
   fi

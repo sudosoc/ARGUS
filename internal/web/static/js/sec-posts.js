@@ -38,6 +38,7 @@
     const body = [];
     if (p.kind === "boost" && p.author) body.push(el("div", { class: "muted", text: "shared a post by " + p.author }));
     if (p.reply_to) body.push(el("div", { class: "muted", text: "replying to " + p.reply_to }));
+    if (p.place) body.push(el("div", { class: "muted", text: "at " + p.place }));
     if (p.text) body.push(el("p", { class: "post-t", text: p.text }));
     const foot = [];
     for (const t of p.tags || []) foot.push(tag("#" + t.replace(/^#/, "")));

@@ -17,6 +17,10 @@ On the command line name them: `argus -u someone -modules postsgithub,postsblues
 * **Mastodon:** up to about 150 public and unlisted posts: text, time, tags, mentions, links, picture addresses, counts.
 * **Bluesky:** up to 200 posts and replies from the public feed, shares marked as shares.
 * **GitHub:** public activity (commit messages, issues, pull requests, comments, stars) and the public repositories with their topics.
+* **Instagram (through Instaloader):** the public profile (name, bio, picture, link, followers, verified, business category) and up to 24 recent posts
+  (`ARGUS_INSTAGRAM_POSTS`, at most 200) with caption, tags, tagged people, likes, comments and the **location the person tagged**, which also feeds the
+  Movement view. It never signs in: the helper runs in a clean environment with no session or cookie and never reads stories, highlights or followers.
+  Instagram often refuses visitors; the first refusal stops it and is recorded. A private account gives only its public card.
 * **Reddit:** public posts and comments, when Reddit shows them to a visitor without an account. Reddit often refuses, and then the
   Sources view says so; ARGUS does not try another way. Adult-marked items are not copied.
 * Text is capped at 1,200 characters per item. Pictures are kept as addresses; the picture stage fetches only a few per account
@@ -52,6 +56,7 @@ and sites that touch these are left out (see [INSIGHTS.md](INSIGHTS.md#protected
 ## Limits to keep in mind
 
 * Public does not mean harmless. Posts of a private person are personal data; use this only for a lawful, proportionate purpose.
+* Instagram changes what it shows visitors often; expect partial results or a sign-in demand.
 * A feed is a sample (the latest items), not the whole history.
 * GitHub allows few requests per hour without a key and other collectors share that allowance; a refusal is reported.
 * A copy is a snapshot. Posts the person deleted before the copy are not there; posts deleted after still are.

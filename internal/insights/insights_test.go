@@ -343,3 +343,13 @@ func TestNoPostsNoContent(t *testing.T) {
 		t.Error("no posts and no opt-in: no content section")
 	}
 }
+
+func TestTaggedPostLocationsFeedMovement(t *testing.T) {
+	rep := fixture()
+	rep.Posts = []models.Post{{Platform: "Instagram", Handle: "l", Kind: "post", Time: "2025-06-01T10:00:00Z", Place: "Paris, France", Lat: 48.85, Lon: 2.35, Text: "x"}}
+	in := Build(rep)
+	b, _ := json.Marshal(in.Movement)
+	if !strings.Contains(string(b), "Paris") {
+		t.Fatalf("a location tagged on a post should be a sighting: %s", b)
+	}
+}

@@ -1,0 +1,702 @@
+// Copyright (C) 2026 Seif, SUDOSOC
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// Package profilecard reads the public profile page of an account the way a visitor who is not signed in sees it:
+// name, bio, profile picture, the numbers the page shows (followers, following, posts), the link in the bio and every
+// address the page declares as the person's own (rel="me", the links on a link-in-bio page).
+//
+// It is built into ARGUS, with no external program, and works only from what the page serves to anyone. Most large
+// networks answer a visitor with a sign-in page for part or all of that; then nothing is read, the account is not
+// reported as missing (it may exist), and the gap is recorded so a manual lead is shown instead. It never signs in, uses a
+// cookie, a token or a private interface, and asks each place for one page per username the operator typed.
+package profilecard
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html"
+	"net/url"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/sudosoc/argus/internal/extract"
+	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/scanner"
+)
+
+// card is what one page tells about one account.
+type card struct {
+	Name, Handle, Bio, Photo string
+	Numbers                  map[string]string // followers, following, posts, likes, subscribers…
+	Links                    []string          // addresses the page or the bio declares
+	Verified, Private        bool
+	Extra                    map[string]string
+}
+
+func (c card) empty() bool {
+	return c.Name == "" && c.Bio == "" && c.Photo == "" && len(c.Numbers) == 0 && len(c.Links) == 0
+}
+
+// spec describes one place.
+type spec struct {
+	name   string
+	url    func(handle string) string
+	valid  *regexp.Regexp
+	parse  func(doc, handle string) card
+	suffix []string // trailing text removed from titles ("- Twitch")
+	// wall lists page titles that mean "sign in to see this".
+	wall []string
+}
+
+var (
+	reHandle  = regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`)
+	reDigits  = regexp.MustCompile(`[\d.,]+\s*[KMBkmb]?`)
+	reIGStats = regexp.MustCompile(`(?i)([\d.,]+\s*[KMB]?)\s+Followers?,\s*([\d.,]+\s*[KMB]?)\s+Following,\s*([\d.,]+\s*[KMB]?)\s+Posts?`)
+	reIGBio   = regexp.MustCompile(`(?is)on Instagram:\s*["“](.*)["”]\s*$`)
+	reThreads = regexp.MustCompile(`(?i)^([\d.,]+\s*[KMB]?)\s+Followers?`)
+)
+
+// rewrite lets tests send every request to a local server.
+var rewrite = func(u string) string { return u }
+
+var specs = []spec{
+	{name: "Instagram", url: func(h string) string { return "https://www.instagram.com/" + h + "/" }, valid: regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`),
+		parse: parseInstagram, wall: []string{"instagram", "login • instagram", "log in • instagram"}},
+	{name: "Facebook", url: func(h string) string { return "https://www.facebook.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9.]{5,50}$`),
+		parse: parseOG, suffix: []string{"| Facebook", "- Facebook"}, wall: []string{"facebook", "log in to facebook", "facebook – log in or sign up", "facebook - log in or sign up", "log into facebook"}},
+	{name: "Threads", url: func(h string) string { return "https://www.threads.net/@" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`),
+		parse: parseThreads, wall: []string{"threads", "login • threads"}},
+	{name: "TikTok", url: func(h string) string { return "https://www.tiktok.com/@" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._]{2,24}$`),
+		parse: parseTikTok, wall: []string{"tiktok", "log in | tiktok", "tiktok - make your day"}},
+	{name: "YouTube", url: func(h string) string { return "https://www.youtube.com/@" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{3,30}$`),
+		parse: parseYouTube, suffix: []string{"- YouTube"}, wall: []string{"youtube"}},
+	{name: "Twitch", url: func(h string) string { return "https://www.twitch.tv/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_]{3,25}$`),
+		parse: parseOG, suffix: []string{"- Twitch"}, wall: []string{"twitch"}},
+	{name: "Telegram", url: func(h string) string { return "https://t.me/" + h }, valid: regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{3,31}$`),
+		parse: parseTelegram, wall: []string{"telegram"}},
+	{name: "Snapchat", url: func(h string) string { return "https://www.snapchat.com/add/" + h }, valid: regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]{2,14}$`),
+		parse: parseOG, suffix: []string{"on Snapchat", "| Snapchat"}, wall: []string{"snapchat"}},
+	{name: "Pinterest", url: func(h string) string { return "https://www.pinterest.com/" + h + "/" }, valid: regexp.MustCompile(`^[A-Za-z0-9_]{3,30}$`),
+		parse: parseOG, suffix: []string{"| Pinterest", "on Pinterest", "- Pinterest"}, wall: []string{"pinterest", "pinterest login"}},
+	{name: "SoundCloud", url: func(h string) string { return "https://soundcloud.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{3,40}$`),
+		parse: parseOG, suffix: []string{"| Free Listening on SoundCloud", "on SoundCloud"}, wall: []string{"soundcloud"}},
+	{name: "Medium", url: func(h string) string { return "https://medium.com/@" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`),
+		parse: parseOG, suffix: []string{"– Medium", "- Medium"}, wall: []string{"medium"}},
+	{name: "Steam", url: func(h string) string { return "https://steamcommunity.com/id/" + h + "/?xml=1" }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,32}$`),
+		parse: parseSteam},
+	{name: "Linktree", url: func(h string) string { return "https://linktr.ee/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`),
+		parse: parseLinkPage, suffix: []string{"| Linktree"}, wall: []string{"linktree"}},
+	{name: "Carrd", url: func(h string) string { return "https://" + h + ".carrd.co/" }, valid: regexp.MustCompile(`^[a-z0-9-]{3,40}$`),
+		parse: parseLinkPage, wall: []string{}},
+}
+
+// Names lists the places read, for the documentation and the plan.
+func Names() []string {
+	var out []string
+	for _, s := range specs {
+		out = append(out, s.name)
+	}
+	return out
+}
+
+// Scanner is the module.
+type Scanner struct{}
+
+var _ scanner.Scanner = (*Scanner)(nil)
+
+// New returns the module.
+func New() *Scanner { return &Scanner{} }
+
+func (s *Scanner) Name() string { return "profilecard" }
+func (s *Scanner) Description() string {
+	return "public profile pages read as a visitor sees them: name, bio, picture, followers, link in bio (Instagram, Facebook, Threads, TikTok, YouTube, Twitch, Telegram, Snapchat, Pinterest, SoundCloud, Medium, Steam, Linktree, Carrd)"
+}
+
+// handles are the usernames the operator typed (never guessed ones).
+func handles(t models.Target) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, h := range []string{t.Username, t.Alias} {
+		h = strings.TrimPrefix(strings.TrimSpace(h), "@")
+		if h == "" || strings.ContainsAny(h, " /\\@") || seen[strings.ToLower(h)] {
+			continue
+		}
+		seen[strings.ToLower(h)] = true
+		out = append(out, h)
+	}
+	return out
+}
+
+func (s *Scanner) CanRun(t models.Target) bool { return len(handles(t)) > 0 }
+
+func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
+	var jobs []func()
+	var wg sync.WaitGroup
+	for _, h := range handles(t) {
+		for _, sp := range specs {
+			h, sp := h, sp
+			if !sp.valid.MatchString(h) {
+				continue
+			}
+			jobs = append(jobs, func() { emit(read(ctx, d.HTTP, sp, h)) })
+		}
+	}
+	done := 0
+	var mu sync.Mutex
+	for _, j := range jobs {
+		j := j
+		wg.Add(1)
+		if err := d.Pool.Submit(ctx, func() {
+			defer wg.Done()
+			j()
+			if d.Progress != nil {
+				mu.Lock()
+				done++
+				n := done
+				mu.Unlock()
+				d.Progress(s.Name(), n, len(jobs))
+			}
+		}); err != nil {
+			wg.Done()
+			return err
+		}
+	}
+	wg.Wait()
+	return nil
+}
+
+// read fetches one page and turns it into a finding.
+func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.Finding {
+	page := sp.url(handle)
+	f := models.Finding{Source: sp.name + " profile card", Category: "profile", URL: strings.TrimSuffix(page, "?xml=1"), Confidence: 0.7, Details: map[string]string{"account": handle}}
+	resp, err := c.Do(ctx, httpx.Request{URL: rewrite(page), Timeout: 20e9, MaxBody: 3 << 20,
+		Headers: map[string]string{"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9"}})
+	if err != nil {
+		f.Status, f.Details["error"] = models.StatusError, err.Error()
+		return f
+	}
+	switch {
+	case resp.StatusCode == 404 || resp.StatusCode == 410:
+		f.Status = models.StatusNotFound
+		return f
+	case resp.StatusCode == 429 || resp.StatusCode == 403 || resp.StatusCode == 401 || resp.StatusCode == 451:
+		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s refused the request (HTTP %d): not read", sp.name, resp.StatusCode)
+		return f
+	case resp.StatusCode != 200:
+		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s answered HTTP %d", sp.name, resp.StatusCode)
+		return f
+	}
+	doc := string(resp.Body)
+	final := strings.ToLower(resp.FinalURL)
+	if strings.Contains(final, "/login") || strings.Contains(final, "/accounts/login") || strings.Contains(final, "/checkpoint") {
+		f.Status, f.Details["error"] = models.StatusError, sp.name+" sent a sign-in page: nothing can be read without an account (the account may exist)"
+		return f
+	}
+	cd := sp.parse(doc, handle)
+	cd = tidy(cd, sp)
+	if cd.empty() || isWall(sp, cd, doc) {
+		f.Status, f.Details["error"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)"
+		return f
+	}
+	f = build(f, sp, handle, cd)
+	followLinks(ctx, c, &f, sp, handle, dedupe(cd.Links))
+	return f
+}
+
+func isWall(sp spec, cd card, doc string) bool {
+	title := strings.ToLower(strings.TrimSpace(cd.Name))
+	if title == "" {
+		return cd.Bio == "" && cd.Photo == "" && len(cd.Numbers) == 0
+	}
+	for _, w := range sp.wall {
+		if title == w {
+			return true
+		}
+	}
+	return false
+}
+
+// tidy removes the site's name from the title and the handle from the display name.
+func tidy(cd card, sp spec) card {
+	cd.Name = strings.TrimSpace(html.UnescapeString(cd.Name))
+	for _, s := range sp.suffix {
+		cd.Name = strings.TrimSpace(strings.TrimSuffix(cd.Name, s))
+	}
+	cd.Bio = strings.TrimSpace(html.UnescapeString(cd.Bio))
+	cd.Photo = strings.TrimSpace(html.UnescapeString(cd.Photo))
+	if cd.Photo != "" && !strings.HasPrefix(cd.Photo, "http") {
+		cd.Photo = ""
+	}
+	if cd.Handle == "" {
+		cd.Handle = ""
+	}
+	return cd
+}
+
+// build turns a card into a finding with a person record, entities and details.
+func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
+	f.Status = models.StatusFound
+	d := f.Details
+	if cd.Name != "" {
+		d["name"] = cd.Name
+	}
+	if cd.Bio != "" {
+		d["bio"] = cd.Bio
+	}
+	for k, v := range cd.Numbers {
+		d[k] = v
+	}
+	for k, v := range cd.Extra {
+		d[k] = v
+	}
+	if cd.Verified {
+		d["verified"] = "yes"
+	}
+	if cd.Private {
+		d["private"] = "yes: the account is not public, only what the page shows is read"
+	}
+	if cd.Photo != "" {
+		d["profile picture"] = cd.Photo
+		f.Entities = append(f.Entities, models.Entity{Type: models.EntImage, Value: cd.Photo})
+	}
+	links := dedupe(cd.Links)
+	if len(links) > 0 {
+		d["links"] = strings.Join(first(links, 12), " · ")
+	}
+	rec := &models.Record{Platform: sp.name, URL: f.URL, Name: cd.Name, Bio: cd.Bio, Photo: cd.Photo, Self: true,
+		Usernames: []string{strings.ToLower(sp.name) + ":" + strings.ToLower(handle)}}
+	for _, l := range links {
+		rec.Websites = append(rec.Websites, l) // the resolver ignores platform addresses as "personal sites"; Compare uses them as declared links
+		f.Entities = append(f.Entities, models.Entity{Type: models.EntURL, Value: l})
+	}
+	for _, e := range extract.Emails(cd.Bio) {
+		rec.Emails = append(rec.Emails, e)
+		f.Entities = append(f.Entities, models.Entity{Type: models.EntEmail, Value: e})
+	}
+	for _, p := range extract.Phones(cd.Bio) {
+		rec.Phones = append(rec.Phones, p)
+		f.Entities = append(f.Entities, models.Entity{Type: models.EntPhone, Value: p})
+	}
+	f.Record = rec
+	return f
+}
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
+func first(in []string, n int) []string {
+	if len(in) > n {
+		return in[:n]
+	}
+	return in
+}
+
+func dedupe(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, s := range in {
+		s = strings.TrimSpace(html.UnescapeString(s))
+		k := strings.ToLower(strings.TrimRight(s, "/"))
+		if s == "" || seen[k] || !strings.HasPrefix(s, "http") {
+			continue
+		}
+		seen[k] = true
+		out = append(out, s)
+	}
+	return out
+}
+
+func hostOf(u string) string {
+	p, err := url.Parse(u)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(strings.ToLower(p.Hostname()), "www.")
+}
+
+func isSocialHost(h string) bool {
+	for _, s := range []string{"instagram.com", "facebook.com", "twitter.com", "x.com", "tiktok.com", "youtube.com", "t.me", "linkedin.com", "github.com", "threads.net", "snapchat.com", "pinterest.com", "linktr.ee", "twitch.tv", "wa.me", "soundcloud.com", "medium.com"} {
+		if h == s || strings.HasSuffix(h, "."+s) {
+			return true
+		}
+	}
+	return false
+}
+
+// ------------------------------------------------------------ page readers
+
+var (
+	metaTag  = regexp.MustCompile(`(?is)<meta\s+([^>]+?)/?>`)
+	attrTag  = regexp.MustCompile(`(?is)([a-zA-Z:\-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+	scriptRe = regexp.MustCompile(`(?is)<script([^>]*)>(.*?)</script>`)
+	relMeRe  = regexp.MustCompile(`(?is)<(?:a|link)\s+([^>]*\brel\s*=\s*["'][^"']*\bme\b[^"']*["'][^>]*)>`)
+)
+
+// metas returns every <meta> value by property or name, lower-cased.
+func metas(doc string) map[string]string {
+	m := map[string]string{}
+	for _, mm := range metaTag.FindAllStringSubmatch(doc, -1) {
+		a := map[string]string{}
+		for _, x := range attrTag.FindAllStringSubmatch(mm[1], -1) {
+			v := x[2]
+			if v == "" {
+				v = x[3]
+			}
+			a[strings.ToLower(x[1])] = html.UnescapeString(v)
+		}
+		k := strings.ToLower(a["property"])
+		if k == "" {
+			k = strings.ToLower(a["name"])
+		}
+		if k != "" && a["content"] != "" {
+			if _, dup := m[k]; !dup {
+				m[k] = strings.TrimSpace(a["content"])
+			}
+		}
+	}
+	return m
+}
+
+// relMe returns the addresses the page declares as the owner's other accounts (rel="me").
+func relMe(doc string) []string {
+	var out []string
+	for _, m := range relMeRe.FindAllStringSubmatch(doc, -1) {
+		a := map[string]string{}
+		for _, x := range attrTag.FindAllStringSubmatch(m[1], -1) {
+			v := x[2]
+			if v == "" {
+				v = x[3]
+			}
+			a[strings.ToLower(x[1])] = v
+		}
+		if h := a["href"]; strings.HasPrefix(h, "http") {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// jsonIn returns the JSON text of the <script> with the given id, or of every application/ld+json block when id is empty.
+func jsonIn(doc, id string) []string {
+	var out []string
+	for _, m := range scriptRe.FindAllStringSubmatch(doc, -1) {
+		a := map[string]string{}
+		for _, x := range attrTag.FindAllStringSubmatch(m[1], -1) {
+			v := x[2]
+			if v == "" {
+				v = x[3]
+			}
+			a[strings.ToLower(x[1])] = v
+		}
+		if (id != "" && a["id"] == id) || (id == "" && strings.Contains(strings.ToLower(a["type"]), "ld+json")) {
+			out = append(out, strings.TrimSpace(m[2]))
+		}
+	}
+	return out
+}
+
+func parseOG(doc, handle string) card {
+	m := metas(doc)
+	c := card{Name: firstNonEmpty(m["og:title"], m["twitter:title"]), Bio: firstNonEmpty(m["og:description"], m["description"], m["twitter:description"]),
+		Photo: firstNonEmpty(m["og:image"], m["twitter:image"]), Numbers: map[string]string{}, Links: relMe(doc)}
+	for _, raw := range jsonIn(doc, "") {
+		var v any
+		if json.Unmarshal([]byte(raw), &v) == nil {
+			ldPerson(v, &c)
+		}
+	}
+	return c
+}
+
+// ldPerson reads a schema.org Person / ProfilePage.
+func ldPerson(v any, c *card) {
+	switch t := v.(type) {
+	case []any:
+		for _, x := range t {
+			ldPerson(x, c)
+		}
+	case map[string]any:
+		if g, ok := t["@graph"]; ok {
+			ldPerson(g, c)
+		}
+		typ, _ := t["@type"].(string)
+		if typ != "Person" && typ != "ProfilePage" && typ != "Organization" {
+			if me, ok := t["mainEntity"]; ok {
+				ldPerson(me, c)
+			}
+			return
+		}
+		if n, _ := t["name"].(string); n != "" && c.Name == "" {
+			c.Name = n
+		}
+		if d, _ := t["description"].(string); d != "" && c.Bio == "" {
+			c.Bio = d
+		}
+		if im, _ := t["image"].(string); im != "" && c.Photo == "" {
+			c.Photo = im
+		}
+		if u, _ := t["url"].(string); u != "" {
+			c.Links = append(c.Links, u)
+		}
+		if same, ok := t["sameAs"].([]any); ok {
+			for _, s := range same {
+				if str, _ := s.(string); str != "" {
+					c.Links = append(c.Links, str)
+				}
+			}
+		}
+		if me, ok := t["mainEntity"]; ok {
+			ldPerson(me, c)
+		}
+	}
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if strings.TrimSpace(s) != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func parseInstagram(doc, handle string) card {
+	c := parseOG(doc, handle)
+	m := metas(doc)
+	desc := firstNonEmpty(m["og:description"], m["description"])
+	c.Bio = ""
+	if s := reIGStats.FindStringSubmatch(desc); s != nil {
+		c.Numbers["followers"], c.Numbers["following"], c.Numbers["posts"] = strings.TrimSpace(s[1]), strings.TrimSpace(s[2]), strings.TrimSpace(s[3])
+	}
+	if b := reIGBio.FindStringSubmatch(desc); b != nil {
+		c.Bio = strings.TrimSpace(b[1])
+	}
+	if t := m["og:title"]; t != "" {
+		if i := strings.Index(t, " (@"); i > 0 {
+			c.Name = strings.TrimSpace(t[:i])
+		} else if strings.Contains(t, "Instagram") {
+			c.Name = ""
+		}
+	}
+	return c
+}
+
+func parseThreads(doc, handle string) card {
+	c := parseOG(doc, handle)
+	if i := strings.Index(c.Name, " (@"); i > 0 {
+		c.Name = strings.TrimSpace(c.Name[:i])
+	} else {
+		c.Name = ""
+	}
+	// "1.2K Followers • 14 Threads • bio… See the latest conversations with @handle."
+	parts := strings.Split(c.Bio, " • ")
+	c.Bio = ""
+	for i, p := range parts {
+		p = strings.TrimSpace(p)
+		if i == 0 && reThreads.MatchString(p) {
+			c.Numbers["followers"] = strings.TrimSpace(reThreads.FindStringSubmatch(p)[1])
+			continue
+		}
+		if strings.HasSuffix(p, " Threads") && i <= 1 {
+			c.Numbers["threads"] = strings.TrimSpace(strings.TrimSuffix(p, " Threads"))
+			continue
+		}
+		c.Bio = strings.TrimSpace(strings.TrimSpace(c.Bio + " " + p))
+	}
+	if i := strings.Index(c.Bio, "See the latest conversations"); i >= 0 {
+		c.Bio = strings.TrimSpace(c.Bio[:i])
+	}
+	return c
+}
+
+func parseTikTok(doc, handle string) card {
+	c := parseOG(doc, handle)
+	for _, raw := range jsonIn(doc, "__UNIVERSAL_DATA_FOR_REHYDRATION__") {
+		var root map[string]any
+		if json.Unmarshal([]byte(raw), &root) != nil {
+			continue
+		}
+		scope, _ := root["__DEFAULT_SCOPE__"].(map[string]any)
+		detail, _ := scope["webapp.user-detail"].(map[string]any)
+		info, _ := detail["userInfo"].(map[string]any)
+		user, _ := info["user"].(map[string]any)
+		stats, _ := info["stats"].(map[string]any)
+		if user == nil {
+			continue
+		}
+		str := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+		num := func(m map[string]any, k string) string {
+			if f, ok := m[k].(float64); ok {
+				return fmt.Sprintf("%.0f", f)
+			}
+			return ""
+		}
+		c.Name, c.Bio, c.Photo = firstNonEmpty(str(user, "nickname"), c.Name), firstNonEmpty(str(user, "signature"), c.Bio), firstNonEmpty(str(user, "avatarLarger"), str(user, "avatarMedium"), c.Photo)
+		c.Verified, _ = user["verified"].(bool)
+		c.Private, _ = user["privateAccount"].(bool)
+		if bl, ok := user["bioLink"].(map[string]any); ok {
+			if l := str(bl, "link"); l != "" {
+				c.Links = append(c.Links, l)
+			}
+		}
+		for k, label := range map[string]string{"followerCount": "followers", "followingCount": "following", "heartCount": "likes", "videoCount": "videos", "friendCount": "friends"} {
+			if v := num(stats, k); v != "" {
+				c.Numbers[label] = v
+			}
+		}
+		if r := str(user, "region"); r != "" {
+			c.Extra = map[string]string{"region": r}
+		}
+		if lang := str(user, "language"); lang != "" {
+			if c.Extra == nil {
+				c.Extra = map[string]string{}
+			}
+			c.Extra["language"] = lang
+		}
+	}
+	if c.Name != "" {
+		c.Name = strings.TrimSuffix(c.Name, " | TikTok")
+	}
+	return c
+}
+
+var (
+	reYTSubs   = regexp.MustCompile(`"subscriberCountText"\s*:\s*\{\s*"(?:simpleText|content)"\s*:\s*"([^"]+)"`)
+	reYTVideos = regexp.MustCompile(`"videosCountText"\s*:\s*\{[^}]*?"(?:text|simpleText)"\s*:\s*"([^"]+)"`)
+)
+
+func parseYouTube(doc, handle string) card {
+	c := parseOG(doc, handle)
+	if s := reYTSubs.FindStringSubmatch(doc); s != nil {
+		c.Numbers["subscribers"] = strings.TrimSpace(strings.TrimSuffix(s[1], " subscribers"))
+	}
+	if s := reYTVideos.FindStringSubmatch(doc); s != nil {
+		c.Numbers["videos"] = strings.TrimSpace(s[1])
+	}
+	return c
+}
+
+var (
+	reTGTitle = regexp.MustCompile(`(?is)<div class="tgme_page_title"[^>]*>(.*?)</div>`)
+	reTGDesc  = regexp.MustCompile(`(?is)<div class="tgme_page_description"[^>]*>(.*?)</div>`)
+	reTGExtra = regexp.MustCompile(`(?is)<div class="tgme_page_extra"[^>]*>(.*?)</div>`)
+	reTGPhoto = regexp.MustCompile(`(?is)<img class="tgme_page_photo_image"[^>]*src="([^"]+)"`)
+	reTags    = regexp.MustCompile(`(?s)<[^>]*>`)
+)
+
+func parseTelegram(doc, handle string) card {
+	c := card{Numbers: map[string]string{}}
+	strip := func(s string) string {
+		s = strings.ReplaceAll(strings.ReplaceAll(s, "<br/>", "\n"), "<br>", "\n")
+		return strings.TrimSpace(html.UnescapeString(reTags.ReplaceAllString(s, "")))
+	}
+	if m := reTGTitle.FindStringSubmatch(doc); m != nil {
+		c.Name = strip(m[1])
+	}
+	if m := reTGDesc.FindStringSubmatch(doc); m != nil {
+		c.Bio = strip(m[1])
+		c.Links = append(c.Links, extract.Links(m[1], "https://t.me/")...)
+	}
+	if m := reTGExtra.FindStringSubmatch(doc); m != nil {
+		extra := strip(m[1])
+		if extra != "" && !strings.HasPrefix(extra, "@") {
+			c.Numbers["audience"] = extra // "1 234 subscribers" / "56 members, 3 online"
+		}
+	}
+	if m := reTGPhoto.FindStringSubmatch(doc); m != nil {
+		c.Photo = m[1]
+	}
+	// A page without a title or a photo is Telegram's "you can contact" placeholder for an unused name.
+	if c.Name == "" || strings.EqualFold(c.Name, "Telegram") {
+		return card{}
+	}
+	if (strings.EqualFold(c.Name, handle) || strings.EqualFold(c.Name, "@"+handle)) && c.Bio == "" && c.Photo == "" && len(c.Numbers) == 0 {
+		return card{}
+	}
+	// A bare user shows "Telegram: Contact @name"; the display name is still in the title block.
+	return c
+}
+
+func parseSteam(doc, handle string) card {
+	var x struct {
+		ID       string `xml:"steamID"`
+		ID64     string `xml:"steamID64"`
+		Real     string `xml:"realname"`
+		Location string `xml:"location"`
+		Summary  string `xml:"summary"`
+		Avatar   string `xml:"avatarFull"`
+		Since    string `xml:"memberSince"`
+		Privacy  string `xml:"privacyState"`
+		Headline string `xml:"headline"`
+	}
+	if err := xmlUnmarshal(doc, &x); err != nil || (x.ID == "" && x.ID64 == "") {
+		return card{}
+	}
+	c := card{Name: firstNonEmpty(x.Real, x.ID), Bio: strings.TrimSpace(reTags.ReplaceAllString(html.UnescapeString(x.Summary), "")), Photo: x.Avatar, Numbers: map[string]string{}, Extra: map[string]string{}}
+	c.Private = strings.EqualFold(x.Privacy, "private") || strings.EqualFold(x.Privacy, "friendsonly")
+	if x.Real != "" {
+		c.Extra["real name"] = x.Real
+	}
+	if x.Location != "" {
+		c.Extra["location"] = x.Location
+	}
+	if x.Since != "" {
+		c.Extra["member since"] = x.Since
+	}
+	if x.ID64 != "" {
+		c.Extra["steam id"] = x.ID64
+	}
+	if x.Headline != "" {
+		c.Extra["headline"] = x.Headline
+	}
+	return c
+}
+
+// parseLinkPage reads a link-in-bio page: the person's name, text and every link they list.
+func parseLinkPage(doc, handle string) card {
+	c := parseOG(doc, handle)
+	for _, raw := range jsonIn(doc, "__NEXT_DATA__") {
+		var v any
+		if json.Unmarshal([]byte(raw), &v) == nil {
+			collectLinks(v, &c.Links, 0)
+		}
+	}
+	// plain pages (Carrd and similar): every outbound address that is not the site's own
+	for _, l := range extract.Links(doc, "") {
+		if h := hostOf(l); h != "" && !strings.Contains(h, "linktr.ee") && !strings.Contains(h, "carrd.co") && !strings.Contains(h, "w3.org") && !strings.Contains(h, "schema.org") {
+			c.Links = append(c.Links, l)
+		}
+	}
+	return c
+}
+
+// collectLinks walks JSON for the objects of a link list (those with a "url").
+func collectLinks(v any, out *[]string, depth int) {
+	if depth > 12 {
+		return
+	}
+	switch t := v.(type) {
+	case map[string]any:
+		if u, _ := t["url"].(string); strings.HasPrefix(u, "http") {
+			if _, hasTitle := t["title"]; hasTitle {
+				*out = append(*out, u)
+			} else if _, hasType := t["type"]; hasType {
+				*out = append(*out, u)
+			}
+		}
+		for _, x := range t {
+			collectLinks(x, out, depth+1)
+		}
+	case []any:
+		for _, x := range t {
+			collectLinks(x, out, depth+1)
+		}
+	}
+}

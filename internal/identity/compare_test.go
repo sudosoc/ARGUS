@@ -81,3 +81,25 @@ func TestLinkMarksRelatedWithoutMerging(t *testing.T) {
 		t.Errorf("an unrelated person must not be linked: %+v", ids[2].Related)
 	}
 }
+
+func TestCompareDeclaredLinks(t *testing.T) {
+	a := models.Identity{ID: 1, Names: []models.Fact{fact("Layla H")}, Usernames: []models.Fact{fact("instagram:lhassan")}, Records: []models.RecordRef{{Platform: "Instagram", URL: "https://www.instagram.com/lhassan/"}},
+		Websites: []models.Fact{fact("https://github.com/lhassan-dev")}}
+	b := models.Identity{ID: 2, Names: []models.Fact{fact("Someone Else")}, Usernames: []models.Fact{fact("github:lhassan-dev")}, Records: []models.RecordRef{{Platform: "GitHub", URL: "https://github.com/lhassan-dev"}},
+		Websites: []models.Fact{fact("https://instagram.com/lhassan")}}
+	both := Compare(a, b, nil)
+	var named string
+	for _, s := range both.Signals {
+		if s.Effect == "for" && strings.Contains(s.Name, "Linked") {
+			named = s.Name
+		}
+	}
+	if named != "Linked both ways" || both.Score < 0.8 {
+		t.Fatalf("each profile links to the other: %+v", both)
+	}
+	b.Websites = nil
+	one := Compare(a, b, nil)
+	if !strings.Contains(one.Signals[0].Name, "Linked from the other profile") || one.Score < 0.55 {
+		t.Errorf("one-way: %+v", one)
+	}
+}

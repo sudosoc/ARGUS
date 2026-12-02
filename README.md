@@ -68,6 +68,10 @@ The brief and the next actions are also in the console summary, the Markdown and
 
 The web form asks **what you want to find out** (identify, check a claimed identity, see what is exposed, investigate a domain or company, or everything) and proposes only the collectors that answer it. Starting shows **what will be collected**: for each collector, which of your details it reads and where it sends them, with a rough request count; you tick or untick before anything is sent. While it runs, every collector is shown live (waiting, running, finished or stopped) with what it is checking right now. On the command line use `-goal` and `-plan`. ARGUS never analyses religion or belief, health, sexual orientation or gender identity, or political and trade-union affiliation, even when they appear in the evidence. Details in [docs/COLLECTION.md](docs/COLLECTION.md).
 
+## Public profile cards
+
+`profilecard` is built in and runs by default in the identify, verify and exposure questions: for the username you typed it reads the public profile page of Instagram, Facebook, Threads, TikTok, YouTube, Twitch, Telegram, Snapchat, Pinterest, SoundCloud, Medium, Steam, Linktree and Carrd as a visitor sees it (name, bio, picture, followers, link in the bio), follows the bio's personal site and trusts it only when it links back, and feeds the result into identity resolution and Compare. Nothing is signed into; a sign-in page is reported as a coverage gap, never as "not found". See [docs/PROFILECARD.md](docs/PROFILECARD.md).
+
 ## Copying public posts (opt-in)
 
 For the accounts you choose, ARGUS can copy what they publish in public (Mastodon, Bluesky, GitHub, Reddit) without signing in, and show it in a **Posts** view with the topics, rhythm, people and writing habits it adds up to. It is off unless you tick it, uses only the username you typed, skips accounts that asked not to be shown to visitors, stops at the first refusal, and never analyses religion, health, sexual orientation or political affiliation. Details in [docs/POSTS.md](docs/POSTS.md).
@@ -90,6 +94,7 @@ It removes the `argus` program, the helper tools `install.sh` put in its private
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is organised, what happens in a run, the web server, the front end and the language layer.
 - [docs/WRITING-A-MODULE.md](docs/WRITING-A-MODULE.md): add a collector (the contract, an example, every place to wire it in, how to test it offline, wrapping external programs).
+- [docs/PROFILECARD.md](docs/PROFILECARD.md): the built-in public profile reader (what it reads, how bio links are verified, what it never does).
 - [docs/POSTS.md](docs/POSTS.md): copying public posts: what, from whom, what is respected and what is analysed.
 - [docs/COLLECTION.md](docs/COLLECTION.md): choosing what is collected, the plan shown before a run and the live collector view.
 - [docs/INSIGHTS.md](docs/INSIGHTS.md): how each insight is computed: rules, weights and limits.

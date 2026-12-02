@@ -49,6 +49,13 @@ func movement(c *ctx) *models.Movement {
 		t, dated := parseDate(p.Taken)
 		s = append(s, sighting{la, lo, t, dated, "", "picture " + strings.Join(p.Sources, ", "), ""})
 	}
+	for _, p := range c.rep.Posts { // a location the person tagged on a public post
+		if (p.Lat == 0 && p.Lon == 0) || p.Lat < -90 || p.Lat > 90 || p.Lon < -180 || p.Lon > 180 {
+			continue
+		}
+		t, dated := parseDate(p.Time)
+		s = append(s, sighting{p.Lat, p.Lon, t, dated, p.Place, "tagged on a " + p.Platform + " post", ""})
+	}
 	if g := c.rep.Geo; g != nil {
 		for _, pt := range g.Points {
 			if pt.Kind == "given" || (pt.Lat == 0 && pt.Lon == 0) {
