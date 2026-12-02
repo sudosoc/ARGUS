@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 )
@@ -42,6 +43,7 @@ func telegram(ctx context.Context, c *httpx.Client, handle string) result {
 	}
 	sp := &spacer{}
 	var out []models.Post
+	var evidence []models.Evidence
 	before := ""
 	for page := 0; page < 4 && len(out) < maxPosts; page++ {
 		if !sp.wait(ctx) {
@@ -51,23 +53,28 @@ func telegram(ctx context.Context, c *httpx.Client, handle string) result {
 		if before != "" {
 			u += "?before=" + before
 		}
-		resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second, MaxBody: 2 << 20, Headers: map[string]string{"Accept": "text/html"}})
-		if err != nil {
+		pg := fetch.For(c).Get(ctx, u, fetch.Options{Timeout: 20 * time.Second, MaxBody: 2 << 20, Module: "poststelegram"})
+		evidence = append(evidence, pg.Evidence)
+		switch pg.Access {
+		case fetch.OK:
+		case fetch.RateLimited, fetch.Blocked, fetch.Challenge:
+			return result{Items: out, URL: profileURL, Evidence: evidence, Note: "Telegram refused the request (" + pg.Access + ", HTTP " + itoa(pg.Status) + "): " + map[bool]string{true: "partial", false: "not read"}[len(out) > 0]}
+		case fetch.Timeout, fetch.Network:
 			if len(out) > 0 {
-				return result{Items: out, URL: profileURL, Note: "the connection stopped after " + itoa(len(out)) + " posts; partial"}
+				return result{Items: out, URL: profileURL, Evidence: evidence, Note: "the connection stopped after " + itoa(len(out)) + " posts; partial"}
 			}
-			return result{URL: profileURL, Note: "Telegram could not be reached: " + err.Error()}
+			return result{URL: profileURL, Evidence: evidence, Note: "Telegram could not be reached: " + pg.Evidence.Note}
+		default:
+			if len(out) == 0 {
+				return result{URL: profileURL, Evidence: evidence, Note: "no public preview (" + pg.Access + ", HTTP " + itoa(pg.Status) + "): nothing was read"}
+			}
+			page = 99 // another answer after some pages: keep what was read
+			continue
 		}
-		if resp.StatusCode == 429 || resp.StatusCode == 403 {
-			return result{Items: out, URL: profileURL, Note: "Telegram refused the request (HTTP " + itoa(resp.StatusCode) + "): " + map[bool]string{true: "partial", false: "not read"}[len(out) > 0]}
-		}
-		if resp.StatusCode != 200 {
-			break
-		}
-		items, oldest := parseTelegram(string(resp.Body), name)
+		items, oldest := parseTelegram(string(pg.Body), name)
 		if len(items) == 0 {
 			if page == 0 {
-				return result{URL: profileURL, Note: "no public preview: it is not a channel, or the channel does not publish one (nothing was read)"}
+				return result{URL: profileURL, Evidence: evidence, Note: "no public preview: it is not a channel, or the channel does not publish one (nothing was read)"}
 			}
 			break
 		}
@@ -77,7 +84,7 @@ func telegram(ctx context.Context, c *httpx.Client, handle string) result {
 		}
 		before = oldest
 	}
-	return result{Items: out, URL: profileURL}
+	return result{Items: out, URL: profileURL, Evidence: evidence}
 }
 
 // parseTelegram reads the messages of one preview page and the id of the oldest one (for the next page).

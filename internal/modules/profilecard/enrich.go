@@ -87,7 +87,7 @@ func enrich(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(
 			}
 			cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 			defer cancel()
-			doc, _, ok := fetchPublic(cctx, c, j.page)
+			doc, _, ev, ok := fetchPublic(cctx, c, j.page)
 			if !ok {
 				return
 			}
@@ -97,6 +97,7 @@ func enrich(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(
 				return
 			}
 			f := models.Finding{Source: j.site + " profile card", Category: "profile", URL: j.page, Confidence: 0.55, Details: map[string]string{"account": j.handle, "found by": "the username scan"}}
+			f.Evidence = append(f.Evidence, ev)
 			f = build(f, sp, j.handle, cd)
 			followLinks(cctx, c, &f, sp, j.handle, dedupe(cd.Links))
 			mu.Lock()

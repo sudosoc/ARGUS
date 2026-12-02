@@ -11,10 +11,13 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/sudosoc/argus/internal/history"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
@@ -577,5 +580,94 @@ func TestEnricherRunsOnlyWithItsModule(t *testing.T) {
 		if f.Source == "Extra profile card" {
 			t.Error("the enricher ran although its module did not")
 		}
+	}
+}
+
+// Evidence moves to the report with ids, accounts are built, and a changed profile shows on the timeline.
+func TestEvidenceAccountsAndHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	h := history.Open(path)
+	h.Observe("instagram:lhassan", history.Snapshot{At: time.Now().AddDate(0, -1, 0), Name: "Layla", Bio: "student"})
+	h.Save()
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{HistoryPath: path}, c)
+	ev := models.Evidence{Kind: "page", URL: "https://www.instagram.com/lhassan/", FetchedAt: time.Now().UTC(), Status: 200, Access: "ok", SHA256: "abc", Bytes: 10, Module: "cards"}
+	e.Register(&fake{name: "cards", can: func(models.Target) bool { return true }, run: func(_ models.Target, emit func(models.Finding)) {
+		rec := &models.Record{Platform: "Instagram", URL: ev.URL, Name: "Layla Hassan", Bio: "Security engineer", Usernames: []string{"instagram:lhassan"}}
+		emit(models.Finding{Source: "Instagram profile card", Status: models.StatusFound, Record: rec, Evidence: []models.Evidence{ev}})
+		emit(models.Finding{Source: "Instagram profile card (again)", Status: models.StatusFound, Record: rec, Evidence: []models.Evidence{ev}}) // the same read twice
+	}})
+	rep, err := e.Run(context.Background(), models.Target{Username: "lhassan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Evidence) != 1 || rep.Evidence[0].ID != "e1" || rep.Evidence[0].SHA256 != "abc" {
+		t.Fatalf("one evidence item expected: %+v", rep.Evidence)
+	}
+	for _, f := range rep.Findings {
+		if f.Record != nil && (len(f.EvidenceIDs) != 1 || f.EvidenceIDs[0] != "e1" || f.Evidence != nil) {
+			t.Errorf("findings keep ids only: %+v", f)
+		}
+	}
+	if len(rep.Accounts) != 1 || rep.Accounts[0].Key != "instagram:lhassan" || len(rep.Accounts[0].Evidence) != 1 {
+		t.Fatalf("accounts: %+v", rep.Accounts)
+	}
+	fields := map[string]bool{}
+	for _, c := range rep.Accounts[0].Changes {
+		fields[c.Field] = true
+	}
+	if !fields["name"] || !fields["bio"] {
+		t.Errorf("changes %+v", rep.Accounts[0].Changes)
+	}
+	var onTimeline bool
+	for _, ev := range rep.Timeline {
+		onTimeline = onTimeline || strings.Contains(ev.Event, "profile changed: bio")
+	}
+	if !onTimeline {
+		t.Errorf("timeline %+v", rep.Timeline)
+	}
+	// the history file now holds this reading
+	if _, n := history.Open(path).Observe("instagram:lhassan", history.Snapshot{At: time.Now().Add(48 * time.Hour), Name: "Layla Hassan", Bio: "Security engineer"}); n != 2 {
+		t.Errorf("the reading should be kept: %d", n)
+	}
+}
+
+// Two accounts that name each other are correlated, with weights, sources and a caveat, and appear as linked entities.
+func TestCorrelationStage(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{}, c)
+	ev := func(u string) []models.Evidence {
+		return []models.Evidence{{Kind: "page", URL: u, FetchedAt: time.Now().UTC(), Status: 200, Access: "ok", SHA256: u, Module: "cards"}}
+	}
+	e.Register(&fake{name: "cards", can: func(models.Target) bool { return true }, run: func(_ models.Target, emit func(models.Finding)) {
+		emit(models.Finding{Source: "Instagram profile card", Status: models.StatusFound, Evidence: ev("https://www.instagram.com/lhassan/"),
+			Record: &models.Record{Platform: "Instagram", URL: "https://www.instagram.com/lhassan/", Name: "Layla Hassan", Bio: "github: layla-h", Usernames: []string{"instagram:lhassan"}}})
+		emit(models.Finding{Source: "GitHub profile card", Status: models.StatusFound, Evidence: ev("https://github.com/layla-h"),
+			Record: &models.Record{Platform: "GitHub", URL: "https://github.com/layla-h", Name: "Layla H", Bio: "also on instagram: lhassan", Usernames: []string{"github:layla-h"}}})
+		emit(models.Finding{Source: "Reddit profile card", Status: models.StatusFound, Evidence: ev("https://www.reddit.com/user/zed"),
+			Record: &models.Record{Platform: "Reddit", URL: "https://www.reddit.com/user/zed", Name: "Zed Nobody", Usernames: []string{"reddit:zed"}}})
+	}})
+	rep, err := e.Run(context.Background(), models.Target{Username: "lhassan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Accounts) != 3 || len(rep.Correlations) != 1 {
+		t.Fatalf("accounts %d correlations %+v", len(rep.Accounts), rep.Correlations)
+	}
+	c0 := rep.Correlations[0]
+	if c0.Verdict != "same" || c0.Caveat == "" || len(c0.Signals) == 0 || c0.Signals[0].Source == "" || c0.Signals[0].Reason == "" {
+		t.Errorf("%+v", c0)
+	}
+	var corr, ents bool
+	for _, f := range rep.Findings {
+		if f.Category == "correlation" {
+			corr = len(f.Entities) == 2 && f.Entities[0].Type == models.EntAccount && strings.Contains(f.Details["note"], "not proof")
+		}
+	}
+	for _, en := range rep.Entities {
+		ents = ents || (en.Type == models.EntAccount && en.Value == "github:layla-h")
+	}
+	if !corr || !ents {
+		t.Errorf("the correlation must be a finding with account entities (%v) that reach the entity list (%v)", corr, ents)
 	}
 }

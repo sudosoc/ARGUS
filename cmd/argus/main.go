@@ -22,6 +22,7 @@ import (
 	"github.com/sudosoc/argus/internal/doctor"
 	"github.com/sudosoc/argus/internal/engine"
 	"github.com/sudosoc/argus/internal/files"
+	"github.com/sudosoc/argus/internal/history"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/modules/social"
@@ -157,6 +158,8 @@ func run() int {
 		}
 		opts.Modules = g.Modules
 	}
+
+	opts.HistoryPath = history.DefaultPath() // earlier readings of public profiles, on this machine only (ARGUS_NO_HISTORY=1 turns it off)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

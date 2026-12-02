@@ -152,6 +152,7 @@ func instagram(ctx context.Context, _ *httpx.Client, handle string) result {
 	if err := os.WriteFile(script, []byte(instagramScript), 0o600); err != nil {
 		return result{URL: profileURL, Note: err.Error()}
 	}
+	started := time.Now().UTC()
 	res := runInstaloader(ctx, bin, script, dir, name, profileURL)
 	if strings.Contains(res.Note, "could not be reached") && ctx.Err() == nil { // one more try for a passing network hiccup (never for a refusal)
 		select {
@@ -160,7 +161,25 @@ func instagram(ctx context.Context, _ *httpx.Client, handle string) result {
 		case <-ctx.Done():
 		}
 	}
+	res.Evidence = append(res.Evidence, models.Evidence{Kind: "tool", URL: profileURL, FetchedAt: started, Module: "postsinstagram", Access: instaAccess(res),
+		Note: "read with Instaloader, never signed in; " + strings.TrimSpace(res.Note)})
 	return res
+}
+
+// instaAccess names the outcome of an Instaloader read in the same words as a page fetch.
+func instaAccess(r result) string {
+	n := r.Note
+	switch {
+	case strings.Contains(n, "asked to sign in"):
+		return "sign_in"
+	case strings.Contains(n, "too many requests"), strings.Contains(n, "refused"):
+		return "rate_limited"
+	case strings.Contains(n, "no Instagram account"):
+		return "not_found"
+	case strings.Contains(n, "could not be reached"), strings.Contains(n, "did not answer"), strings.Contains(n, "could not be run"), strings.Contains(n, "not installed"):
+		return "network"
+	}
+	return "ok"
 }
 
 func runInstaloader(ctx context.Context, bin, script, dir, name, profileURL string) result {

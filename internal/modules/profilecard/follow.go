@@ -7,10 +7,11 @@ import (
 	"context"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/sudosoc/argus/internal/extract"
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
-	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -36,7 +37,8 @@ func followLinks(ctx context.Context, c *httpx.Client, f *models.Finding, sp spe
 		if h == "" || isSocialHost(h) || strings.Contains(h, "carrd.co") {
 			continue
 		}
-		doc, final, ok := fetchPublic(ctx, c, l)
+		doc, final, ev, ok := fetchPublic(ctx, c, l)
+		f.Evidence = append(f.Evidence, ev)
 		read++
 		if !ok {
 			continue
@@ -90,40 +92,10 @@ func followLinks(ctx context.Context, c *httpx.Client, f *models.Finding, sp spe
 	}
 }
 
-// fetchPublic gets a page from a public host, following up to three redirects by hand.
-func fetchPublic(ctx context.Context, c *httpx.Client, raw string) (doc, final string, ok bool) {
-	cur := raw
-	for hop := 0; hop < 4; hop++ {
-		if err := media.CheckURL(ctx, cur); err != nil {
-			return "", "", false
-		}
-		resp, err := c.Do(ctx, httpx.Request{URL: rewrite(cur), NoRedirect: true, Timeout: 15e9, MaxBody: 1 << 20,
-			Headers: map[string]string{"Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"}})
-		if err != nil {
-			return "", "", false
-		}
-		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-			loc := resp.Header.Get("Location")
-			if loc == "" {
-				return "", "", false
-			}
-			next, err := url.Parse(cur)
-			if err != nil {
-				return "", "", false
-			}
-			ref, err := next.Parse(loc)
-			if err != nil {
-				return "", "", false
-			}
-			cur = ref.String()
-			continue
-		}
-		if resp.StatusCode != 200 {
-			return "", "", false
-		}
-		return string(resp.Body), cur, true
-	}
-	return "", "", false
+// fetchPublic reads a page from a public host through the shared fetcher and returns its evidence.
+func fetchPublic(ctx context.Context, c *httpx.Client, raw string) (doc, final string, ev models.Evidence, ok bool) {
+	pg := fetch.For(c).Get(ctx, raw, fetch.Options{Timeout: 15 * time.Second, MaxBody: 1 << 20, Module: "profilecard"})
+	return string(pg.Body), pg.Final, pg.Evidence, pg.Access == fetch.OK
 }
 
 // norm reduces an address to host and path for comparison.

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
@@ -393,4 +394,9 @@ func TestTelegramCollectorHandlesNoPreview(t *testing.T) {
 	if r := telegram(context.Background(), client(t), "ab"); !strings.Contains(r.Note, "not a Telegram channel name") {
 		t.Errorf("%+v", r)
 	}
+}
+
+func TestMain(m *testing.M) {
+	fetch.CacheTTL, fetch.HostInterval = 0, 0
+	os.Exit(m.Run())
 }

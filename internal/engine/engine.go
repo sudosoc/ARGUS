@@ -67,6 +67,7 @@ type Config struct {
 	Pivot          bool     // follow strong discovered entities
 	MaxPivots      int      // cap on followed entities over the whole run (default 10)
 	PivotDepth     int      // how many rounds of following (default 2: input -> lead -> lead of the lead)
+	HistoryPath    string   // where earlier readings of each public profile are kept, to say what changed; empty keeps no history
 }
 
 // ModuleLive is the live state of one collector in the current run.
@@ -306,6 +307,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.enrichStage(ctx, rep)
 	rep.Entities = collectEntities(rep)
 	collectPosts(rep)
+	e.evidenceStage(rep)
 	e.photoStage(ctx, rep)
 	e.identityStage(rep)
 	e.locationStage(ctx, rep)
@@ -314,6 +316,9 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	}
 	e.cloneStage(rep)
 	e.timelineStage(rep)
+	e.accountStage(rep)
+	e.correlateStage(rep)
+	rep.Entities = collectEntities(rep) // the accounts and links found since the first pass
 	rep.Insights = insights.Build(rep)
 	rep.ManualLeads = leads.Build(rep.Target)
 	rep.Interrupted = ctx.Err() != nil
@@ -355,11 +360,12 @@ func (e *Engine) settings() map[string]string {
 // report can be checked for tampering or accidental edits.
 func digest(rep *models.Report) *models.Integrity {
 	b, _ := json.Marshal(struct {
-		Target   models.Target    `json:"target"`
-		Entities []models.Entity  `json:"entities"`
-		Findings []models.Finding `json:"findings"`
-		Posts    []models.Post    `json:"posts,omitempty"`
-	}{rep.Target, rep.Entities, rep.Findings, rep.Posts})
+		Target   models.Target     `json:"target"`
+		Entities []models.Entity   `json:"entities"`
+		Findings []models.Finding  `json:"findings"`
+		Posts    []models.Post     `json:"posts,omitempty"`
+		Evidence []models.Evidence `json:"evidence,omitempty"`
+	}{rep.Target, rep.Entities, rep.Findings, rep.Posts, rep.Evidence})
 	sum := sha256.Sum256(b)
 	return &models.Integrity{Algorithm: "sha256", Digest: hex.EncodeToString(sum[:]),
 		Findings: len(rep.Findings), Entities: len(rep.Entities)}
