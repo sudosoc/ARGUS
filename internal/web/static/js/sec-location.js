@@ -17,7 +17,7 @@
     return rows;
   };
 
-  const exif = { id: "exif", label: "EXIF location data", icon: "camera", count: (M) => exifRows(M).length,
+  const exif = { id: "exif", label: "GPS from pictures", icon: "camera", count: (M) => exifRows(M).length,
     render(page, M) {
       const rows = exifRows(M);
       page.append(K.stats([[rows.length, "GPS positions in files", { lead: true }], [new Set(rows.map((r) => r.lat.toFixed(2) + r.lon.toFixed(2))).size, "distinct places"]]));
