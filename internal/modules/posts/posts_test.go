@@ -323,6 +323,9 @@ func TestInstagramRunsCleanAndWithoutLogin(t *testing.T) {
 	os.WriteFile(bin, []byte("#!"+py+"\n"), 0o755)
 	t.Setenv("ARGUS_TOOL_INSTALOADER_BIN", bin)
 	t.Setenv("ARGUS_TEST_SECRET", "hunter2")
+	oldWait := instaRetryWait
+	instaRetryWait = 0
+	defer func() { instaRetryWait = oldWait }()
 	r := instagram(context.Background(), nil, "@lhassan")
 	if !strings.Contains(r.Note, "could not be reached") || strings.Contains(r.Note, "hunter2") || strings.Contains(r.Note, "--login") || strings.Contains(r.Note, "-l ") {
 		t.Fatalf("the operator's environment must not reach the helper, and it never logs in: %q", r.Note)
@@ -333,5 +336,61 @@ func TestInstagramRunsCleanAndWithoutLogin(t *testing.T) {
 	t.Setenv("ARGUS_TOOL_INSTALOADER_BIN", filepath.Join(dir, "missing"))
 	if r := instagram(context.Background(), nil, "x"); !strings.Contains(r.Note, "not installed") {
 		t.Errorf("missing program: %q", r.Note)
+	}
+}
+
+const tgPage = `<section class="tgme_channel_history js-message_history">
+<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="dfirnotes/105" data-view="x">
+<div class="tgme_widget_message_bubble"><a class="tgme_widget_message_photo_wrap 5" href="https://t.me/dfirnotes/105" style="width:453px;background-image:url('https://cdn.example/photo105.jpg')"></a>
+<div class="tgme_widget_message_text js-message_text" dir="auto">New write-up: <a href="https://layla.example/post">layla.example/post</a><br/>#dfir with @samexample</div>
+<div class="tgme_widget_message_footer compact js-message_footer"><div class="tgme_widget_message_info short js-message_info"><span class="tgme_widget_message_views">1.2K</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/dfirnotes/105"><time datetime="2026-08-02T10:15:00+00:00" class="time">10:15</time></a></span></div></div></div></div></div>
+<div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="dfirnotes/104">
+<div class="tgme_widget_message_bubble"><div class="tgme_widget_message_forwarded_from accent_color"><span class="tgme_widget_message_forwarded_from_name">Other Channel</span></div>
+<div class="tgme_widget_message_text js-message_text" dir="auto">Forwarded item</div>
+<div class="tgme_widget_message_footer"><div class="tgme_widget_message_info"><span class="tgme_widget_message_views">542</span><a class="tgme_widget_message_date" href="https://t.me/dfirnotes/104"><time datetime="2026-08-01T09:00:00+00:00" class="time">09:00</time></a></div></div></div></div></div>
+</section>`
+
+func TestTelegramPreview(t *testing.T) {
+	items, oldest := parseTelegram(tgPage, "dfirnotes")
+	if len(items) != 2 || oldest != "104" {
+		t.Fatalf("items=%d oldest=%q", len(items), oldest)
+	}
+	p := items[0]
+	if p.ID != "105" || p.URL != "https://t.me/dfirnotes/105" || p.Time != "2026-08-02T10:15:00Z" || p.Views != 1200 || len(p.Media) != 1 || len(p.Tags) != 1 || p.Tags[0] != "dfir" ||
+		len(p.Mentions) != 1 || p.Mentions[0] != "samexample" || !strings.Contains(p.Text, "New write-up") || len(p.Links) == 0 {
+		t.Errorf("%+v", p)
+	}
+	if items[1].Kind != "boost" || items[1].Author != "Other Channel" || items[1].Views != 542 {
+		t.Errorf("%+v", items[1])
+	}
+}
+
+func TestTelegramCollectorHandlesNoPreview(t *testing.T) {
+	fast(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "dfirnotes") {
+			if r.URL.Query().Get("before") != "" {
+				fmt.Fprint(w, `<section class="tgme_channel_history"></section>`)
+				return
+			}
+			fmt.Fprint(w, tgPage)
+			return
+		}
+		fmt.Fprint(w, `<div class="tgme_page_title">a user</div>`) // a user account or a private channel: no messages
+	}))
+	defer srv.Close()
+	old := telegramBase
+	telegramBase = srv.URL
+	defer func() { telegramBase = old }()
+	r := telegram(context.Background(), client(t), "dfirnotes")
+	if len(r.Items) != 2 || r.Note != "" {
+		t.Fatalf("items=%d note=%q", len(r.Items), r.Note)
+	}
+	r = telegram(context.Background(), client(t), "someuserhandle")
+	if len(r.Items) != 0 || !strings.Contains(r.Note, "no public preview") {
+		t.Errorf("no preview must be respected: %+v", r)
+	}
+	if r := telegram(context.Background(), client(t), "ab"); !strings.Contains(r.Note, "not a Telegram channel name") {
+		t.Errorf("%+v", r)
 	}
 }

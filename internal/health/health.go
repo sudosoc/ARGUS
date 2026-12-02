@@ -46,6 +46,16 @@ var Sources = []Source{
 	{"crt.sh", "domain", "https://crt.sh/?q=example.com&output=json&exclude=expired"},
 	{"keys.openpgp.org", "keys (PGP)", "https://keys.openpgp.org/"},
 	{"grep.app", "codesearch", "https://grep.app/api/search?q=argus"},
+	{"Instagram (public pages)", "profilecard, postsinstagram", "https://www.instagram.com/instagram/"},
+	{"Facebook (public pages)", "profilecard", "https://www.facebook.com/facebook"},
+	{"TikTok (public pages)", "profilecard", "https://www.tiktok.com/@tiktok"},
+	{"Telegram (t.me)", "profilecard, poststelegram", "https://t.me/telegram"},
+	{"Steam community", "profilecard", "https://steamcommunity.com/id/gabelogannewell/?xml=1"},
+	{"YouTube (public pages)", "profilecard", "https://www.youtube.com/@YouTube"},
+	{"Threads (public pages)", "profilecard", "https://www.threads.net/@zuck"},
+	{"Linktree", "profilecard", "https://linktr.ee/linktree"},
+	{"Tumblr", "profilecard", "https://staff.tumblr.com/"},
+	{"Reddit (public pages)", "postsreddit, activity", "https://www.reddit.com/user/spez/about.json"},
 }
 
 // Result is the outcome of one probe.

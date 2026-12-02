@@ -315,6 +315,7 @@ func New() []*Scanner {
 		{c: collector{module: "postsbluesky", platform: "Bluesky", desc: "public posts of a Bluesky account, copied without signing in (opt-in)", fetch: legacy(bluesky)}},
 		{c: collector{module: "postsgithub", platform: "GitHub", desc: "public activity and repositories of a GitHub account (opt-in)", fetch: legacy(github)}},
 		{c: collector{module: "postsinstagram", platform: "Instagram", desc: "public profile and posts of an Instagram account read with Instaloader, never signed in (opt-in; Instagram often refuses visitors)", fetch: instagram}},
+		{c: collector{module: "poststelegram", platform: "Telegram", desc: "latest posts of a public Telegram channel from its public web preview, no account needed (opt-in; only channels that publish a preview)", fetch: telegram}},
 		{c: collector{module: "postsreddit", platform: "Reddit", desc: "public posts and comments of a Reddit account, when Reddit shows them to people without an account (opt-in)", fetch: legacy(reddit)}},
 	}
 }

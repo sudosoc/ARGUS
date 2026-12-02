@@ -23,6 +23,7 @@ type Post struct {
 	Place    string   `json:"place,omitempty"` // a tagged location (Instagram), with its coordinates when the platform gives them
 	Lat      float64  `json:"lat,omitempty"`
 	Lon      float64  `json:"lon,omitempty"`
+	Views    int      `json:"views,omitempty"` // how many times it was seen, where the place shows it (Telegram)
 	Likes    int      `json:"likes,omitempty"`
 	Reposts  int      `json:"reposts,omitempty"`
 	Replies  int      `json:"replies,omitempty"`

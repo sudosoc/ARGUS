@@ -26,6 +26,9 @@ var instagramScript string
 // instaTimeout bounds a whole read; Instaloader's own waiting is switched off, so this is only a safety net.
 var instaTimeout = 150 * time.Second
 
+// instaRetryWait is the pause before the one retry after a network failure (tests shorten it).
+var instaRetryWait = 4 * time.Second
+
 // instaPosts is how many posts are read (ARGUS_INSTAGRAM_POSTS, at most 200).
 func instaPosts() int {
 	n := 24
@@ -149,6 +152,18 @@ func instagram(ctx context.Context, _ *httpx.Client, handle string) result {
 	if err := os.WriteFile(script, []byte(instagramScript), 0o600); err != nil {
 		return result{URL: profileURL, Note: err.Error()}
 	}
+	res := runInstaloader(ctx, bin, script, dir, name, profileURL)
+	if strings.Contains(res.Note, "could not be reached") && ctx.Err() == nil { // one more try for a passing network hiccup (never for a refusal)
+		select {
+		case <-time.After(instaRetryWait):
+			res = runInstaloader(ctx, bin, script, dir, name, profileURL)
+		case <-ctx.Done():
+		}
+	}
+	return res
+}
+
+func runInstaloader(ctx context.Context, bin, script, dir, name, profileURL string) result {
 	cctx, cancel := context.WithTimeout(ctx, instaTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, pythonOf(bin), "-I", script, name, fmt.Sprint(instaPosts()))

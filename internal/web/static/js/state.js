@@ -174,7 +174,7 @@
     const S = UI.S;
     if (!S) return;
     const bars = $("bars");
-    const names = [...new Set([...Object.keys(S.progress), ...S.mod.keys()])].sort((a, b) => UI.modRank(a) - UI.modRank(b) || a.localeCompare(b));
+    const names = [...new Set([...Object.keys(S.progress), ...S.mod.keys(), ...Object.keys(S.live || {})])].sort((a, b) => UI.modRank(a) - UI.modRank(b) || a.localeCompare(b));
     let sum = 0, nTracked = 0, finished = 0;
     const now = Date.now();
     for (const mod of names) {
