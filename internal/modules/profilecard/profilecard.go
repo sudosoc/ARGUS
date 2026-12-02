@@ -228,11 +228,18 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 		f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)", fetch.SignIn
 		return f
 	}
+	if missingTitle.MatchString(cd.Name) {
+		f.Status, f.Details["access"] = models.StatusNotFound, fetch.NotFound // a "user not found" page that answers 200
+		return f
+	}
 	cd.Links = append(cd.Links, expandShort(ctx, c, cd.Links, &f)...)
 	f = build(f, sp, handle, cd)
 	followLinks(ctx, c, &f, sp, handle, dedupe(cd.Links))
 	return f
 }
+
+// missingTitle matches the title of a "no such account" page that the site serves with HTTP 200.
+var missingTitle = regexp.MustCompile(`(?i)^\s*(user |profile |page |account )?(was |is )?(not found|doesn.t exist|does not exist|no such user|404)|(\bnot found\b|\b404\b)\s*[-–|·]|^\s*(user|profile|page|account) (not found|unavailable)`)
 
 func accessWords(a string) string {
 	switch a {
