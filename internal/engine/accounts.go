@@ -19,10 +19,24 @@ import (
 // and leaves only the ids on the findings. Reads of the same page with the same result (a cached repeat) share one item.
 func (e *Engine) evidenceStage(rep *models.Report) {
 	ids := map[string]string{}
+	key := func(ev models.Evidence) string {
+		return fmt.Sprintf("%s|%s|%s|%s|%d", ev.Kind, ev.URL, ev.Access, ev.SHA256, ev.FetchedAt.Unix())
+	}
+	pre := rep.Evidence // evidence of findings that were not kept
+	rep.Evidence = nil
+	for _, ev := range pre {
+		k := key(ev)
+		if _, ok := ids[k]; ok {
+			continue
+		}
+		ev.ID = fmt.Sprintf("e%d", len(rep.Evidence)+1)
+		ids[k] = ev.ID
+		rep.Evidence = append(rep.Evidence, ev)
+	}
 	for i := range rep.Findings {
 		f := &rep.Findings[i]
 		for _, ev := range f.Evidence {
-			k := fmt.Sprintf("%s|%s|%s|%s|%d", ev.Kind, ev.URL, ev.Access, ev.SHA256, ev.FetchedAt.Unix())
+			k := key(ev)
 			id, ok := ids[k]
 			if !ok {
 				id = fmt.Sprintf("e%d", len(rep.Evidence)+1)

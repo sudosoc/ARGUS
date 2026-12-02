@@ -137,6 +137,9 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		return Page{Access: access, Evidence: ev, Final: rawURL}
 	}
 	if err := media.CheckURL(ctx, rawURL); err != nil {
+		if strings.Contains(err.Error(), "cannot resolve") { // a DNS problem is a network problem, not a refusal to read a private address
+			return fail(Network, "the host name could not be resolved: "+err.Error())
+		}
 		return fail(Unsafe, "not a public host: "+err.Error())
 	}
 	key := rawURL
