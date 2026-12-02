@@ -195,3 +195,12 @@ func TestCacheStaysBounded(t *testing.T) {
 		t.Errorf("cache grew without bound: %d entries, %d bytes", n, b)
 	}
 }
+
+func TestDNSFailureIsANetworkProblemNotAnUnsafeAddress(t *testing.T) {
+	media.AllowPrivateHostsForTests(false)
+	c, _ := httpx.New(httpx.Options{})
+	p := For(c).Get(context.Background(), "https://this-name-does-not-exist.invalid/", Options{})
+	if p.Access != Network {
+		t.Errorf("%s: %+v", p.Access, p.Evidence)
+	}
+}

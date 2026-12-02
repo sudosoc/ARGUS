@@ -215,6 +215,9 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 	case fetch.Timeout, fetch.Network:
 		f.Status, f.Details["error"] = models.StatusError, sp.name+" could not be reached: "+pg.Evidence.Note
 		return f
+	case fetch.Unsafe:
+		f.Status, f.Details["error"] = models.StatusError, sp.name+" was not read: the address is not a public host"
+		return f
 	default:
 		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s answered HTTP %d (%s)", sp.name, pg.Status, pg.Access)
 		return f

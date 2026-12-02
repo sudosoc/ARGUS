@@ -671,3 +671,29 @@ func TestCorrelationStage(t *testing.T) {
 		t.Errorf("the correlation must be a finding with account entities (%v) that reach the entity list (%v)", corr, ents)
 	}
 }
+
+// The access result of a page that gave no finding (an error, a sign-in page) is still evidence, with an id.
+func TestEvidenceOfUnkeptFindingsIsKept(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{}, c)
+	e.Register(&fake{name: "cards", can: func(models.Target) bool { return true }, run: func(_ models.Target, emit func(models.Finding)) {
+		emit(models.Finding{Source: "Facebook profile card", Status: models.StatusError, Details: map[string]string{"error": "sign-in page"},
+			Evidence: []models.Evidence{{Kind: "page", URL: "https://www.facebook.com/x", FetchedAt: time.Now().UTC(), Status: 200, Access: "sign_in", SHA256: "h1"}}})
+		emit(models.Finding{Source: "Medium profile card", Status: models.StatusNotFound,
+			Evidence: []models.Evidence{{Kind: "page", URL: "https://medium.com/@x", FetchedAt: time.Now().UTC(), Status: 404, Access: "not_found"}}})
+	}})
+	rep, err := e.Run(context.Background(), models.Target{Username: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, ev := range rep.Evidence {
+		if ev.ID == "" {
+			t.Errorf("an evidence item without an id: %+v", ev)
+		}
+		got[ev.URL] = ev.Access
+	}
+	if got["https://www.facebook.com/x"] != "sign_in" || got["https://medium.com/@x"] != "not_found" {
+		t.Errorf("%+v", rep.Evidence)
+	}
+}

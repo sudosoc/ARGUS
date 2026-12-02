@@ -399,6 +399,7 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 	var failed []models.Failure
 	var toolRuns []models.ToolRun
 	var postSources []models.PostSource
+	var lostEvidence []models.Evidence // pages read for findings that are not kept (errors, not found): the access results still matter
 	var collector sync.WaitGroup
 	collector.Add(1)
 	go func() {
@@ -407,6 +408,9 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 			if f.Category == "toolrun" { // raw tool output: stored whole, never counted as a finding
 				toolRuns = append(toolRuns, toolRunFrom(f))
 				continue
+			}
+			if positive := f.Status == models.StatusFound || f.Status == models.StatusUncertain; !positive && !e.cfg.KeepAll && len(f.Evidence) > 0 {
+				lostEvidence = append(lostEvidence, f.Evidence...)
 			}
 			if f.PostSource != nil { // what was copied (or why not), kept even when nothing was found
 				postSources = append(postSources, *f.PostSource)
@@ -523,6 +527,7 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 	rep.Failures = append(rep.Failures, failed...)
 	rep.ToolRuns = append(rep.ToolRuns, toolRuns...)
 	rep.PostSources = append(rep.PostSources, postSources...)
+	rep.Evidence = append(rep.Evidence, lostEvidence...) // ids are given later, with the rest, by evidenceStage
 }
 
 // collectPosts moves the public posts out of the findings that carried them into the report,

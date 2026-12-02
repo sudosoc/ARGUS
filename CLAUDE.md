@@ -1,0 +1,160 @@
+# CLAUDE.md — everything to know about SUDOSOC ARGUS
+
+This file is the working memory for whoever (Claude) continues this project. Read it first. **Keep it current**: when something is added, removed or
+changed, update the matching section in the same change. It contains no secrets (no passwords, no private plans).
+
+---
+
+## 1. What this is
+
+**SUDOSOC ARGUS** — an API-less OSINT tool in Go with a command line and an embedded web UI. It collects only **public** information from public sources
+(no API keys required, **no sign-in, no cookies, no CAPTCHA/limit evasion**), resolves it into people and accounts, scores how well it matches what the
+operator typed, and explains every conclusion. Version string in `internal/engine/engine.go` (`Version`).
+
+- Repo: `github.com/sudosoc/ARGUS` (module path `github.com/sudosoc/argus`). Owner: Seif (GitHub `sudosoc`). Licence **AGPL-3.0-only**; header
+  `// Copyright (C) 2026 Seif, SUDOSOC` + `// SPDX-License-Identifier: AGPL-3.0-only` on every source file. Name, logos and artwork are reserved (not licensed).
+  No code contributions are accepted (see CONTRIBUTING.md).
+- Go 1.26, only a few dependencies (`fatih/color`, `ledongthuc/pdf`, `nyaruka/phonenumbers`, `rwcarlsen/goexif`, `x/image`, `x/text`). The front end is plain
+  JavaScript, no framework, no build step, embedded with `go:embed`; static files are baked into the binary, so **rebuild and restart to see UI changes**.
+- Ethics (non-negotiable, also in ACCEPTABLE-USE.md): public data only; opt-in for anything that copies content; the operator sees what will be collected
+  before it runs; never analyse religion/belief, health, sexual orientation/gender identity or political/trade-union affiliation (`internal/sensitive`);
+  similarity is never proof of identity.
+
+## 2. How to work with the user (Seif)
+
+- He writes **Egyptian Arabic**; answer in Egyptian Arabic (code, commits, docs, PRs stay in English). Be concrete, structured, short sentences, and **honest about
+  what was and was not tested**. Never claim a live site was read unless it was. State caveats plainly.
+- He often says "نفذ" / "ضيفها لـ …" / "خطة 333". **Plan 333** is a private development plan kept as an **age-encrypted file on the `private-notes` branch**
+  (`notes.age`, one commit chain, no project files). The password is known to him; he gives it when needed; **never write it anywhere** (not in files, commits,
+  branch names). Rule: things he says "add to 333" are added there (decrypt → edit → re-encrypt → push as a normal commit on `private-notes`); nothing in 333
+  is executed until he says **"نفذ خطة 333"**. In a new session he says "خطة 333" and sends the password. Decrypt with `age -d` (needs a TTY: use a small
+  python `pty` driver, as done before). Do not paste the plan into the repo.
+- Standing preferences: commits authored `sudosoc <222065531+sudosoc@users.noreply.github.com>` with **no Claude/Co-Authored-By/Claude-Session trailers** (set
+  with `git -c user.name=sudosoc -c user.email=…`); do not commit `_tmp/` (excluded in `.git/info/exclude`); don't invent CLI flags of external tools
+  (generic wrappers + `ARGUS_TOOL_<NAME>_BIN/_ARGS`); don't install unknown packages from unverified GitHub repos; declined and **not to be built**: face recognition /
+  face search (PimEyes, FaceCheck…), tools that need sign-in or cookies, continuous monitoring of a person, active vulnerability scanners, paid tools.
+  He asked to be shown tool research without being refused — list everything found and state my own view; decisions are his.
+- He wants the tool strong *and* tidy. He has said the UI is getting crowded; keep sections coherent, avoid duplicate views, hide advanced things.
+- Auto mode: act, don't ask unless a decision is genuinely his. After every feature: tests + docs + Arabic strings + screenshots + PR + merge + a report with caveats.
+
+## 3. Environment and git workflow (this matters)
+
+- Sessions run in a cloud container. **Network is limited**: GitHub API and PyPI work; Instagram, Facebook, TikTok, Telegram, Steam, YouTube etc. are **blocked**
+  (HTTP 000), DNS often fails. So live readers cannot be tested there; they are tested on saved/mock pages. `scripts/live-check.sh` is for the user to run on a real
+  machine (WSL on his Windows PC via MobaXterm) and paste the report back. **Claude cannot reach his computer** unless a Remote Control folder is shared
+  (`list_computer_folders` is empty by default).
+- GitHub MCP tools are retired: use `gh api` (REST only; GraphQL/`gh pr` porcelain fail). Create a PR with `gh api -X POST repos/sudosoc/ARGUS/pulls -f title=… -f head=… -f base=main -f body=…`
+  and merge with `gh api -X PUT repos/sudosoc/ARGUS/pulls/N/merge -f merge_method=squash`. **Deleting branches and force-pushing are denied** (proxy/classifier);
+  don't try to work around it.
+- Development branch: `claude/wonderful-hawking-hexscu`. PRs are **squash-merged**, so after each merge the local branch is reset to `origin/main`; the remote dev branch still holds
+  the pre-squash history, so a push is rejected until you `git fetch origin claude/wonderful-hawking-hexscu && git merge --no-edit origin/claude/wonderful-hawking-hexscu`, resolve any
+  conflicts with `git checkout --ours -- <file>` (my side is always the superset), commit, then push. Always `git fetch origin main && git checkout -B claude/wonderful-hawking-hexscu origin/main`
+  before starting new work (a stale `origin/main` ref silently drops merged code).
+- Local test servers used for UI checks live in `/tmp/claude-0` (not part of the repo): `restart.sh` rebuilds and serves on 18080; Playwright scripts there drive the UI.
+
+## 4. Commands
+
+```bash
+go build ./... && go vet ./... && gofmt -l .          # must print nothing for gofmt
+go test -race ./...                                    # everything (about 2 minutes: the web tests are slow)
+ARGUS_LIVE=1 go test ./internal/app -run Live          # live tests against real services (needs a real network)
+for f in internal/web/static/js/*.js; do node --check $f; done
+go test -bench=. -benchmem -run=xxx ./internal/correlate ./internal/account
+scripts/live-check.sh [--quick]                        # reachability table + per-reader report on a real machine
+argus -plan -u NAME -goal identify                     # what would be collected, sends nothing
+argus -doctor                                          # optional tools present/missing
+argus -web 127.0.0.1:8080 -web-token <16+ chars>       # web UI (scripts/argus-ui.sh picks a port + token and opens the browser)
+./install.sh  ./update.sh  ./uninstall.sh              # Linux/WSL installer (venvs under a tools dir for python tools)
+```
+
+CLI flags worth knowing: `-u -n -e -p -d -ip -c -l -a -asn -w -coords -date-from -date-to -file -notes-file`, `-modules`, `-goal`, `-plan`, `-no-pivot`, `-pivot-depth`,
+`-max-pivots`, `-aggressive`, `-verify`, `-derive`, `-site-tier`, `-o dir -formats json,csv,…`, `-proxy`, `-web`, `-doctor`, `-list-modules`, `-selftest-sites`, `-update`.
+
+Environment variables: `ARGUS_CASES` (case dir), `ARGUS_SETTINGS_DIR/KEY`, `ARGUS_NO_HISTORY=1`, `ARGUS_HISTORY=path`, `ARGUS_CACHE_TTL` (s, 0 = off), `ARGUS_HOST_INTERVAL_MS`,
+`ARGUS_INSTAGRAM_POSTS` (≤200), `ARGUS_TOOL_<NAME>_BIN/_ARGS`, `ARGUS_TOOL_INSTALOADER_BIN`, `ARGUS_OCR_LANGS`, `ARGUS_DATA`, `ARGUS_BROWSER`, `ARGUS_CONTACT`, `ARGUS_LIVE*`.
+
+## 5. Architecture (Go)
+
+`cmd/argus` (CLI; `-web` starts the server) → `internal/app.Build(Options)` wires every module into `internal/engine.Engine`. Docs: `docs/ARCHITECTURE.md`, `docs/WRITING-A-MODULE.md`.
+
+**Engine pipeline** (`internal/engine/engine.go`, `Run`): `Enrich(target)` → plan (which modules can run; **opt-in modules run only when named**; `-goal`/web goals pick sets) → run all
+modules **in parallel** over one shared worker pool (`runTarget`; each emits findings; panics are recovered; per-module live state via `OnModule`) → **pivot rounds** (strong
+discovered entities are followed by a narrow module set: email→footprint, domain→domain, ip→ip, username→social+profiles; limited to the modules the operator chose) →
+`enrichStage` (post-pass enrichers: profilecard reads every account the username scan found) → `collectEntities` → `collectPosts` (moves `Finding.Posts` into `Report.Posts`) →
+`evidenceStage` (ids e1…; findings keep only `EvidenceIDs`; evidence of unkept findings is retained) → `photoStage` (download, dhash, EXIF, OCR) → `identityStage` (resolve records
+into people, `Link` marks "may be the same person") → `locationStage` → `archiveStage` → `cloneStage` → `timelineStage` → `accountStage` (accounts + history + timeline events) →
+`correlateStage` (correlations, relations, findings with account entities) → `collectEntities` again → `insights.Build` → leads, settings, sort, integrity digest.
+
+**Packages**
+- `models`: Target, Finding(+Record, Posts, PostSource, Evidence/EvidenceIDs), Entity, Report, Identity/Fact/Related/Comparison/Signal, Post/PostSource, Account/Link/Claimed/Change/Activity/
+  Correlation/CorrSignal/Relation/Evidence, Insights (+Content, Engagement, Persona, Authenticity…), Photo, TimelineEvent, GeoSummary.
+- `httpx` (HTTP client: UA rotation, retries, proxies), `pool` (bounded workers), `scanner` (module interface: `Name/Description/CanRun/Scan`), `util` (GetJSON…).
+- `fetch` — **the one way to read a public page**: `fetch.For(client).Get(ctx, url, Options)`; public hosts only (`media.CheckURL`, redirects by hand, each re-checked), per-host
+  rate limit (`HostInterval` 600 ms, 2 at once), bounded cache (256 pages / 48 MB / 10 min), outcome names (`ok, not_found, sign_in, challenge, rate_limited, blocked, timeout, network,
+  unsafe, error`), and `Evidence` (url, time, status, access, SHA-256). `fetch.Rewrite` is a test hook; tests set `fetch.CacheTTL=0`, `HostInterval=0`, `media.AllowPrivateHostsForTests(true)`.
+- `account` (one record per public account: merges findings with a Record or PostSource, classifies links, claimed accounts from bio text/links/verified sites, activity, history),
+  `history` (local JSON of earlier readings, ≥5 min apart, 30 per account, 0600), `correlate` (pair signals with weight/source/reason, stylometry, relations), `identity`
+  (resolver: strong keys, same photo, same name + supporting facts; **never merges two accounts on one platform**; `Compare`, `CompareWithAccounts`, `Link`).
+- `insights` (rule-based, no model: brief, actions, persona, authenticity, associates, hidden links, life timeline, movement, content, explanations), `sensitive` (word list +
+  `Scrub` backstop), `plan` (goals, per-module "reads / sends to / weight", opt-in flag), `output` (console, JSON/CSV/TXT/HTML/PDF/GraphML/STIX/MISP/SpiderFoot/Maltego/MD/SQL/**evidence**/**accounts**),
+  `web` (server, cases, scans/SSE, plan/compare endpoints, image + tile proxies, settings), `settings` (AES-256-GCM key store), `doctor`, `health` (Source status probes),
+  `media` (image fetch/hash/EXIF/OCR, **SSRF guard `CheckURL`**), `files/doc/cvparse/extract/jsonld/geo/intel/leads/openpgp/rdap/probe/browser/sitesync`.
+
+**Modules** (`internal/modules/*`, registered in `app.Build`): social (10k+ username sites), profiles, **profilecard**, people, images, activity, devtrace, keys, bskygraph, footprint, phone,
+breach, codesearch, mentions, records, sanctions, bizreg, company, domain, ip, asn, sitefiles, docmeta, lookalike, webhistory, dorks, syswrap (external CLIs: whois, dig, theHarvester, subfinder,
+whatweb, maigret, holehe, phoneinfoga, sherlock, spiderfoot, h8mail, facebook-scraper and a few social tools whose default commands are guesses to override), crypto, iddecode, uploads, contextual.
+**Opt-in (copy content; never in any goal; run only when ticked/named):** `postsmastodon, postsbluesky, postsgithub, postsreddit, postsinstagram (Instaloader), poststelegram`.
+
+**profilecard**: ~40 sites read as a visitor sees them (og tags, JSON-LD, TikTok/Telegram/Steam/Linktree/YouTube specifics, `rel=me`), follows up to two bio sites (verified only if the site links
+back; then its domain and account handles become strong leads), expands shorteners, reads dates (TikTok, Steam, YouTube), and the **enricher** reads up to 60 accounts the username scan found
+(drops sign-in/challenge/soft-404 pages). Only the username/alias the operator typed is used, never derived ones.
+**posts**: Mastodon (skips `noindex`), Bluesky (skips `!no-unauthenticated`), GitHub, Reddit (skips adult-marked), Telegram public channel preview (`t.me/s/name`, channel card + forwards),
+Instagram via `instagram.py` run with the Instaloader venv's python in a **clean environment, never logged in**. Caps: ~150 items, 1 request/second, stop at the first refusal.
+
+## 6. Web UI (plain JS, global `UI`)
+
+- Files in `internal/web/static/js`: `core.js` (helpers, `UI.api`, hints, TYPES, MODULE_NEEDS/ORDER), `state.js` (scan lifecycle, SSE events: finding/progress/modules/identities/done, live collector panel,
+  image queue `UI.queueImg` — **pictures load two at a time** because browsers allow six connections and slow image hosts once starved Stop/open-case), `model.js` (derived model `UI.M()`), `nav.js` (two-level
+  tabs: `UI.defineTab`, `TAB_ORDER`), `kit.js` (`UI.kit`: panel, stats, table, bars, kv, chips, hint, empty…), `drawer.js` (details drawer, entity/finding/photo), `form.js` + `plan.js` (question + "what will be collected"
+  step), `cases.js` (saved cases, compare drawer), `sec-*.js` (tabs: overview, insights, identity, footprint, infrastructure, media, **posts**, **accounts**, graph, location, timeline, exposure, findings, evidence,
+  reports), `v-*.js` (views: identity dossier, graph canvas, photos, location…), `settings.js`, `shell.js`, `i18n.js` + `i18n-ar.js`.
+- **CSP is strict**: no inline script/style, never `innerHTML` with data (use `textContent`/`el()`), links via `UI.safeHref`. Auth: random token → HttpOnly cookie; CSRF header `X-Requested-With`; foreign Host/Origin rejected.
+- **Arabic**: `UI.AR` maps exact English strings (with `{}` placeholders) to Arabic; `i18n.js` translates text nodes and attributes live; `internal/web/i18n_test.go` checks the dictionary. Every new visible string needs an entry.
+  Go-generated sentences (insights text, signal details) stay English by design (known gap).
+- API: `GET /api/info, /api/scans, /api/scans/{id}, /events (SSE), /export?format=, /compare?a=&b=, /api/health, /api/cases, /api/img, /api/tile/…`; `POST /api/scans, /api/plan, /scans/{id}/cancel, /notes, /api/uploads,
+  /api/cases/{id}/open`; settings under `/api/settings`. The image proxy bounds concurrency (6), times out at 12 s and remembers failures for 3 minutes.
+
+## 7. Feature map (what each piece answers)
+
+- **Question + plan step**: the form asks what to find out (identify / verify / exposure / infrastructure / everything); `POST /api/plan` returns the smallest collector set, what each reads, where it sends, rough request count;
+  the operator ticks before anything runs. Pivots stay inside the chosen collectors. `-goal`, `-plan` on the CLI.
+- **Insights** (`docs/INSIGHTS.md`): brief, next actions, persona, authenticity, associates, hidden links, life timeline, movement, content, explanations; all rule-based and reproducible; protected topics withheld.
+- **Compare people**: pictures side by side, weighted signals for and against, account-level correlations, advice; the resolver keeps same-platform accounts apart so "may be the same person" is shown, not merged.
+- **Accounts / correlations / history / evidence** (`docs/ACCOUNTS.md`): see section 5; weights: cross-reference both ways 0.95 (one way 0.55, confirmed 0.8), identifiers 0.85–0.9, shared personal site 0.5
+  (link page 0.6, shop 0.2), same picture 0.5 / near 0.3 (default avatars ignored), handle 0.15–0.4 by length, name 0.3/0.15, against 0.2, writing ≤ 0.25; score cap 0.99; without an owner statement or shared
+  identifier/site a pair is never "likely/same"; writing alone never lists a pair.
+- **Posts** tab: feed (search), sources (why partial), activity (months/hours/weekdays/engagement), topics & people; protected topics excluded from analysis (raw posts shown as evidence).
+- **Exports**: `evidence` (JSON package, schema `argus.evidence/1`) and `accounts` (CSV) in addition to the usual formats.
+- **Insights and exports never include what `sensitive` withholds.**
+
+## 8. Testing approach
+
+- Unit tests next to code; fakes for scanners (`fake` in `internal/engine/engine_test.go`); mock public pages with `httptest` + `fetch.Rewrite` (host's first label → path prefix);
+  end-to-end `internal/app/integration_test.go` (real profilecard + poststelegram on mock pages; `ARGUS_TEST_DUMP=path` writes the report JSON for UI checks); `internal/web` tests start the real server.
+- Performance/memory: `correlate` 300 accounts/12k posts ≈ 245 ms, 92 MB allocated; `account.Build` ≈ 14 ms, 16 MB; fetch cache bounded; tests assert bounds.
+- UI is checked by Playwright against a server on a test cases dir (en and ar, desktop and 390 px), scanning for page errors, `[object|undefined|NaN`, and horizontal overflow.
+- **Not tested live**: Instagram, Facebook, TikTok, Telegram, Steam, YouTube, Threads, Linktree readers and Instaloader against the real sites (network blocked in the sandbox). Always say so.
+
+## 9. Known gaps and ideas not yet done
+
+- Go-generated insight text is English in the Arabic UI. A translation-by-key scheme would fix it.
+- Mastodon/Bluesky/GitHub/Reddit API reads have no `Evidence` records (they use `util.GetJSON`, not `fetch`).
+- X/Twitter is not read (needs JavaScript/sign-in). Facebook/Instagram mostly show sign-in walls to visitors.
+- `profilecard` produces many "coverage gap" entries when a site walls it (up to ~40 per username); consider grouping them in the UI.
+- The UI has many tabs; consolidation is wanted (see the user's note about crowding).
+- Plan 333 (private) holds the agreed next integrations and ideas; open it only on his word.
+
+## 10. Where things are documented
+
+`README.md` (overview, screenshots gallery, flags), `docs/ARCHITECTURE.md`, `docs/ACCOUNTS.md`, `docs/COLLECTION.md`, `docs/POSTS.md`, `docs/PROFILECARD.md`, `docs/INSIGHTS.md`, `docs/COMPARING-CASES.md`, `docs/COVERAGE.md`,
+`docs/WRITING-A-MODULE.md`, `ACCEPTABLE-USE.md`, `SECURITY.md`, `NOTICE.md`, screenshots in `docs/screenshots` (numbered; add a row to the README gallery when adding one).
