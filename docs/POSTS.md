@@ -1,12 +1,12 @@
 # Copying public posts
 
 ARGUS can copy what an account has published **in public**, from four places that show it to anyone without an account:
-**Mastodon**, **Bluesky**, **GitHub** and **Reddit**. It is the same as opening the profile in a browser where you are not signed in,
+**Mastodon**, **Bluesky**, **GitHub**, **Reddit**, **Telegram** (public channels) and **Instagram** (through Instaloader). It is the same as opening the profile in a browser where you are not signed in,
 done for you and kept with the case. It never signs in, never uses a cookie, a token or a key, and never gets around a limit.
 
 ## It is opt-in
 
-These collectors (`postsmastodon`, `postsbluesky`, `postsgithub`, `postsreddit`) never run by default, in any question, including
+These collectors (`postsmastodon`, `postsbluesky`, `postsgithub`, `postsreddit`, `postsinstagram`, `poststelegram`) never run by default, in any question, including
 *Everything available*. In the web UI, **What will be collected** lists them under *Optional: copy public posts*; tick the ones you want.
 On the command line name them: `argus -u someone -modules postsgithub,postsbluesky`.
 
@@ -21,6 +21,9 @@ On the command line name them: `argus -u someone -modules postsgithub,postsblues
   (`ARGUS_INSTAGRAM_POSTS`, at most 200) with caption, tags, tagged people, all the pictures of a multi-picture post, likes, comments and the **location the person tagged**, which also feeds the
   Movement view. It never signs in: the helper runs in a clean environment with no session or cookie and never reads stories, highlights or followers.
   Instagram often refuses visitors; the first refusal stops it and is recorded. A private account gives only its public card.
+* **Telegram (public channels):** the latest posts of a channel from its public web preview (`t.me/s/name`), which anyone can open without an account: text, time, views,
+  pictures, forwards (shown as shared), hashtags, mentions and links. Only channels that publish the preview have one; a user account, a private channel or a channel that turned
+  the preview off gives nothing, and that is respected. Up to four pages (about 80 posts).
 * **Reddit:** public posts and comments, when Reddit shows them to a visitor without an account. Reddit often refuses, and then the
   Sources view says so; ARGUS does not try another way. Adult-marked items are not copied.
 * Text is capped at 1,200 characters per item. Pictures are kept as addresses; the picture stage fetches only a few per account

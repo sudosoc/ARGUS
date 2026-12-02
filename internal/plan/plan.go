@@ -101,13 +101,13 @@ var meta = map[string]Meta{
 
 func init() {
 	for name, what := range map[string]string{
-		"postsmastodon": "Mastodon", "postsbluesky": "Bluesky", "postsgithub": "GitHub", "postsreddit": "Reddit", "postsinstagram": "Instagram",
+		"postsmastodon": "Mastodon", "postsbluesky": "Bluesky", "postsgithub": "GitHub", "postsreddit": "Reddit", "postsinstagram": "Instagram", "poststelegram": "Telegram",
 	} {
 		meta[name] = Meta{Question: "Copy the public " + what + " posts of the username you typed", Uses: []string{"username"},
 			SendsTo: map[string]string{
 				"Mastodon": "the Mastodon servers' public API (no sign-in)", "Bluesky": "the public Bluesky API (no sign-in)",
 				"GitHub": "the public GitHub API (no sign-in)", "Reddit": "Reddit's public JSON pages (no sign-in; often refused)",
-				"Instagram": "Instagram's public pages through Instaloader (no sign-in; often refused)"}[what],
+				"Instagram": "Instagram's public pages through Instaloader (no sign-in; often refused)", "Telegram": "the channel's public web preview, t.me/s/name (no account)"}[what],
 			Weight: "light"}
 	}
 }
@@ -115,7 +115,7 @@ func init() {
 // IsOptional reports whether a collector is opt-in: it copies content, so it is never proposed and runs only when ticked.
 func IsOptional(name string) bool {
 	switch name {
-	case "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram":
+	case "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram":
 		return true
 	}
 	return false

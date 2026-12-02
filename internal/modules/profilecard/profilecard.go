@@ -112,6 +112,13 @@ var specs = []spec{
 	{name: "Ko-fi", url: func(h string) string { return "https://ko-fi.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Ko-fi", "- Ko-fi"}, wall: []string{"ko-fi"}},
 	{name: "VK", url: func(h string) string { return "https://vk.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_.]{3,40}$`), parse: parseOG, suffix: []string{"| VK", "- VK"}, wall: []string{"vk", "vkontakte"}},
 	{name: "Kick", url: func(h string) string { return "https://kick.com/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9_-]{2,40}$`), parse: parseOG, suffix: []string{"| Kick", "- Kick"}, wall: []string{"kick"}},
+	{name: "bio.link", url: func(h string) string { return "https://bio.link/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseLinkPage, suffix: []string{"| Bio.link"}, wall: []string{"bio.link"}},
+	{name: "Beacons", url: func(h string) string { return "https://beacons.ai/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseLinkPage, suffix: []string{"| Beacons"}, wall: []string{"beacons"}},
+	{name: "about.me", url: func(h string) string { return "https://about.me/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseLinkPage, suffix: []string{"| about.me", "- about.me"}, wall: []string{"about.me"}},
+	{name: "lnk.bio", url: func(h string) string { return "https://lnk.bio/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseLinkPage, wall: []string{"lnk.bio"}},
+	{name: "Solo.to", url: func(h string) string { return "https://solo.to/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseLinkPage, wall: []string{"solo.to"}},
+	{name: "Taplink", url: func(h string) string { return "https://taplink.cc/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseLinkPage, wall: []string{"taplink"}},
+	{name: "Campsite", url: func(h string) string { return "https://campsite.bio/" + h }, valid: regexp.MustCompile(`^[A-Za-z0-9._-]{2,40}$`), parse: parseLinkPage, wall: []string{"campsite"}},
 }
 
 // Names lists the places read, for the documentation and the plan.
@@ -133,7 +140,7 @@ func New() *Scanner { return &Scanner{} }
 
 func (s *Scanner) Name() string { return "profilecard" }
 func (s *Scanner) Description() string {
-	return "public profile pages read as a visitor sees them: name, bio, picture, followers, link in bio (Instagram, Facebook, Threads, TikTok, YouTube, Twitch, Telegram, Snapchat, Pinterest, SoundCloud, Medium, Steam, Linktree, Carrd)"
+	return "public profile pages of about 40 sites read as a visitor sees them (name, bio, picture, followers, link in bio), then the page of every account the username scan found and the personal site a bio links to"
 }
 
 // handles are the usernames the operator typed (never guessed ones).

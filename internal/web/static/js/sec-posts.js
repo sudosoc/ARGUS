@@ -42,7 +42,7 @@
     if (p.text) body.push(el("p", { class: "post-t", text: p.text }));
     const foot = [];
     for (const t of p.tags || []) foot.push(tag("#" + t.replace(/^#/, "")));
-    if (p.likes || p.reposts || p.replies) foot.push(el("span", { class: "muted num", text: [p.likes ? p.likes + " likes" : "", p.reposts ? p.reposts + " shares" : "", p.replies ? p.replies + " replies" : ""].filter(Boolean).join(" · ") }));
+    if (p.likes || p.reposts || p.replies || p.views) foot.push(el("span", { class: "muted num", text: [p.views ? UI.n(p.views) + " views" : "", p.likes ? p.likes + " likes" : "", p.reposts ? p.reposts + " shares" : "", p.replies ? p.replies + " replies" : ""].filter(Boolean).join(" · ") }));
     const pics = (p.media || []).slice(0, 4).map((u) => { const im = UI.queueImg(el("img", { class: "post-img", alt: "" }), u); im.addEventListener("error", () => im.remove()); return im; });
     return el("article", { class: "post" }, head, ...body, pics.length ? el("div", { class: "post-pics" }, ...pics) : null, foot.length ? el("div", { class: "post-f" }, ...foot) : null);
   }

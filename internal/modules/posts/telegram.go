@@ -1,0 +1,155 @@
+// Copyright (C) 2026 Seif, SUDOSOC
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package posts
+
+import (
+	"context"
+	"html"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/models"
+)
+
+// telegramBase is the address of the public channel preview; tests replace it.
+var telegramBase = "https://t.me"
+
+var (
+	tgPost    = regexp.MustCompile(`data-post="([^"]+)"`)
+	tgTextAny = regexp.MustCompile(`(?s)<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>`)
+	tgTime    = regexp.MustCompile(`<time[^>]*datetime="([^"]+)"`)
+	tgViews   = regexp.MustCompile(`(?s)<span class="tgme_widget_message_views">([^<]+)</span>`)
+	tgPhoto   = regexp.MustCompile(`tgme_widget_message_photo_wrap[^>]*style="[^"]*background-image:url\('([^']+)'\)`)
+	tgFwd     = regexp.MustCompile(`(?s)tgme_widget_message_forwarded_from_name[^>]*>(?:<span[^>]*>)?([^<]+)`)
+	tgReply   = regexp.MustCompile(`(?s)tgme_widget_message_reply[^>]*href="([^"]+)"`)
+	tgName    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{4,31}$`)
+	tgTitle   = regexp.MustCompile(`(?s)<div class="tgme_channel_info_header_title"[^>]*>(?:<span[^>]*>)?(.*?)(?:</span>)?</div>`)
+	tgMention = regexp.MustCompile(`(?:^|[\s(])@([A-Za-z][A-Za-z0-9_]{4,31})\b`)
+)
+
+// telegram copies the latest posts of a public channel from its public web preview (t.me/s/name), which anyone can open
+// without an account. Only channels that publish the preview have one; a channel that turned it off, a private channel
+// and a user account give nothing, and that is respected.
+func telegram(ctx context.Context, c *httpx.Client, handle string) result {
+	name := strings.TrimPrefix(handle, "@")
+	profileURL := "https://t.me/" + name
+	if !tgName.MatchString(name) {
+		return result{URL: profileURL, Note: "not a Telegram channel name (5 to 32 letters, digits or underscores, starting with a letter)"}
+	}
+	sp := &spacer{}
+	var out []models.Post
+	before := ""
+	for page := 0; page < 4 && len(out) < maxPosts; page++ {
+		if !sp.wait(ctx) {
+			break
+		}
+		u := telegramBase + "/s/" + name
+		if before != "" {
+			u += "?before=" + before
+		}
+		resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second, MaxBody: 2 << 20, Headers: map[string]string{"Accept": "text/html"}})
+		if err != nil {
+			if len(out) > 0 {
+				return result{Items: out, URL: profileURL, Note: "the connection stopped after " + itoa(len(out)) + " posts; partial"}
+			}
+			return result{URL: profileURL, Note: "Telegram could not be reached: " + err.Error()}
+		}
+		if resp.StatusCode == 429 || resp.StatusCode == 403 {
+			return result{Items: out, URL: profileURL, Note: "Telegram refused the request (HTTP " + itoa(resp.StatusCode) + "): " + map[bool]string{true: "partial", false: "not read"}[len(out) > 0]}
+		}
+		if resp.StatusCode != 200 {
+			break
+		}
+		items, oldest := parseTelegram(string(resp.Body), name)
+		if len(items) == 0 {
+			if page == 0 {
+				return result{URL: profileURL, Note: "no public preview: it is not a channel, or the channel does not publish one (nothing was read)"}
+			}
+			break
+		}
+		out = append(out, items...)
+		if oldest == "" || oldest == before {
+			break
+		}
+		before = oldest
+	}
+	return result{Items: out, URL: profileURL}
+}
+
+// parseTelegram reads the messages of one preview page and the id of the oldest one (for the next page).
+func parseTelegram(doc, channel string) ([]models.Post, string) {
+	var out []models.Post
+	oldest := ""
+	parts := strings.Split(doc, `<div class="tgme_widget_message_wrap`)
+	if len(parts) > 1 {
+		parts = parts[1:]
+	} else {
+		parts = nil
+	}
+	for _, blk := range parts {
+		pm := tgPost.FindStringSubmatch(blk)
+		if pm == nil {
+			continue
+		}
+		ch, id, _ := strings.Cut(pm[1], "/")
+		textHTML := ""
+		if t := tgTextAny.FindStringSubmatch(blk); t != nil {
+			textHTML = t[1]
+		}
+		text := plain(strings.ReplaceAll(strings.ReplaceAll(textHTML, "<br/>", "\n"), "<br>", "\n"))
+		p := models.Post{Platform: "Telegram", Handle: channel, ID: id, URL: "https://t.me/" + pm[1], Kind: "post", Text: clip(text, maxText), Links: links(textHTML), Tags: hashtags(text)}
+		if t := tgTime.FindStringSubmatch(blk); t != nil {
+			if tm, err := time.Parse(time.RFC3339, html.UnescapeString(t[1])); err == nil {
+				p.Time = utc(tm)
+			}
+		}
+		if v := tgViews.FindStringSubmatch(blk); v != nil {
+			p.Views = parseCount(v[1])
+		}
+		for _, ph := range tgPhoto.FindAllStringSubmatch(blk, -1) {
+			if len(p.Media) < maxMedia {
+				p.Media = append(p.Media, html.UnescapeString(ph[1]))
+			}
+		}
+		if f := tgFwd.FindStringSubmatch(blk); f != nil {
+			p.Kind, p.Author = "boost", strings.TrimSpace(html.UnescapeString(f[1]))
+		} else if tgReply.MatchString(blk) {
+			p.Kind = "reply"
+		}
+		for _, mm := range tgMention.FindAllStringSubmatch(text, -1) {
+			p.Mentions = append(p.Mentions, strings.ToLower(mm[1]))
+		}
+		p.Mentions, p.Tags, p.Links = uniq(p.Mentions), uniq(p.Tags), uniq(p.Links)
+		if ch != "" && !strings.EqualFold(ch, channel) {
+			continue // a message of another channel shown on the page
+		}
+		out = append(out, p)
+		if oldest == "" {
+			oldest = id
+		}
+		if n, _ := strconv.Atoi(id); n > 0 {
+			if o, _ := strconv.Atoi(oldest); o == 0 || n < o {
+				oldest = id
+			}
+		}
+	}
+	return out, oldest
+}
+
+// parseCount reads "1.2K", "3.4M" or "542".
+func parseCount(s string) int {
+	s = strings.TrimSpace(strings.ToUpper(s))
+	mult := 1.0
+	switch {
+	case strings.HasSuffix(s, "K"):
+		mult, s = 1e3, strings.TrimSuffix(s, "K")
+	case strings.HasSuffix(s, "M"):
+		mult, s = 1e6, strings.TrimSuffix(s, "M")
+	}
+	f, _ := strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
+	return int(f * mult)
+}

@@ -16,7 +16,7 @@ and turns it into a person record for identity resolution. It is built into ARGU
 | Twitch, Snapchat, Pinterest, SoundCloud, Medium | name, description, picture |
 | Telegram | name, description, picture, subscribers or members, links in the description |
 | Steam | real name (if public), location, member since, summary, picture |
-| Linktree, Carrd | name, text and **every link the person lists** |
+| Linktree, Carrd, bio.link, Beacons, about.me, lnk.bio, Solo.to, Taplink, Campsite | name, text and **every link the person lists** |
 | Tumblr, Substack, Bandcamp, Gumroad, Behance, Dribbble, Vimeo, DeviantArt, Flickr, Spotify, Last.fm, Letterboxd, Hashnode, Product Hunt, Patreon, Ko-fi, VK, Kick | name, description, picture (what the page's own tags give) |
 
 Beyond the card it also reads every address the page **declares as the owner's** (`rel="me"`, the links of a link-in-bio page).
@@ -55,4 +55,4 @@ owner's own statement is stronger evidence than a similar picture or a similar n
 * One page per place per username you typed: never a guessed username.
 
 The page formats of these sites change often; the readers are tested on saved pages, not on the live sites, so a change on a site can make one reader return
-nothing until it is updated. Use `argus -doctor` and the *Source status* view to see what is reachable.
+nothing until it is updated. Use `argus -doctor` and the *Source status* view (it now probes Instagram, Facebook, TikTok, Telegram, Steam, YouTube, Threads, Linktree, Tumblr and Reddit) to see what your network can reach.
