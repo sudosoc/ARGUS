@@ -45,7 +45,15 @@ if [[ -x ./argus-live-check ]]; then rm -f ./argus-live-check; fi
 if command -v go >/dev/null 2>&1; then
   go build -o "$WORK/argus" ./cmd/argus 2>&1 | tail -5 && echo "built from this checkout"
   ARGUS="$WORK/argus"
-elif command -v argus >/dev/null 2>&1; then ARGUS="$(command -v argus)"; echo "using installed argus (go not found): $("$ARGUS" -version 2>&1 | head -1)"
+elif command -v argus >/dev/null 2>&1; then
+  ARGUS="$(command -v argus)"
+  [[ -x /usr/local/bin/argus ]] && ARGUS=/usr/local/bin/argus
+  echo "using installed argus at $ARGUS (go not found): $("$ARGUS" -version 2>&1 | head -1)"
+  echo "all argus binaries on PATH:"; type -a argus 2>/dev/null | sed 's/^/    /'
+  HEAD_SHORT="$(git rev-parse --short HEAD 2>/dev/null)"
+  if [[ -n "$HEAD_SHORT" ]] && ! "$ARGUS" -version 2>&1 | grep -q "$HEAD_SHORT"; then
+    echo "WARNING: this binary is not built from the checked-out commit ($HEAD_SHORT); results below may be from an OLD version."
+  fi
 else echo "neither go nor argus found: run ./install.sh first"; exit 1; fi
 [[ -x "$ARGUS" ]] || { echo "no argus binary"; exit 1; }
 export ARGUS_NO_HISTORY=1
