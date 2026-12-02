@@ -163,9 +163,14 @@ func finding(c collector, handle string, res result) models.Finding {
 				}
 			}
 		}
-	case note != "":
+	case note != "" && strings.Contains(note, "account with this name"):
 		f.Status = models.StatusNotFound
 		f.Details["note"] = note
+	case note != "":
+		// Nothing was copied and the account may well exist (noindex, private, refused, unreachable, not installed):
+		// say so as a visible gap instead of a silent "0 found".
+		f.Status = models.StatusError
+		f.Details["error"] = note
 	default:
 		f.Status = models.StatusNotFound
 		f.Details["note"] = "no public items were found"

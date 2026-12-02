@@ -160,6 +160,7 @@ Instagram via `instagram.py` run with the Instaloader venv's python in a **clean
   no longer count as a name signal; "User not found" titles served with HTTP 200 are now not_found. Handle-only pairs are now dropped (done). Coverage gaps are grouped in the Coverage view: one line per search (main or followed
   lead), inside it one row per site and kind (blocked / sign-in wall / rate limited / unreachable), pages on demand (done). A short (≤4) or common typed username/alias is warned about before the run (`plan.UsernameWarnings`:
   plan drawer, `-plan`, CLI run) (done). Was to do: group the per-site "coverage gap" rows; show Reddit 403 / Facebook 400 as "blocked" once, not per page.
+- Live check: Bluesky posts (198) + relations work live; Mastodon `gargron@mastodon.social` returned 0 because the account is `noindex` (correct, honoured). Zero-item posts results with a reason are now shown as a gap (StatusError + `error`), not a silent 0.
 - Plan 333 (private) holds the agreed next integrations and ideas; open it only on his word.
 
 ## 10. Where things are documented
