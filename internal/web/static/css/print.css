@@ -8,7 +8,7 @@
   --shadow: none;
 }
 html, body { height: auto !important; overflow: visible !important; display: block; font-size: 11px; }
-.topbar, .casepanel, .scrim, .statusbar, .drawer, .toasts, #overlays, .runstrip .btn, .livepanel, .tabs, .ch-actions, .ftool, .pager, .selbar, .skip,
+.topbar, .casepanel, .scrim, .statusbar, .drawer, .toasts, #overlays, .runstrip .btn, .livepanel, .tabs, .pages, .ch-actions, .ftool, .pager, .selbar, .skip,
 .graph-bar, .cmp-bar, .maptools, .btn.icon-btn.xs, .info { display: none !important; }
 .shell { display: block !important; }
 .workspace { overflow: visible !important; }

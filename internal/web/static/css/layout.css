@@ -106,7 +106,16 @@
 .tab .count { margin-left: 2px; }
 .tab .count:not(.warn) { display: none; }
 /* Narrow workspaces: the main views shrink to icons (the active one keeps its name); every tab has a tooltip. */
-@container (max-width: 1240px) { .tab:not(.active) .tl { display: none; } .tab { padding: 9px 12px; } }
+@media (max-width: 720px) { .tab .tl { display: none; } .tab.active .tl { display: inline; } .page { padding: 5px 10px; } }
+/* The second row: the pages of the current group. */
+.pages { display: flex; gap: 4px; padding: 6px 0 var(--sp-2); overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border, var(--surface-2)); }
+.pages::-webkit-scrollbar { display: none; }
+.page { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--text-3); font: 600 var(--fs-sm, var(--fs-base)) var(--sans); cursor: pointer; white-space: nowrap; }
+.page:hover { color: var(--text); background: var(--surface-1); }
+.page.active { color: var(--text); background: var(--surface-1); border-color: var(--accent); }
+.page.active .ic { color: var(--emph); }
+.page .count { margin-left: 2px; }
+.page .count.warn { color: var(--emph); }
 .tabpanel { padding: var(--sp-4) var(--sp-5) var(--sp-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-content: start; }
 .tabpanel[hidden] { display: none; }
 

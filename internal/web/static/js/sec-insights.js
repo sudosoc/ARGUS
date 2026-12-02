@@ -27,6 +27,7 @@
     page.append(K.panel(b.headline || "Brief", "eye", el("div", { class: "brief-lvl" }, tag(LEVEL[b.level] || b.level, b.level === "strong" ? "" : "bad")), ...(b.paragraphs || []).map((p) => el("p", { class: "brief-p", text: p }))));
     if ((b.strengths || []).length) page.append(K.panel("What supports it", "check", list(b.strengths)));
     if ((b.concerns || []).length) page.append(K.panel("What to be careful about", "alert", list(b.concerns)));
+    const cp = UI.copyAlert && UI.copyAlert(M); if (cp) page.append(cp);
     if ((I.actions || []).length) {
       const go = UI.btn("See all next actions", { cls: "sm", icon: "list" });
       go.addEventListener("click", () => UI.go("insights", "actions"));
