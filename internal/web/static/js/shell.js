@@ -61,7 +61,7 @@
     ["General", "Esc", "Close the palette, a menu, the details drawer or this help"],
     ["General", "t", "Switch between dark and light theme"],
     ["General", "d", "Switch between compact and comfortable density"],
-    ["Navigate", "1–9", "Jump to the 1st–9th main view (Overview, Identity, Footprint…); the rail on the left holds its sections"],
+    ["Navigate", "1–6", "Jump to a group (Overview, Subject, Digital presence, Media & place, Analysis, Case file); the row under the bar holds its pages and the rail on the left holds their sections"],
     ["Navigate", "← | →", "Move between tabs when a tab has focus"],
     ["Navigate", "[", "Show or hide the left case panel"],
     ["Investigation", "n", "New investigation: focus the first field of the form"],
@@ -116,7 +116,10 @@
     const S = UI.S;
     const list = [];
     const add = (label, icon, run, keys, group, extra) => list.push({ label, icon, run, keys, group: group || "Commands", hay: (label + " " + (extra || "")).toLowerCase() });
-    if (S) UI.TABS.forEach((t, i) => add("Go to " + t.label, t.icon, () => UI.selectTab(t.id), String(i + 1), "Navigate", "tab view"));
+    if (S) {
+      UI.GROUPS.forEach((g, i) => add("Go to " + g.label, g.icon, () => UI.goGroup(g.id), String(i + 1), "Navigate", "group " + g.tabs.join(" ")));
+      UI.TABS.forEach((t) => add("Go to " + t.label, t.icon, () => UI.selectTab(t.id), "", "Navigate", "page view " + UI.groupOf(t.id).replace("g-", "")));
+    }
     add("New investigation", "plus", () => { UI.showPanel(true); UI.panelTab("new"); setTimeout(() => $("f_full_name") && $("f_full_name").focus(), 30); }, "n", "Commands", "start form");
     add("Saved cases", "folder", () => UI.showCases(), "", "Commands", "open compare history");
     add("Source status", "pulse", () => UI.showHealth(), "", "Commands", "health reachable services");
@@ -233,7 +236,7 @@
     else if (k === "n") { e.preventDefault(); UI.showPanel(true); UI.panelTab("new"); const f = $("f_full_name"); if (f) f.focus(); }
     else if (k === "t") UI.toggleTheme();
     else if (k === "d") UI.toggleDensity();
-    else if (/^[1-9]$/.test(k) && UI.S && UI.TABS[Number(k) - 1]) UI.selectTab(UI.TABS[Number(k) - 1].id);
+    else if (/^[1-6]$/.test(k) && UI.S && UI.GROUPS[Number(k) - 1]) UI.goGroup(UI.GROUPS[Number(k) - 1].id);
   });
 
   // ---------------------------------------------------------------- top bar

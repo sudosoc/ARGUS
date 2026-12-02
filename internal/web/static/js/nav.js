@@ -21,7 +21,18 @@
     const i = TABS.findIndex((t) => t.id === def.id);
     if (i >= 0) TABS[i] = def; else TABS.push(def);
   };
-  UI.TAB_ORDER = ["overview", "insights", "identity", "footprint", "infrastructure", "media", "posts", "accounts", "graph", "location", "timeline", "exposure", "findings", "evidence", "reports"];
+  // The main views are gathered into six groups (the top bar); a group's pages are the original main views (a row under the bar);
+  // each page keeps its left rail of sections. UI.TAB_ORDER follows the groups, so the palette and the number keys agree with them.
+  UI.GROUPS = [
+    { id: "g-overview", label: "Overview", icon: "layers", tabs: ["overview", "insights"] },
+    { id: "g-subject", label: "Subject", icon: "id", tabs: ["identity", "accounts", "posts"] },
+    { id: "g-presence", label: "Digital presence", icon: "globe", tabs: ["footprint", "infrastructure", "exposure"] },
+    { id: "g-media", label: "Media & place", icon: "image", tabs: ["media", "location", "timeline"] },
+    { id: "g-analysis", label: "Analysis", icon: "graph", tabs: ["graph", "findings"] },
+    { id: "g-case", label: "Case file", icon: "shield", tabs: ["evidence", "reports"] },
+  ];
+  UI.TAB_ORDER = UI.GROUPS.flatMap((g) => g.tabs);
+  const groupOf = (tab) => UI.GROUPS.find((g) => g.tabs.includes(tab)) || UI.GROUPS[0];
   const ordered = () => [...TABS].sort((a, b) => UI.TAB_ORDER.indexOf(a.id) - UI.TAB_ORDER.indexOf(b.id));
   Object.defineProperty(UI, "TABS", { get: () => ordered().map((t) => ({ id: t.id, label: t.label, icon: t.icon })) });
 
@@ -57,45 +68,77 @@
     UI.tab = tab;
     if (sec) { state.sec[tab] = sec; UI.session.set("sec_" + tab, sec); }
     UI.session.set("tab", tab);
+    UI.session.set("grp_" + groupOf(tab).id, tab);
     if (!silent && $("workspace")) $("workspace").scrollTop = 0;
     UI.scheduleRender(true);
   };
   UI.selectTab = (name, silent) => UI.go(name, null, silent);
+  /** Open a group: the page last used in it, else its first page. */
+  UI.goGroup = function goGroup(id, silent) {
+    const g = UI.GROUPS.find((x) => x.id === id) || UI.GROUPS[0];
+    const last = UI.session.get("grp_" + g.id);
+    UI.go(g.tabs.includes(last) ? last : g.tabs[0], null, silent);
+  };
+  UI.groupOf = (tab) => groupOf(tab).id;
 
   UI.currentSection = () => { const t = tabDef(state.tab); return t ? pickSection(t, UI.M()).id : null; };
 
   // ---------------------------------------------------------------- drawing
+  const tabCount = (t, M) => { let n = null; if (t.count) { try { n = t.count(M); } catch (e) { n = null; } } return n; };
+
+  // The top bar: one button per group, with the sum of its pages' counts.
   function drawTabs(M) {
     const bar = $("tabs");
+    const cur = groupOf(state.tab);
     if (!bar.dataset.built) {
       bar.dataset.built = "1";
-      for (const t of ordered()) {
-        const b = el("button", { class: "tab", type: "button", role: "tab", "data-tab": t.id, "aria-selected": "false", tabindex: "-1", title: t.label, "aria-label": t.label }, UI.icon(t.icon), el("span", { class: "tl", text: t.label }), el("span", { class: "count", "data-count": t.id, hidden: true }));
-        b.addEventListener("click", () => UI.go(t.id));
+      for (const g of UI.GROUPS) {
+        const b = el("button", { class: "tab", type: "button", role: "tab", "data-group": g.id, "aria-selected": "false", tabindex: "-1", title: g.label, "aria-label": g.label }, UI.icon(g.icon), el("span", { class: "tl", text: g.label }), el("span", { class: "count", "data-count": g.id, hidden: true }));
+        b.addEventListener("click", () => UI.goGroup(g.id));
         b.addEventListener("keydown", (e) => {
           const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
           if (!d) return;
           e.preventDefault();
           const all = [...bar.querySelectorAll(".tab")];
           const n = all[(all.indexOf(b) + d + all.length) % all.length];
-          n.focus(); UI.go(n.dataset.tab, null, true);
+          n.focus(); UI.goGroup(n.dataset.group, true);
         });
         bar.append(b);
       }
     }
-    for (const t of ordered()) {
-      const b = bar.querySelector(`[data-tab="${t.id}"]`);
-      const on = t.id === state.tab;
+    for (const g of UI.GROUPS) {
+      const b = bar.querySelector(`[data-group="${g.id}"]`);
+      const on = g.id === cur.id;
       b.classList.toggle("active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
       b.tabIndex = on ? 0 : -1;
       if (on && b.offsetParent) bar.scrollLeft = Math.max(0, b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2);
+      let n = 0, warn = false;
+      for (const id of g.tabs) { const t = tabDef(id); if (!t) continue; const c = tabCount(t, M); if (c) { n += c; if (t.warn) warn = true; } }
       const c = b.querySelector(".count");
-      let n = null;
-      if (t.count) { try { n = t.count(M); } catch (e) { n = null; } }
       c.hidden = !n;
       c.textContent = n ? UI.n(n) : "";
-      c.classList.toggle("warn", !!t.warn && !!n);
+      c.classList.toggle("warn", warn && !!n);
+    }
+  }
+
+  // The row under the bar: the pages of the current group.
+  function drawPages(M) {
+    const row = $("pages");
+    if (!row) return;
+    const g = groupOf(state.tab);
+    const sig = g.id + "|" + state.tab + "|" + g.tabs.map((id) => { const t = tabDef(id); return t ? tabCount(t, M) : ""; }).join(",");
+    if (row.dataset.sig === sig) return;
+    row.dataset.sig = sig;
+    row.replaceChildren();
+    for (const id of g.tabs) {
+      const t = tabDef(id);
+      if (!t) continue;
+      const n = tabCount(t, M);
+      const on = id === state.tab;
+      const b = el("button", { type: "button", class: "page" + (on ? " active" : ""), "data-tab": id, "aria-current": on ? "page" : null }, UI.icon(t.icon), el("span", { class: "pl", text: t.label }), n ? el("span", { class: "count" + (t.warn ? " warn" : ""), text: UI.n(n) }) : null);
+      b.addEventListener("click", () => UI.go(id));
+      row.append(b);
     }
   }
 
@@ -147,6 +190,7 @@
     const t = tabDef(state.tab);
     const cur = pickSection(t, M);
     drawTabs(M);
+    drawPages(M);
     drawSubnav(t, cur, M);
 
     const host = $("subhost");
@@ -175,7 +219,7 @@
     host.scrollTop = keep;
   };
 
-  UI.navReset = function navReset() { const h = $("subhost"); if (h) { unmountLegacy(); h.replaceChildren(); h.dataset.key = ""; } const n = $("subnav"); if (n) n.dataset.sig = ""; };
+  UI.navReset = function navReset() { const h = $("subhost"); if (h) { unmountLegacy(); h.replaceChildren(); h.dataset.key = ""; } const n = $("subnav"); if (n) n.dataset.sig = ""; const r = $("pages"); if (r) r.dataset.sig = ""; };
   (UI.resetHooks = UI.resetHooks || []).push(UI.navReset);
 })();
 

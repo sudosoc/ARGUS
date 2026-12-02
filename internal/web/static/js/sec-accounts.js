@@ -112,6 +112,17 @@
   };
 
   // --------------------------------------------------------------- sections
+  // The same bio under different names on different platforms: one profile may be a copy. Shown on the accounts list and in the brief.
+  UI.copyAlert = function copyAlert(M) {
+    const items = ((M.rep || {}).findings || []).filter((f) => f.module === "integrity");
+    if (!items.length) return null;
+    return K.panel("Possible copied profile", "alert", K.opts({ count: items.length }),
+      ...items.map((f) => el("div", { class: "alert-row" },
+        el("p", { class: "post-t", text: "“" + ((f.details || {}).text || "") + "”" }),
+        el("p", { class: "muted", text: "Found on: " + ((f.details || {})["found on"] || "") }),
+        el("p", { text: (f.details || {}).note || "" }))));
+  };
+
   const list = {
     id: "list", label: "Accounts", icon: "at", group: "Public accounts", always: true, count: (M) => accounts(M).length,
     render(page, M) {
@@ -119,6 +130,7 @@
       if (!R(M).finished_at && !a.length) { wait(page); return; }
       if (!a.length) { none(page, "No accounts were read", "Accounts come from public profile pages (the profile cards, the username scan, the optional posts collectors).", "enter a username and run again."); return; }
       const changed = a.filter((x) => (x.changes || []).length).length;
+      const cp = UI.copyAlert(M); if (cp) page.append(cp);
       page.append(K.stats([[a.length, "accounts", { lead: true }], [a.filter((x) => x.verified).length, "verified"], [corrs(M).length, "possible links"], [changed, "changed since the last reading", { warn: changed > 0 }]]));
       page.append(K.hint("Click an account for everything ARGUS gathered about it and the page each part was read from."));
       page.append(K.panel("Every public account read", "at", K.table([
