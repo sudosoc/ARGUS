@@ -47,6 +47,10 @@ All screenshots show a **synthetic demonstration case** (an invented person and 
 | ![Activity](docs/screenshots/52-posts-activity.png)<br>**52. Activity:** items per month, hour and weekday. |  |
 | ![Topics and people](docs/screenshots/53-posts-topics.png)<br>**53. Topics and people:** tags, who they talk to, links and writing habits. |  |
 | ![Compare people](docs/screenshots/54-compare-people.png)<br>**54. Compare people:** how likely two candidates are one person, pictures side by side, each signal with its weight. |  |
+| ![Accounts](docs/screenshots/55-accounts-list.png)<br>**55. Accounts:** every public account read, with its card and counts. |  |
+| ![Possible links](docs/screenshots/56-accounts-correlations.png)<br>**56. Possible links:** each pair with weighted signals, the pages they came from and the reason. |  |
+| ![Account](docs/screenshots/60-account-drawer.png)<br>**57. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. |  |
+| ![Evidence](docs/screenshots/59-accounts-evidence.png)<br>**58. Evidence:** every page read with time, access result and SHA-256. |  |
 
 ## Insights
 
@@ -72,6 +76,10 @@ The web form asks **what you want to find out** (identify, check a claimed ident
 
 `profilecard` is built in and runs by default in the identify, verify and exposure questions: for the username you typed it reads the public profile page of about 30 sites (Instagram, Facebook, Threads, TikTok, YouTube, Telegram, Steam, Linktree, Tumblr, Behance, Vimeo, Spotify…) as a visitor sees it (name, bio, picture, followers, link in the bio), then reads the page of every account the username scan found,, follows the bio's personal site and trusts it only when it links back, and feeds the result into identity resolution and Compare. Nothing is signed into; a sign-in page is reported as a coverage gap, never as "not found". See [docs/PROFILECARD.md](docs/PROFILECARD.md).
 
+## Accounts, correlations and evidence
+
+Everything read from public pages is assembled per account (card, listed links, accounts it names, activity, what changed since the last reading), weighed for which accounts may be one person's (every signal has a weight, the pages it came from and a reason; similarity alone is never proof), connected (who mentions, replies to, forwards or names whom) and tied to evidence (address, time, access result and SHA-256 of every page read). Open any account from the Accounts view or a Graph node. Exports: an evidence package (JSON) and an accounts CSV. Details, weights and limits in [docs/ACCOUNTS.md](docs/ACCOUNTS.md).
+
 ## Copying public posts (opt-in)
 
 For the accounts you choose, ARGUS can copy what they publish in public (Mastodon, Bluesky, GitHub, Reddit) without signing in, and show it in a **Posts** view with the topics, rhythm, people and writing habits it adds up to. It is off unless you tick it, uses only the username you typed, skips accounts that asked not to be shown to visitors, stops at the first refusal, and never analyses religion, health, sexual orientation or political affiliation. Details in [docs/POSTS.md](docs/POSTS.md).
@@ -94,6 +102,7 @@ It removes the `argus` program, the helper tools `install.sh` put in its private
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code is organised, what happens in a run, the web server, the front end and the language layer.
 - [docs/WRITING-A-MODULE.md](docs/WRITING-A-MODULE.md): add a collector (the contract, an example, every place to wire it in, how to test it offline, wrapping external programs).
+- [docs/ACCOUNTS.md](docs/ACCOUNTS.md): accounts, profile history, correlation signals and weights, relations, evidence and the fetch layer.
 - [docs/PROFILECARD.md](docs/PROFILECARD.md): the built-in public profile reader (what it reads, how bio links are verified, what it never does).
 - [docs/POSTS.md](docs/POSTS.md): copying public posts: what, from whom, what is respected and what is analysed.
 - [docs/COLLECTION.md](docs/COLLECTION.md): choosing what is collected, the plan shown before a run and the live collector view.

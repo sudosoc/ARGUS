@@ -41,6 +41,10 @@ Everything a run produces is one `models.Report`: the target, the findings, the 
 | `internal/extract`, `internal/cvparse`, `internal/jsonld`, `internal/doc` | Text extraction: e-mails, phones, links, CV structure, structured data, PDFs. |
 | `internal/intel`, `internal/rdap`, `internal/openpgp`, `internal/probe` | Domain/IP helpers, registration data, PGP keys, username-site probing. |
 | `internal/insights` | The conclusions stage: brief, next actions, persona, authenticity, associates, hidden links, life timeline, movement and per-fact reasoning, by fixed rules (see [INSIGHTS.md](INSIGHTS.md)). |
+| `internal/fetch` | The one way to read a public page: public hosts only, per-host rate limit, short cache, named access results and evidence with a SHA-256. |
+| `internal/account` | Builds one record per public account from the findings: links, claimed accounts, activity, history. |
+| `internal/history` | Local file of earlier profile readings, to say what changed. |
+| `internal/correlate` | Weighs which accounts may be one person's (weights, sources, reasons) and finds relations. |
 | `internal/modules/profilecard` | The built-in reader of public profile pages (Instagram, TikTok, Telegram, Steam, Linktree…) that follows a bio's site and trusts it only when it links back; see [PROFILECARD.md](PROFILECARD.md). |
 | `internal/modules/posts` | The opt-in collectors that copy public posts (Mastodon, Bluesky, GitHub, Reddit) without signing in; see [POSTS.md](POSTS.md). |
 | `internal/plan` | The question (goal) behind a run and what each collector reads and sends: the plan shown before anything is collected. |

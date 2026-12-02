@@ -364,6 +364,9 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 		return c, false
 	}
 	c.Score = float64(int((1-forP)*againstP*100+0.5)) / 100
+	if c.Score > 0.99 { // certainty is not on offer: public evidence can make a link very likely, never 100%
+		c.Score = 0.99
+	}
 	// Without something the owner stated (a cross-reference, a shared identifier, a shared personal site or link page), a
 	// likeness (a handle, a picture, a name, a writing style) can raise a lead but never make a pair "likely" or "the same".
 	strong := crossRef

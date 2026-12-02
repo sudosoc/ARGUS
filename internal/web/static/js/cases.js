@@ -95,6 +95,11 @@
       const rows = (cmp.signals || []).map((s) => el("tr", {}, el("td", { class: "nowrap" }, el("span", { class: "tag " + (s.effect === "against" ? "bad" : ""), text: s.effect === "for" ? "for" : s.effect === "against" ? "against" : "note" })), el("td", { text: s.name }), el("td", { class: "num", text: s.weight ? Math.round(s.weight * 100) + "%" : "" }), el("td", { text: s.detail })));
       if (rows.length) out.push(el("div", { class: "tablewrap" }, el("table", { class: "ctable" }, el("thead", {}, el("tr", {}, ...["", "Signal", "Weight", "What was seen"].map((h) => el("th", { scope: "col", text: h })))), el("tbody", {}, ...rows))));
       else out.push(el("p", { class: "hint", text: "Nothing in common was found." }));
+      if ((cmp.accounts || []).length) {
+        out.push(el("h3", { class: "fsec-h", text: "Their accounts" }), el("div", { class: "tablewrap" }, el("table", { class: "ctable" },
+          el("thead", {}, el("tr", {}, ...["Accounts", "Verdict", "Score", "Why"].map((h) => el("th", { scope: "col", text: h })))),
+          el("tbody", {}, ...cmp.accounts.map((x) => el("tr", {}, el("td", { text: x.a + " ~ " + x.b }), el("td", { text: x.verdict }), el("td", { class: "num", text: Math.round(x.score * 100) + "%" }), el("td", { text: (x.signals || []).map((s) => s.reason).join("; ") })))))));
+      }
       if ((cmp.advice || []).length) out.push(el("div", { class: "callout" }, UI.icon("check"), el("span", {}, el("b", { text: "To settle it: " }), cmp.advice.join(" "))));
     }
     const rows = [["headlines", "Role"], ["employers", "Employers"], ["locations", "Location"], ["education", "Education"], ["emails", "E-mail"],

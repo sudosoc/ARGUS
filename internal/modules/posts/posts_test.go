@@ -340,13 +340,18 @@ func TestInstagramRunsCleanAndWithoutLogin(t *testing.T) {
 	}
 }
 
-const tgPage = `<section class="tgme_channel_history js-message_history">
+const tgHead = `<div class="tgme_channel_info"><div class="tgme_channel_info_header"><i class="tgme_page_photo"><img class="tgme_page_photo_image" src="https://cdn.example/chan.jpg"></i><div class="tgme_channel_info_header_title"><span dir="auto">DFIR Notes</span></div></div>
+<div class="tgme_channel_info_counters"><div class="tgme_channel_info_counter"><span class="counter_value">12.3K</span> <span class="counter_type">subscribers</span></div><div class="tgme_channel_info_counter"><span class="counter_value">480</span> <span class="counter_type">photos</span></div><div class="tgme_channel_info_counter"><span class="counter_value">96</span> <span class="counter_type">links</span></div></div>
+<div class="tgme_channel_info_description">Notes on DFIR. Site: <a href="https://layla.example">layla.example</a><br/>Also see https://t.me/othernews</div></div>
+`
+
+const tgPage = tgHead + `<section class="tgme_channel_history js-message_history">
 <div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="dfirnotes/105" data-view="x">
 <div class="tgme_widget_message_bubble"><a class="tgme_widget_message_photo_wrap 5" href="https://t.me/dfirnotes/105" style="width:453px;background-image:url('https://cdn.example/photo105.jpg')"></a>
 <div class="tgme_widget_message_text js-message_text" dir="auto">New write-up: <a href="https://layla.example/post">layla.example/post</a><br/>#dfir with @samexample</div>
 <div class="tgme_widget_message_footer compact js-message_footer"><div class="tgme_widget_message_info short js-message_info"><span class="tgme_widget_message_views">1.2K</span><span class="tgme_widget_message_meta"><a class="tgme_widget_message_date" href="https://t.me/dfirnotes/105"><time datetime="2026-08-02T10:15:00+00:00" class="time">10:15</time></a></span></div></div></div></div></div>
 <div class="tgme_widget_message_wrap js-widget_message_wrap"><div class="tgme_widget_message js-widget_message" data-post="dfirnotes/104">
-<div class="tgme_widget_message_bubble"><div class="tgme_widget_message_forwarded_from accent_color"><span class="tgme_widget_message_forwarded_from_name">Other Channel</span></div>
+<div class="tgme_widget_message_bubble"><div class="tgme_widget_message_forwarded_from accent_color"><a class="tgme_widget_message_forwarded_from_name" href="https://t.me/otherchannel/77">Other Channel</a></div>
 <div class="tgme_widget_message_text js-message_text" dir="auto">Forwarded item</div>
 <div class="tgme_widget_message_footer"><div class="tgme_widget_message_info"><span class="tgme_widget_message_views">542</span><a class="tgme_widget_message_date" href="https://t.me/dfirnotes/104"><time datetime="2026-08-01T09:00:00+00:00" class="time">09:00</time></a></div></div></div></div></div>
 </section>`
@@ -361,7 +366,7 @@ func TestTelegramPreview(t *testing.T) {
 		len(p.Mentions) != 1 || p.Mentions[0] != "samexample" || !strings.Contains(p.Text, "New write-up") || len(p.Links) == 0 {
 		t.Errorf("%+v", p)
 	}
-	if items[1].Kind != "boost" || items[1].Author != "Other Channel" || items[1].Views != 542 {
+	if items[1].Kind != "boost" || items[1].Author != "otherchannel" || items[1].Views != 542 {
 		t.Errorf("%+v", items[1])
 	}
 }
@@ -399,4 +404,20 @@ func TestTelegramCollectorHandlesNoPreview(t *testing.T) {
 func TestMain(m *testing.M) {
 	fetch.CacheTTL, fetch.HostInterval = 0, 0
 	os.Exit(m.Run())
+}
+
+func TestTelegramChannelHeaderAndForwardRelations(t *testing.T) {
+	h := parseTelegramHeader(tgPage, "dfirnotes", "https://t.me/dfirnotes")
+	if h == nil || h.record.Name != "DFIR Notes" || h.record.Photo != "https://cdn.example/chan.jpg" || h.details["subscribers"] != "12.3K" || h.details["photos"] != "480" ||
+		!strings.Contains(h.record.Bio, "Notes on DFIR") || len(h.record.Websites) == 0 || h.record.Usernames[0] != "telegram:dfirnotes" {
+		t.Fatalf("%+v", h)
+	}
+	if parseTelegramHeader("<div>nothing</div>", "x", "u") != nil {
+		t.Error("a page without a channel card has no header")
+	}
+	items, _ := parseTelegram(tgPage+`<div class="tgme_widget_message_wrap"><div class="tgme_widget_message" data-post="dfirnotes/103"><div class="tgme_widget_message_text js-message_text">see <a href="https://t.me/othernews/9">https://t.me/othernews/9</a> and @friendchannel</div><time datetime="2026-07-30T08:00:00+00:00"></time></div></div>`, "dfirnotes")
+	last := items[len(items)-1]
+	if len(last.Mentions) != 2 {
+		t.Errorf("a link to another channel and an @name are both mentions: %+v", last.Mentions)
+	}
 }

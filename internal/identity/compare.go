@@ -469,3 +469,49 @@ func normURL(u string) string {
 	}
 	return strings.TrimPrefix(strings.ToLower(p.Hostname()), "www.") + strings.TrimRight(strings.ToLower(p.EscapedPath()), "/")
 }
+
+// CompareWithAccounts is Compare plus the account-level correlations the report holds between accounts of the two people: when
+// their accounts point at each other, or share a site or an identifier, that raises the likelihood, and the correlations are listed.
+func CompareWithAccounts(a, b models.Identity, photos []models.Photo, corrs []models.Correlation, keyOf func(models.Fact) string) models.Comparison {
+	c := Compare(a, b, photos)
+	setA, setB := map[string]bool{}, map[string]bool{}
+	for _, f := range a.Usernames {
+		setA[keyOf(f)] = true
+	}
+	for _, f := range b.Usernames {
+		setB[keyOf(f)] = true
+	}
+	var best *models.Correlation
+	for i := range corrs {
+		x := corrs[i]
+		if (setA[x.A] && setB[x.B]) || (setA[x.B] && setB[x.A]) {
+			c.Accounts = append(c.Accounts, x)
+			if best == nil || x.Score > best.Score {
+				best = &corrs[i]
+			}
+		}
+	}
+	if best != nil {
+		w := best.Score
+		if w > 0.9 {
+			w = 0.9
+		}
+		reason := best.A + " ~ " + best.B + " (" + best.Verdict + ")"
+		if len(best.Signals) > 0 {
+			reason += ": " + best.Signals[0].Reason
+		}
+		c.Signals = append([]models.Signal{{Name: "Their accounts are linked", Effect: "for", Weight: w, Detail: reason}}, c.Signals...)
+		c.Score = float64(int((1-(1-c.Score)*(1-w))*100+0.5)) / 100
+		switch {
+		case c.Score >= 0.8:
+			c.Verdict = "same"
+		case c.Score >= 0.55:
+			c.Verdict = "likely"
+		case c.Score >= 0.3:
+			c.Verdict = "possible"
+		default:
+			c.Verdict = "unlikely"
+		}
+	}
+	return c
+}

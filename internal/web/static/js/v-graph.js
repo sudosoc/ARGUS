@@ -14,7 +14,7 @@
   const GLYPH = {
     subject: ["circle", 0], name: ["circle", 0], username: ["diamond", 1], email: ["square", 0], phone: ["cross", 1],
     domain: ["hexagon", 0], ip: ["triangle-down", 2], organisation: ["pentagon", 1], location: ["circle", 3],
-    asn: ["hexagon", 3], wallet: ["square", 2], url: ["circle", 3],
+    asn: ["hexagon", 3], wallet: ["square", 2], url: ["circle", 3], account: ["diamond", 0],
   };
   const glyph = (t) => GLYPH[t] || ["circle", 2];
   const INPUT_TYPE = { full_name: "name", username: "username", alias: "username", email: "email", phone: "phone", domain: "domain", ip: "ip", asn: "asn", wallet: "wallet", company: "organisation", location: "location" };

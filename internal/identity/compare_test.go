@@ -103,3 +103,18 @@ func TestCompareDeclaredLinks(t *testing.T) {
 		t.Errorf("one-way: %+v", one)
 	}
 }
+
+func TestCompareWithAccounts(t *testing.T) {
+	a := models.Identity{ID: 1, Names: []models.Fact{fact("Layla Hassan")}, Usernames: []models.Fact{fact("instagram:lhassan")}}
+	b := models.Identity{ID: 2, Names: []models.Fact{fact("L. Hassan")}, Usernames: []models.Fact{fact("github:layla-h")}}
+	key := func(f models.Fact) string { p, h, _ := strings.Cut(f.Value, ":"); return p + ":" + h }
+	base := Compare(a, b, nil)
+	corr := models.Correlation{A: "instagram:lhassan", B: "github:layla-h", Score: 0.95, Verdict: "same", Signals: []models.CorrSignal{{Kind: "cross-reference", Weight: 0.95, Reason: "each account points to the other"}}}
+	c := CompareWithAccounts(a, b, nil, []models.Correlation{corr, {A: "x:1", B: "y:2", Score: 0.9}}, key)
+	if len(c.Accounts) != 1 || c.Score <= base.Score || c.Verdict != "same" || c.Signals[0].Name != "Their accounts are linked" {
+		t.Errorf("base %+v with accounts %+v", base, c)
+	}
+	if none := CompareWithAccounts(a, b, nil, nil, key); none.Score != base.Score || len(none.Accounts) != 0 {
+		t.Error("no correlations: unchanged")
+	}
+}

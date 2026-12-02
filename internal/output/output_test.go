@@ -167,3 +167,40 @@ func TestPostsAppearInMarkdownAndNotPastTheLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestEvidencePackageAndAccountsCSV(t *testing.T) {
+	r := &models.Report{Tool: "SUDOSOC ARGUS", Version: "x", Target: models.Target{Username: "lhassan"},
+		Evidence: []models.Evidence{{ID: "e1", Kind: "page", URL: "https://www.instagram.com/lhassan/", Access: "ok", SHA256: "abc", Status: 200}},
+		Accounts: []models.Account{{Key: "instagram:lhassan", Platform: "Instagram", Handle: "lhassan", Name: "Layla", Bio: "line1\nline2", Evidence: []string{"e1"},
+			Numbers: map[string]string{"followers": "2.5K"}, Activity: &models.Activity{Posts: 3, First: "2026-01-01", Last: "2026-02-01", EngagementRate: 0.0123},
+			Claimed: []models.Claimed{{Platform: "github", Handle: "lh"}}, Changes: []models.Change{{Field: "bio", From: "2026-01-01", To: "2026-02-01"}}}},
+		Correlations: []models.Correlation{{A: "instagram:lhassan", B: "github:lh", Score: 0.9, Verdict: "same", Caveat: "c", Signals: []models.CorrSignal{{Kind: "cross-reference", Weight: 0.95, Source: "s", Reason: "r"}}}},
+		Integrity:    &models.Integrity{Algorithm: "sha256", Digest: "d"}}
+	var b strings.Builder
+	if err := Render(&b, r, "evidence"); err != nil {
+		t.Fatal(err)
+	}
+	var p map[string]any
+	if err := json.Unmarshal([]byte(b.String()), &p); err != nil {
+		t.Fatal(err)
+	}
+	if p["schema"] != EvidenceSchema || len(p["evidence"].([]any)) != 1 || len(p["accounts"].([]any)) != 1 || len(p["correlations"].([]any)) != 1 || len(p["posts"].([]any)) != 0 {
+		t.Errorf("%s", b.String())
+	}
+	if !strings.Contains(b.String(), `"sha256": "abc"`) || !strings.Contains(b.String(), "not proof") && !strings.Contains(b.String(), "not proof of identity") && !strings.Contains(b.String(), "similarity is not proof") {
+		t.Errorf("the package must carry the hashes and the caveat: %s", b.String())
+	}
+	b.Reset()
+	if err := Render(&b, r, "accounts"); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if !strings.Contains(out, "instagram:lhassan,Instagram,lhassan") || !strings.Contains(out, "github:lh (same 90%)") || !strings.Contains(out, "bio (2026-01-01 → 2026-02-01)") || !strings.Contains(out, "0.0123") || strings.Count(out, "\n") != 2 {
+		t.Errorf("%s", out)
+	}
+	for _, f := range []string{"evidence", "accounts"} {
+		if _, ext, ok := ContentType(f); !ok || ext == "" {
+			t.Errorf("content type for %s", f)
+		}
+	}
+}
