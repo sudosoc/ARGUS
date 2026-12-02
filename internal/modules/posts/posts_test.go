@@ -435,3 +435,15 @@ func TestMastodonSaysWhyALookupFailed(t *testing.T) {
 		t.Errorf("the note must give the reason, got %q", note)
 	}
 }
+
+func TestNothingCopiedBecauseOfAnOptOutIsAVisibleGap(t *testing.T) {
+	c := collector{module: "postsmastodon", platform: "Mastodon"}
+	f := finding(c, "gargron@mastodon.social", result{URL: "https://mastodon.social/@Gargron", Note: "the account asked not to be indexed (noindex): not collected"})
+	if f.Status != models.StatusError || f.Details["error"] == "" {
+		t.Errorf("an opt-out must show as a gap with its reason, got %v %v", f.Status, f.Details)
+	}
+	g := finding(c, "nobody", result{Note: "no account with this name on the largest Mastodon servers"})
+	if g.Status != models.StatusNotFound {
+		t.Errorf("a missing account stays not found, got %v", g.Status)
+	}
+}
