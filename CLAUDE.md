@@ -158,7 +158,8 @@ Instagram via `instagram.py` run with the Instaloader venv's python in a **clean
 - Live check (2026-12-02, user's WSL) showed: readers for Telegram (channel 9M followers, 80 posts), Instagram (Instaloader, 24 posts) and Threads work; a bare username
   (e.g. `telegram`) matches *different people* on ~20 sites, so correlations between them are noise (130-230 pairs "possible 49%"). Fixed: names that only contain the handle
   no longer count as a name signal; "User not found" titles served with HTTP 200 are now not_found. Handle-only pairs are now dropped (done). Coverage gaps are grouped in the Coverage view: one line per search (main or followed
-  lead), inside it one row per site and kind (blocked / sign-in wall / rate limited / unreachable), pages on demand (done). Was to do: group the per-site "coverage gap" rows; show Reddit 403 / Facebook 400 as "blocked" once, not per page.
+  lead), inside it one row per site and kind (blocked / sign-in wall / rate limited / unreachable), pages on demand (done). A short (≤4) or common typed username/alias is warned about before the run (`plan.UsernameWarnings`:
+  plan drawer, `-plan`, CLI run) (done). Was to do: group the per-site "coverage gap" rows; show Reddit 403 / Facebook 400 as "blocked" once, not per page.
 - Plan 333 (private) holds the agreed next integrations and ideas; open it only on his word.
 
 ## 10. Where things are documented

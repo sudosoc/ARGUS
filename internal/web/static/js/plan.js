@@ -81,6 +81,7 @@
       drawer.replaceChildren(
         el("div", { class: "plan-q0" }, el("label", { for: "planGoal", class: "muted", text: "Question" }), goalSel, el("p", { class: "hint", text: goalNow.question })),
         el("p", { class: "hint", text: "Using what you entered (" + (sup || "nothing") + "). Collectors that need something you did not enter are not listed." }),
+        ...(plan.warnings || []).map((w) => el("div", { class: "callout warn" }, UI.icon("alert"), el("span", { text: w }))),
         el("h3", { class: "fsec-h", text: "Will run (" + need.length + ")" }),
         need.length ? el("div", { class: "plan-list" }, ...need.map(row)) : el("p", { class: "hint", text: "Nothing in this question applies to what you entered. Add a detail, or choose another question." }),
         optional.length ? el("div", { class: "plan-opt" }, el("h3", { class: "fsec-h", text: "Optional: copy public posts (off unless you tick)" }),
