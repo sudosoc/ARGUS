@@ -391,8 +391,9 @@ pick_python() {
 }
 python_ok() { pick_python; }
 
-py_install() { # py_install TOOL PIP-PACKAGE
+py_install() { # py_install TOOL PIP-PACKAGE [EXTRA-PIP-PACKAGE...]
   local tool="$1" pkg="$2" venv="$TOOLS_DIR/$1" log="$TMP/pip-$1.log"
+  shift 2 || true; local extra=("$@")
   if have "$tool" && [[ ! -d "$venv" ]]; then ok "$tool already installed ($(command -v "$tool"))"; return 0; fi
   pick_python || return 1
   $PRIV mkdir -p "$TOOLS_DIR"
@@ -402,7 +403,7 @@ py_install() { # py_install TOOL PIP-PACKAGE
     $PRIV "$PYBIN" -m venv "$venv" >"$log" 2>&1 && [[ -x "$venv/bin/pip" ]] || { warn "cannot create a virtualenv for $tool: $(tail -n 2 "$log" | tr '\n' ' ')"; safe_rm "$venv"; return 1; }
   fi
   if retry 2 $PRIV "$venv/bin/pip" install -q --disable-pip-version-check --upgrade pip wheel >"$log" 2>&1 \
-     && retry 2 $PRIV "$venv/bin/pip" install -q --disable-pip-version-check --upgrade "$pkg" >>"$log" 2>&1 \
+     && retry 2 $PRIV "$venv/bin/pip" install -q --disable-pip-version-check --upgrade "$pkg" ${extra[@]+"${extra[@]}"} >>"$log" 2>&1 \
      && [[ -x "$venv/bin/$tool" ]]; then
     $PRIV ln -sf "$venv/bin/$tool" "$BIN_DIR/$tool"
     ok "installed $tool"
@@ -449,6 +450,9 @@ install_extras() {
     py_install sherlock sherlock-project || true
     py_install holehe holehe || true
     py_install h8mail h8mail || true   # breach lookup (source names only are shown, never credentials)
+    # Public Facebook pages without an API key. Its release (0.2.59, 2024) needs lxml_html_clean on current Python; it is
+    # no longer maintained and Facebook changes often, so expect little or nothing from it (see README).
+    py_install facebook-scraper facebook-scraper lxml_html_clean || true
   else
     warn "no usable Python >= 3.10 with venv support: skipping maigret, sherlock, holehe and h8mail"
   fi

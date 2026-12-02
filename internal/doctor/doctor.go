@@ -42,6 +42,7 @@ var Tools = []Tool{
 	{"easyocr", []string{"easyocr"}, "OCR fallback when tesseract is missing (pip install easyocr; downloads models on first use)", "pip install easyocr"},
 	{"spiderfoot", []string{"spiderfoot"}, "all-in-one OSINT framework; run passively and its events are imported", "apt install spiderfoot (Kali) or see github.com/smicallef/spiderfoot"},
 	{"h8mail", []string{"h8mail"}, "breach lookup for an e-mail: only source names and counts are shown, never credentials", "pip install h8mail (./install.sh does it in a private venv)"},
+	{"facebook-scraper", []string{"facebook-scraper"}, "public Facebook page posts without an API key; unmaintained since 2024, so often returns little (used by the syswrap module)", "./install.sh (or: python3 -m venv v && v/bin/pip install facebook-scraper lxml_html_clean)"},
 	{"chrome / chromium", []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"}, "-browser (logged-out LinkedIn view) and PDF reports", "apt install chromium (or chromium-browser)"},
 	{"sqlite3", []string{"sqlite3"}, "load the SQL export: sqlite3 case.db < case.sql", "apt install sqlite3"},
 	{"git", []string{"git"}, "updates (argus -update)", "apt install git"},
