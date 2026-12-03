@@ -97,7 +97,7 @@ var meta = map[string]Meta{
 	"dorks":       {"What search engines show for these details", []string{"name", "email", "username", "phone", "domain"}, "web search engines", "medium"},
 	"syswrap":     {"Output of external tools you have installed", []string{"domain", "username"}, "whatever the installed tools contact", "medium"},
 	"secretscan":  {"Check the typed GitHub user's own public repositories for passwords and keys published by mistake", []string{"username"}, "github.com (a shallow clone of at most 5 of their repositories, scanned locally with gitleaks; secrets are redacted and never stored)", "heavy"},
-	"syswrapopt":  {"Copy public page details with socialscan, yt-dlp and gallery-dl (optional tools you have installed)", []string{"username", "email"}, "sign-up pages (socialscan), YouTube and Flickr/Imgur/Tumblr pages: whatever the installed tools contact", "medium"},
+	"syswrapopt":  {"Copy public page details with socialscan, linkook, yt-dlp and gallery-dl (optional tools you have installed)", []string{"username", "email"}, "sign-up pages (socialscan), many sites linkook visits, YouTube and Flickr/Imgur/Tumblr pages: whatever the installed tools contact", "medium"},
 	"uploads":     {"Metadata and text inside files you added", []string{"files"}, "", "light"},
 	"iddecode":    {"When a pasted link or ID was created", []string{"notes"}, "", "light"},
 	"crypto":      {"Activity of a wallet address", []string{"wallet"}, "public blockchain explorers and ENS", "light"},
