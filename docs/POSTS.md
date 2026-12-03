@@ -6,7 +6,7 @@ done for you and kept with the case. It never signs in, never uses a cookie, a t
 
 ## It is opt-in
 
-These collectors (`postsmastodon`, `postsbluesky`, `postsgithub`, `postsreddit`, `postsinstagram`, `poststelegram`) never run by default, in any question, including
+These collectors (`postsmastodon`, `postsbluesky`, `postsgithub`, `postsreddit`, `postsinstagram`, `poststelegram`, and the writing-place collectors below) never run by default, in any question, including
 *Everything available*. In the web UI, **What will be collected** lists them under *Optional: copy public posts*; tick the ones you want.
 On the command line name them: `argus -u someone -modules postsgithub,postsbluesky`.
 
@@ -63,3 +63,18 @@ and sites that touch these are left out (see [INSIGHTS.md](INSIGHTS.md#protected
 * A feed is a sample (the latest items), not the whole history.
 * GitHub allows few requests per hour without a key and other collectors share that allowance; a refusal is reported.
 * A copy is a snapshot. Posts the person deleted before the copy are not there; posts deleted after still are.
+
+## More public places where people write (opt-in)
+
+Same rules as above (never in a goal, only when ticked, no sign-in, about 1 request per second, items capped at 150, every read has an evidence record):
+
+| Module | Name to type | Reads |
+|---|---|---|
+| `postshackernews` | Hacker News name | stories and comments from the public search index (hn.algolia.com) |
+| `poststackoverflow` | **numeric user id** (names are not unique) | answers and questions, Stack Exchange public API |
+| `postslemmy` | `name@server` | posts and comments from that Lemmy server |
+| `postswikipedia` | name, or `name@de.wikipedia.org` | recent public edits and edit summaries |
+| `postsyoutube` | channel id `UC…` (24 chars) | latest videos from the channel's public RSS feed |
+| `postsmedium`, `postssubstack`, `postswordpress`, `poststumblr`, `postsdevto` | blog / newsletter / writer name | articles from the public RSS/Atom feed |
+
+Parsers are tested on local mock servers only; they have not been run against the live sites from the build sandbox.

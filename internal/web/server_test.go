@@ -288,8 +288,8 @@ func TestPlanListsOptInCollectorsButNeverProposesThem(t *testing.T) {
 			}
 		}
 	}
-	if seen != 6 {
-		t.Fatalf("expected the six posts collectors in the plan, saw %d", seen)
+	if seen != 16 {
+		t.Fatalf("expected the sixteen posts collectors in the plan, saw %d", seen)
 	}
 }
 
