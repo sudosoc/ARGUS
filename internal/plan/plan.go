@@ -7,7 +7,10 @@
 // tool gathers the least that answers the question and the operator sees it first.
 package plan
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // Goal is the question an investigation answers. It picks the smallest sensible set of collectors.
 type Goal struct {
@@ -103,12 +106,17 @@ var meta = map[string]Meta{
 func init() {
 	for name, what := range map[string]string{
 		"postsmastodon": "Mastodon", "postsbluesky": "Bluesky", "postsgithub": "GitHub", "postsreddit": "Reddit", "postsinstagram": "Instagram", "poststelegram": "Telegram",
+		"postshackernews": "Hacker News", "poststackoverflow": "Stack Overflow", "postslemmy": "Lemmy", "postswikipedia": "Wikipedia", "postsyoutube": "YouTube",
+		"postsmedium": "Medium", "postssubstack": "Substack", "postswordpress": "WordPress.com", "poststumblr": "Tumblr", "postsdevto": "DEV",
 	} {
 		meta[name] = Meta{Question: "Copy the public " + what + " posts of the username you typed", Uses: []string{"username"},
 			SendsTo: map[string]string{
 				"Mastodon": "the Mastodon servers' public API (no sign-in)", "Bluesky": "the public Bluesky API (no sign-in)",
 				"GitHub": "the public GitHub API (no sign-in)", "Reddit": "Reddit's public JSON pages (no sign-in; often refused)",
-				"Instagram": "Instagram's public pages through Instaloader (no sign-in; often refused)", "Telegram": "the channel's public web preview, t.me/s/name (no account)"}[what],
+				"Instagram": "Instagram's public pages through Instaloader (no sign-in; often refused)", "Telegram": "the channel's public web preview, t.me/s/name (no account)",
+				"Hacker News": "hn.algolia.com, the public search index (no sign-in)", "Stack Overflow": "the public Stack Exchange API (no sign-in)",
+				"Lemmy": "the Lemmy server named in the handle (public API)", "Wikipedia": "the public Wikipedia API", "YouTube": "the channel's public RSS feed (no sign-in)",
+				"Medium": "Medium's public RSS feed", "Substack": "the newsletter's public RSS feed", "WordPress.com": "the blog's public RSS feed", "Tumblr": "the blog's public RSS feed", "DEV": "dev.to's public RSS feed"}[what],
 			Weight: "light"}
 	}
 }
@@ -116,10 +124,10 @@ func init() {
 // IsOptional reports whether a collector is opt-in: it copies content, so it is never proposed and runs only when ticked.
 func IsOptional(name string) bool {
 	switch name {
-	case "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram", "syswrapopt":
+	case "syswrapopt":
 		return true
 	}
-	return false
+	return strings.HasPrefix(name, "posts")
 }
 
 // Of returns what is known about a collector (a generic entry for one added later).

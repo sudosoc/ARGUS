@@ -42,6 +42,8 @@ type collector struct {
 	desc     string
 	// fetch copies the account's public items.
 	fetch func(ctx context.Context, c *httpx.Client, handle string) result
+	// atHost: the name may be written name@server (Mastodon, Lemmy, Wikipedia); other places never take it.
+	atHost bool
 }
 
 // result is what one place gave for one account.
@@ -92,7 +94,7 @@ func handles(t models.Target) []string {
 
 func (s *Scanner) CanRun(t models.Target) bool {
 	for _, h := range handles(t) {
-		if s.c.platform == "Mastodon" || !strings.Contains(h, "@") { // user@host names an instance, so only Mastodon can use it
+		if s.c.atHost || !strings.Contains(h, "@") { // user@host names a server, so only places that have servers can use it
 			return true
 		}
 	}
@@ -102,7 +104,7 @@ func (s *Scanner) CanRun(t models.Target) bool {
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
 	var wg sync.WaitGroup
 	for _, h := range handles(t) {
-		if s.c.platform != "Mastodon" && strings.Contains(h, "@") {
+		if !s.c.atHost && strings.Contains(h, "@") {
 			continue
 		}
 		h := h
@@ -316,12 +318,21 @@ func (s *spacer) wait(ctx context.Context) bool {
 
 // New returns every posts collector.
 func New() []*Scanner {
-	return []*Scanner{
-		{c: collector{module: "postsmastodon", platform: "Mastodon", desc: "public posts of a Mastodon account, copied without signing in (opt-in)", fetch: legacy(mastodon)}},
+	list := []*Scanner{
+		{c: collector{module: "postsmastodon", platform: "Mastodon", desc: "public posts of a Mastodon account, copied without signing in (opt-in)", fetch: legacy(mastodon), atHost: true}},
 		{c: collector{module: "postsbluesky", platform: "Bluesky", desc: "public posts of a Bluesky account, copied without signing in (opt-in)", fetch: legacy(bluesky)}},
 		{c: collector{module: "postsgithub", platform: "GitHub", desc: "public activity and repositories of a GitHub account (opt-in)", fetch: legacy(github)}},
 		{c: collector{module: "postsinstagram", platform: "Instagram", desc: "public profile and posts of an Instagram account read with Instaloader, never signed in (opt-in; Instagram often refuses visitors)", fetch: instagram}},
 		{c: collector{module: "poststelegram", platform: "Telegram", desc: "latest posts of a public Telegram channel from its public web preview, no account needed (opt-in; only channels that publish a preview)", fetch: telegram}},
 		{c: collector{module: "postsreddit", platform: "Reddit", desc: "public posts and comments of a Reddit account, when Reddit shows them to people without an account (opt-in)", fetch: legacy(reddit)}},
+		{c: collector{module: "postshackernews", platform: "Hacker News", desc: "comments and submissions of a Hacker News account from the public search index (opt-in)", fetch: hackerNews}},
+		{c: collector{module: "poststackoverflow", platform: "Stack Overflow", desc: "answers and questions of a Stack Overflow user, given the numeric user id (opt-in)", fetch: stackOverflow}},
+		{c: collector{module: "postslemmy", platform: "Lemmy", desc: "posts and comments of a Lemmy account written name@server (opt-in)", fetch: lemmy, atHost: true}},
+		{c: collector{module: "postswikipedia", platform: "Wikipedia", desc: "recent public edits of a Wikipedia editor (opt-in)", fetch: wikipedia, atHost: true}},
+		{c: collector{module: "postsyoutube", platform: "YouTube", desc: "latest videos of a YouTube channel from its public feed; needs the channel id UC… (opt-in)", fetch: youtube}},
 	}
+	for _, fs := range feedSources {
+		list = append(list, &Scanner{c: collector{module: fs.module, platform: fs.platform, desc: fs.desc, fetch: fs.fetch}})
+	}
+	return list
 }

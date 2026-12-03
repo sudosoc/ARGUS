@@ -191,8 +191,10 @@ window.UI = window.UI || {};
     iddecode: "username or ID", keys: "e-mail or username", lookalike: "domain", webhistory: "domain", sanctions: "name or company", bskygraph: "username", codesearch: "username, e-mail or domain",
     uploads: "an uploaded file", context: "coordinates or a period",
     postsmastodon: "username", postsbluesky: "username", postsgithub: "username", postsreddit: "username", postsinstagram: "username", poststelegram: "channel name",
+    postshackernews: "username", poststackoverflow: "numeric user id", postslemmy: "name@server", postswikipedia: "username", postsyoutube: "channel id (UC…)",
+    postsmedium: "username", postssubstack: "newsletter name", postswordpress: "blog name", poststumblr: "blog name", postsdevto: "username",
   };
-  UI.MODULE_ORDER = ["social", "profiles", "profilecard", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "iddecode", "keys", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "uploads", "context", "dorks", "syswrap", "syswrapopt", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram"];
+  UI.MODULE_ORDER = ["social", "profiles", "profilecard", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "iddecode", "keys", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "uploads", "context", "dorks", "syswrap", "syswrapopt", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram", "postshackernews", "poststackoverflow", "postslemmy", "postswikipedia", "postsyoutube", "postsmedium", "postssubstack", "postswordpress", "poststumblr", "postsdevto"];
   UI.modRank = (m) => { const i = UI.MODULE_ORDER.indexOf(m); return i < 0 ? 999 : i; };
 
   // --------------------------------------------------------- hint buttons
