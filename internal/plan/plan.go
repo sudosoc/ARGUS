@@ -84,7 +84,7 @@ var meta = map[string]Meta{
 	"codesearch":  {"Public code that contains this address or domain", []string{"username", "email", "domain"}, "public code search", "medium"},
 	"mentions":    {"News and press that name the person", []string{"name"}, "public news search", "medium"},
 	"records":     {"Official filings and scan history", []string{"name", "domain", "ip"}, "SEC EDGAR and urlscan.io", "light"},
-	"sanctions":   {"Whether the name appears on sanctions lists", []string{"name", "company"}, "downloads the public OFAC and UN lists and compares them here", "light"},
+	"sanctions":   {"Whether the name appears on sanctions lists", []string{"name", "company"}, "downloads the public OFAC, UN, EU and UK lists and compares them here", "light"},
 	"bizreg":      {"Official company registers", []string{"company"}, "open company registers (France, Norway)", "light"},
 	"company":     {"An organisation's sites and public pages", []string{"company"}, "Wikipedia, Wikidata and GitHub", "light"},
 	"domain":      {"Who runs this domain and what is public", []string{"domain"}, "DNS, RDAP, certificate logs, the site itself and web archives", "heavy"},

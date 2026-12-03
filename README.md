@@ -315,7 +315,7 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 | `keys` | e-mail | The OpenPGP public key published for the address (Web Key Directory, keys.openpgp.org, Proton): fingerprint, algorithm, creation date and the names and other e-mail addresses on its user IDs. |
 | `lookalike` | domain | Registered look-alike domains of the target's domain: typos, keyboard neighbours, bit flips, IDN homographs and phishing-style keywords, with addresses and whether they can receive mail. |
 | `webhistory` | domain | Analytics, advertising and pixel IDs in archived copies of the site across the years (Internet Archive); an ID that appears on old and new sites ties them to one operator, one that vanishes marks a change of owner. |
-| `sanctions` | full name, company | Name screening against the OFAC SDN and UN Security Council consolidated lists (no account). A match is a lead: compare date of birth, nationality and programme. |
+| `sanctions` | full name, company | Name screening against the OFAC SDN, UN Security Council, EU and UK consolidated lists (no account). A match is a lead: compare date of birth, nationality and programme. |
 | `bskygraph` | username | Bluesky social circle from public follow lists: mutual follows and accounts that many of the subject's follows follow but the subject does not. |
 | `codesearch` | e-mail | Public source code that contains the exact address (package metadata, configs, docs, scripts) through grep.app's public endpoint; repository owners become weak leads. |
 | `uploads` | uploaded files | Pictures, documents and videos you supply (see *Files, a place and a period as inputs*): metadata, OCR and text, video frames, and the leads inside become findings. Needs no network. |

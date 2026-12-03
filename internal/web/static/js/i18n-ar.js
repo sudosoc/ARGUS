@@ -373,7 +373,7 @@
 "public code search": "بحث الكود العام",
 "public news search": "بحث الأخبار العام",
 "SEC EDGAR and urlscan.io": "SEC EDGAR وurlscan.io",
-"downloads the public OFAC and UN lists and compares them here": "تنزّل قوائم OFAC والأمم المتحدة العامة وتقارنها هنا",
+"downloads the public OFAC, UN, EU and UK lists and compares them here": "تنزّل قوائم OFAC والأمم المتحدة والاتحاد الأوروبي والمملكة المتحدة العامة وتقارنها هنا",
 "open company registers (France, Norway)": "سجلات شركات مفتوحة (فرنسا والنرويج)",
 "Wikipedia, Wikidata and GitHub": "Wikipedia وWikidata وGitHub",
 "DNS, RDAP, certificate logs, the site itself and web archives": "DNS وRDAP وسجلات الشهادات والموقع نفسه وأرشيفات الويب",

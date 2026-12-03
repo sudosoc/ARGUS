@@ -4,7 +4,14 @@
 package company
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/sudosoc/argus/internal/httpx"
 
 	"github.com/sudosoc/argus/internal/models"
 )
@@ -43,5 +50,28 @@ func TestPickBestPrefersKnownDomain(t *testing.T) {
 		if f.Entities[0].Strong != (f.Entities[0].Value == "acme.io") {
 			t.Fatalf("operator's own domain must win: %+v", f.Entities[0])
 		}
+	}
+}
+
+func TestGLEIFOwnershipReadsParentsAndChildren(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/direct-parent"):
+			fmt.Fprint(w, `{"data":{"attributes":{"lei":"P1","entity":{"legalName":{"name":"Acme Holdings plc"}}}}}`)
+		case strings.HasSuffix(r.URL.Path, "/direct-children"):
+			fmt.Fprint(w, `{"data":[{"attributes":{"lei":"C1","entity":{"legalName":{"name":"Acme Widgets GmbH"}}}},{"attributes":{"lei":"C2","entity":{"legalName":{"name":"Acme Widgets SA"}}}}]}`)
+		default:
+			w.WriteHeader(404) // no ultimate parent reported
+		}
+	}))
+	defer srv.Close()
+	old := gleifBase
+	gleifBase = srv.URL
+	defer func() { gleifBase = old }()
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	var got []models.Finding
+	gleifOwnership(context.Background(), c, "L1", "Acme Ltd", func(f models.Finding) { got = append(got, f) })
+	if len(got) != 2 || got[0].Details["names"] != "Acme Holdings plc" || !strings.Contains(got[1].Details["names"], "Acme Widgets SA") || got[1].Entities[0].Type != models.EntOrg {
+		t.Fatalf("%+v", got)
 	}
 }

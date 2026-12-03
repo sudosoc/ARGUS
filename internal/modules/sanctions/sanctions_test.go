@@ -88,6 +88,10 @@ func TestScanEndToEnd(t *testing.T) {
 			_, _ = w.Write([]byte(altCSV + strings.Repeat(" ", 100)))
 		case "/un.xml":
 			_, _ = w.Write([]byte(unXML))
+		case "/eu.xml":
+			_, _ = w.Write([]byte(`<export><sanctionEntity logicalId="9"><subjectType code="person"/><nameAlias wholeName="Karl Example"/></sanctionEntity></export>` + strings.Repeat(" ", 100)))
+		case "/uk.csv":
+			_, _ = w.Write([]byte("Last Updated,01/03/2026\nName 6,Name 1,Group Type,Alias Type,Group ID,Regime\nEXAMPLE,Lena,Individual,Primary name,7,Test regime\n" + strings.Repeat(" ", 100)))
 		default:
 			w.WriteHeader(404)
 		}
@@ -95,7 +99,9 @@ func TestScanEndToEnd(t *testing.T) {
 	defer srv.Close()
 	oS, oA, oU := ofacSDN, ofacAlt, unList
 	ofacSDN, ofacAlt, unList = []string{srv.URL + "/sdn.csv"}, []string{srv.URL + "/alt.csv"}, []string{srv.URL + "/un.xml"}
-	defer func() { ofacSDN, ofacAlt, unList = oS, oA, oU }()
+	oE, oK := euList, ukList
+	euList, ukList = []string{srv.URL + "/eu.xml"}, []string{srv.URL + "/uk.csv"}
+	defer func() { ofacSDN, ofacAlt, unList, euList, ukList = oS, oA, oU, oE, oK }()
 
 	c, _ := httpx.New(httpx.Options{Retries: 0})
 	p := pool.New(2, 2)
@@ -112,6 +118,9 @@ func TestScanEndToEnd(t *testing.T) {
 	if got[1].Status != models.StatusNotFound || !strings.Contains(got[1].Details["lists checked"], "OFAC SDN (") {
 		t.Errorf("clean company: %+v", got[1])
 	}
+	if !strings.Contains(got[1].Details["lists checked"], "EU consolidated list (1 names)") || !strings.Contains(got[1].Details["lists checked"], "UK consolidated list (1 names)") {
+		t.Errorf("EU and UK lists must be checked too: %v", got[1].Details["lists checked"])
+	}
 	// second scan must come from the cache even if the server is gone
 	srv.Close()
 	got = nil
@@ -124,11 +133,13 @@ func TestScanEndToEnd(t *testing.T) {
 func TestScanReportsDownloadFailure(t *testing.T) {
 	oS, oA, oU := ofacSDN, ofacAlt, unList
 	ofacSDN, ofacAlt, unList = []string{"http://127.0.0.1:1/x"}, []string{"http://127.0.0.1:1/y"}, []string{"http://127.0.0.1:1/z"}
-	defer func() { ofacSDN, ofacAlt, unList = oS, oA, oU }()
+	oE, oK := euList, ukList
+	euList, ukList = []string{"http://127.0.0.1:1/e"}, []string{"http://127.0.0.1:1/k"}
+	defer func() { ofacSDN, ofacAlt, unList, euList, ukList = oS, oA, oU, oE, oK }()
 	c, _ := httpx.New(httpx.Options{Retries: 0})
 	var got []models.Finding
 	_ = New().Scan(context.Background(), models.Target{FullName: "Ivan Petrov"}, scanner.Deps{HTTP: c}, func(f models.Finding) { got = append(got, f) })
-	if len(got) != 2 || got[0].Status != models.StatusError {
+	if len(got) != 4 || got[0].Status != models.StatusError {
 		t.Errorf("coverage gaps must be reported as errors: %+v", got)
 	}
 }
@@ -137,5 +148,27 @@ func TestCanRun(t *testing.T) {
 	s := New()
 	if !s.CanRun(models.Target{FullName: "A B"}) || !s.CanRun(models.Target{Company: "X"}) || s.CanRun(models.Target{FullName: "Madonna"}) {
 		t.Error("CanRun")
+	}
+}
+
+func TestParseEU(t *testing.T) {
+	x := `<export><sanctionEntity logicalId="12"><regulation programme="UKR"/><subjectType code="person"/>
+	<nameAlias wholeName="Ivan Ivanov"/><nameAlias wholeName="Ivan I. Ivanov"/><nameAlias wholeName="ivan ivanov"/></sanctionEntity>
+	<sanctionEntity logicalId="13"><subjectType code="enterprise"/><nameAlias wholeName="Acme Arms LLC"/></sanctionEntity></export>`
+	e := parseEU(strings.NewReader(x))
+	if len(e) != 3 || e[0].Kind != "individual" || e[0].Alias || !e[1].Alias || e[0].Programs != "UKR" || e[2].Kind != "entity" || e[2].List != "EU consolidated list" {
+		t.Fatalf("%+v", e)
+	}
+}
+
+func TestParseUKFindsHeaderAfterDateLine(t *testing.T) {
+	x := "Last Updated,01/03/2026\nName 6,Name 1,Name 2,Group Type,Alias Type,Group ID,Regime,Other Information\n" +
+		"IVANOV,Ivan,,Individual,Primary name,555,Russia,born 1970\nIVANOV,Vanya,,Individual,AKA,555,Russia,\nACME ARMS LTD,,,Entity,Primary name,556,Russia,\n"
+	e := parseUK(strings.NewReader(x))
+	if len(e) != 3 || e[0].Name != "Ivan IVANOV" || e[0].Alias || !e[1].Alias || e[2].Kind != "entity" || e[0].ID != "555" {
+		t.Fatalf("%+v", e)
+	}
+	if got := parseUK(strings.NewReader("a,b\n1,2\n")); len(got) != 0 {
+		t.Fatal("a file without the expected headers must read nothing")
 	}
 }
