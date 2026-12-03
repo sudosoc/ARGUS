@@ -96,6 +96,7 @@ var meta = map[string]Meta{
 	"webhistory":  {"Old versions and tracking IDs of a site", []string{"domain"}, "web archives", "medium"},
 	"dorks":       {"What search engines show for these details", []string{"name", "email", "username", "phone", "domain"}, "web search engines", "medium"},
 	"syswrap":     {"Output of external tools you have installed", []string{"domain", "username"}, "whatever the installed tools contact", "medium"},
+	"secretscan":  {"Check the typed GitHub user's own public repositories for passwords and keys published by mistake", []string{"username"}, "github.com (a shallow clone of at most 5 of their repositories, scanned locally with gitleaks; secrets are redacted and never stored)", "heavy"},
 	"syswrapopt":  {"Copy public page details with socialscan, yt-dlp and gallery-dl (optional tools you have installed)", []string{"username", "email"}, "sign-up pages (socialscan), YouTube and Flickr/Imgur/Tumblr pages: whatever the installed tools contact", "medium"},
 	"uploads":     {"Metadata and text inside files you added", []string{"files"}, "", "light"},
 	"iddecode":    {"When a pasted link or ID was created", []string{"notes"}, "", "light"},
@@ -124,7 +125,7 @@ func init() {
 // IsOptional reports whether a collector is opt-in: it copies content, so it is never proposed and runs only when ticked.
 func IsOptional(name string) bool {
 	switch name {
-	case "syswrapopt":
+	case "syswrapopt", "secretscan":
 		return true
 	}
 	return strings.HasPrefix(name, "posts")

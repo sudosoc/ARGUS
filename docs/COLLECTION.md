@@ -60,3 +60,11 @@ progress line lists every collector that is still running with its percentage.
 
 Whatever you choose, ARGUS does not draw conclusions about religion or belief, health, sexual orientation or gender identity,
 or political and trade-union affiliation. See [INSIGHTS.md](INSIGHTS.md#protected-characteristics).
+
+## Disk cache (off by default)
+
+`argus -cache-dir DIR` (or `ARGUS_CACHE_DIR`) keeps the pages ARGUS read on disk so a repeated run is faster and sends fewer requests to the sites. Only successful and "not found" reads are kept; files are 0600 in a 0700 folder, reused for one hour (`ARGUS_DISK_CACHE_TTL` seconds), and the folder is held under 200 MB. It is off by default because the files contain the pages that were read, which is personal data: delete the folder when the case is closed.
+
+## E-mail pattern of a company
+
+When addresses on a company domain were already found and some belong to people the report knows, ARGUS tests the common patterns (`first.last`, `flast`, …) and reports the one that explains them, with examples, as an uncertain finding. If the target's full name is known it also shows the address that pattern would give, marked "derived, not verified". Nothing is sent or tried: it is a lead for the analyst.

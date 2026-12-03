@@ -78,3 +78,7 @@ Same rules as above (never in a goal, only when ticked, no sign-in, about 1 requ
 | `postsmedium`, `postssubstack`, `postswordpress`, `poststumblr`, `postsdevto` | blog / newsletter / writer name | articles from the public RSS/Atom feed |
 
 Parsers are tested on local mock servers only; they have not been run against the live sites from the build sandbox.
+
+## Secret scan (opt-in `secretscan`, exposure check)
+
+Not a posts collector but opt-in in the same way: given a typed GitHub username it lists that user's **own, non-fork** public repositories (at most 5, each under 100 MB), clones them shallowly (last 100 commits, no checkout, anonymous HTTPS) into a temporary folder, runs the local `gitleaks detect --redact` over the history, and deletes the clones. Gitleaks redacts the secret itself, so ARGUS only keeps the rule name, file, line and short commit id, and never uses or tests anything it finds. Matches are pattern hits (some are examples): if one is real it should be rotated by its owner. Needs `git` and `gitleaks` (installed by `install.sh`, pinned v8.18.4). Tested against a real local repository with the real gitleaks.

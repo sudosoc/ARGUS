@@ -283,7 +283,18 @@ func parseGalleryDl(in Inputs, args []string, out string) []models.Finding {
 		}
 		return nil
 	}
-	d := map[string]string{"files listed": strconv.Itoa(len(urls)), "site": strings.Join(keys(cats), ", "), "note": "metadata only: nothing was downloaded"}
+	// The pictures among the listed files (at most galleryPictures) become image entities, which ARGUS's own safe image reader then
+	// downloads and fingerprints like any other profile picture (public hosts only, size-limited). gallery-dl itself downloads nothing.
+	var ents []models.Entity
+	for _, u := range urls {
+		if len(ents) >= galleryPictures {
+			break
+		}
+		if isPictureURL(u) {
+			ents = append(ents, models.Entity{Type: models.EntImage, Value: u})
+		}
+	}
+	d := map[string]string{"files listed": strconv.Itoa(len(urls)), "site": strings.Join(keys(cats), ", "), "note": "gallery-dl downloaded nothing; up to " + strconv.Itoa(galleryPictures) + " listed pictures are read and fingerprinted by ARGUS's own image reader"}
 	if len(users) > 0 {
 		d["accounts named"] = strings.Join(keys(users), ", ")
 	}
@@ -297,7 +308,28 @@ func parseGalleryDl(in Inputs, args []string, out string) []models.Finding {
 	if len(args) > 0 {
 		page = args[len(args)-1]
 	}
-	return []models.Finding{finding("gallery-dl "+page, "social", page, 0.7, d)}
+	f := finding("gallery-dl "+page, "social", page, 0.7, d)
+	f.Entities = append(f.Entities, ents...)
+	return []models.Finding{f}
+}
+
+// galleryPictures is how many of the pictures gallery-dl lists are fetched for fingerprinting.
+const galleryPictures = 12
+
+func isPictureURL(u string) bool {
+	if !strings.HasPrefix(u, "https://") {
+		return false
+	}
+	p := strings.ToLower(u)
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	for _, e := range []string{".jpg", ".jpeg", ".png", ".gif", ".webp"} {
+		if strings.HasSuffix(p, e) {
+			return true
+		}
+	}
+	return false
 }
 
 func keys(m map[string]bool) []string {

@@ -272,6 +272,9 @@ func (f *Fetcher) lookup(key string) (Page, bool) {
 	defer f.mu.Unlock()
 	e, ok := f.cache[key]
 	if !ok {
+		if CacheTTL > 0 {
+			return diskLookup(key)
+		}
 		return Page{}, false
 	}
 	if time.Since(e.at) > CacheTTL {
@@ -285,6 +288,7 @@ func (f *Fetcher) lookup(key string) (Page, bool) {
 }
 
 func (f *Fetcher) store(key string, p Page) {
+	diskStore(key, p)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(p.Body) > cacheMaxBytes/4 {

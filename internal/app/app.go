@@ -41,6 +41,7 @@ import (
 	"github.com/sudosoc/argus/internal/modules/profiles"
 	"github.com/sudosoc/argus/internal/modules/records"
 	"github.com/sudosoc/argus/internal/modules/sanctions"
+	"github.com/sudosoc/argus/internal/modules/secretscan"
 	"github.com/sudosoc/argus/internal/modules/sitefiles"
 	"github.com/sudosoc/argus/internal/modules/social"
 	"github.com/sudosoc/argus/internal/modules/syswrap"
@@ -199,6 +200,7 @@ func Build(o Options) (*Built, error) {
 	eng.Register(codesearch.New())
 	eng.Register(profilecard.New())
 	eng.AddEnricher(profilecard.Enricher())
+	eng.Register(secretscan.New())  // opt-in: clones the typed GitHub user's public repositories to look for leaked credentials
 	for _, m := range posts.New() { // opt-in: copies public posts only when named
 		eng.Register(m)
 	}

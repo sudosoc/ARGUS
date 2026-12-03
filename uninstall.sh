@@ -99,7 +99,7 @@ plan_install() {
   if [[ $KEEP_EXTRAS -eq 0 ]]; then
     [[ -f "$bin/phoneinfoga" ]] && add file "$bin/phoneinfoga" $sudo "phoneinfoga (installed by install.sh if it was missing)"
     [[ -f "$bin/subfinder" ]] && add file "$bin/subfinder" $sudo "subfinder (installed by install.sh if it was missing)"
-    for t in dnsx httpx katana amass; do [[ -f "$bin/$t" ]] && add file "$bin/$t" $sudo "$t (installed by install.sh if it was missing)"; done
+    for t in dnsx httpx katana amass gitleaks; do [[ -f "$bin/$t" ]] && add file "$bin/$t" $sudo "$t (installed by install.sh if it was missing)"; done
   fi
   [[ -d "$data" ]] && add dir "$data" $sudo "private data: helper tools (virtualenvs), and the source copy if installed from a pipe"
   if [[ $REMOVE_GO -eq 1 && -x "$goroot/bin/go" && -f "$goroot/VERSION" ]]; then add dir "$goroot" $sudo "the Go toolchain"; fi
