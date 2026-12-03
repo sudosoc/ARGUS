@@ -95,3 +95,15 @@ func TestOptionalToolsAreSeparate(t *testing.T) {
 		t.Fatalf("the opt-in module must be opt-in and named %s: %v", OptInModule, err)
 	}
 }
+
+func TestParseAmassTakesNamesUnderTheDomainOnly(t *testing.T) {
+	in := Inputs{Domain: "example.org"}
+	out := "www.example.org (FQDN) --> a_record --> 93.184.216.34 (IPAddress)\nmail.example.org (FQDN) --> mx_record --> mx.other.net (FQDN)\nexample.org\nevilexample.org (FQDN)\nWWW.example.org\n"
+	fs := parseAmass(in, nil, out)
+	if len(fs) != 1 || fs[0].Details["count"] != "3" || fs[0].Details["subdomains"] != "example.org, mail.example.org, www.example.org" {
+		t.Fatalf("%+v", fs)
+	}
+	if parseAmass(in, nil, "nothing here\n") != nil {
+		t.Fatal("no names must give no finding")
+	}
+}

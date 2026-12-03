@@ -36,6 +36,15 @@ func discoveryTools() []*Tool {
 			Parse: parseDnsx,
 		},
 		{
+			// amass enum: passive is Amass v4's default (the -passive flag is deprecated), so no active probing, zone transfers or
+			// brute force is requested. It reads public data sources for subdomains of the typed domain, for at most 3 minutes.
+			Name: "amass", Binary: "amass", Requires: []string{"domain"}, Timeout: 240 * time.Second,
+			Args: func(in Inputs) [][]string {
+				return [][]string{{"enum", "-d", in.Domain, "-nocolor", "-timeout", "3"}}
+			},
+			Parse: parseAmass,
+		},
+		{
 			// httpx probes the typed domain's web front: status, title, server, technologies.
 			Name: "httpx", Binary: "httpx", Requires: []string{"domain"}, Timeout: 120 * time.Second,
 			Args: func(in Inputs) [][]string {
@@ -214,4 +223,27 @@ func parseKatana(in Inputs, _ []string, out string) []models.Finding {
 		d["files found"] = strconv.Itoa(len(files))
 	}
 	return []models.Finding{finding("katana "+in.Domain, "web", "https://"+in.Domain, 0.8, d)}
+}
+
+// parseAmass keeps the host names under the typed domain. Amass prints one finding per line with the name first, optionally followed
+// by record data, so every token that ends in ".<domain>" (or is the domain) is taken, whatever the exact layout of the line.
+func parseAmass(in Inputs, _ []string, out string) []models.Finding {
+	dom := strings.ToLower(in.Domain)
+	seen := map[string]bool{}
+	var hosts []string
+	for _, tok := range strings.FieldsFunc(strings.ToLower(out), func(r rune) bool {
+		return !(r == '.' || r == '-' || r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z'))
+	}) {
+		tok = strings.Trim(tok, ".")
+		if (tok == dom || strings.HasSuffix(tok, "."+dom)) && !seen[tok] && len(hosts) < maxItems {
+			seen[tok] = true
+			hosts = append(hosts, tok)
+		}
+	}
+	if len(hosts) == 0 {
+		return nil
+	}
+	sort.Strings(hosts)
+	return []models.Finding{finding("amass "+in.Domain, "subdomain", "", 0.75,
+		map[string]string{"count": strconv.Itoa(len(hosts)), "subdomains": strings.Join(hosts, ", "), "mode": "passive (public data sources only)"})}
 }

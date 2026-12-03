@@ -33,6 +33,7 @@ var Tools = []Tool{
 	{"phoneinfoga", []string{"phoneinfoga"}, "extra phone-number scanners", "./install.sh (release binary from github.com/sundowndev/phoneinfoga)"},
 	{"theHarvester", []string{"theHarvester", "theharvester"}, "e-mails and hosts of a domain from public sources", "apt install theharvester (Debian/Kali); the pip build needs Python >= 3.12"},
 	{"subfinder", []string{"subfinder"}, "passive subdomain discovery", "go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest"},
+	{"amass", []string{"amass"}, "subdomains of the typed domain from public sources (passive only; OWASP Amass v4)", "./install.sh (or: go install github.com/owasp-amass/amass/v4/...@v4.2.0)"},
 	{"dnsx", []string{"dnsx"}, "DNS records of the typed domain (A, AAAA, CNAME, MX, NS, TXT)", "./install.sh (or: go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest)"},
 	{"httpx", []string{"httpx"}, "web front of the typed domain: status, title, server, technologies, CDN", "./install.sh (or: go install github.com/projectdiscovery/httpx/cmd/httpx@latest)"},
 	{"katana", []string{"katana"}, "a small crawl of the typed domain (depth 2, this host only, about 100 addresses); skipped when robots.txt closes the site", "./install.sh (or: go install github.com/projectdiscovery/katana/cmd/katana@latest)"},
