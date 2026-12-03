@@ -226,3 +226,16 @@ func TestTimelineCSVAndBriefHTML(t *testing.T) {
 		t.Fatalf("brief wrong or unescaped: %s", out)
 	}
 }
+
+func TestMarkdownCarriesHypotheses(t *testing.T) {
+	r := &models.Report{Target: models.Target{Username: "ann"}, Hypotheses: []models.Hypothesis{{ID: "h", Title: "Same person", Status: "open",
+		Evidence: []models.HypProof{{Side: "for", Text: "they link", Ref: "https://a.example"}, {Side: "against", Text: "different timezone"}}}}}
+	var b strings.Builder
+	if err := writeMarkdown(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	s := b.String()
+	if !strings.Contains(s, "### Same person [open]") || !strings.Contains(s, "- they link (https://a.example)") || !strings.Contains(s, "**Speaks against**") {
+		t.Fatal(s)
+	}
+}

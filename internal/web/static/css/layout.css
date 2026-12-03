@@ -259,3 +259,10 @@
 :root[dir="rtl"] .ar { font-family: system-ui, "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, Arial, sans-serif; direction: rtl; unicode-bidi: plaintext; }
 .sb-src { color: var(--text-3); text-decoration: none; white-space: nowrap; font-size: var(--fs-xs); } .sb-src:hover { color: var(--text); text-decoration: underline; }
 @media (max-width: 900px) { .sb-src { display: none; } }
+
+/* hypothesis board */
+.hyp-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.hyp-ev{list-style:none;margin:0 0 8px;padding:0}
+.hyp-ev li{display:flex;gap:6px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--line, rgba(128,128,128,.25))}
+.hyp-ev li > span:first-child{flex:1;overflow-wrap:anywhere}
+@media (max-width:760px){.hyp-cols{grid-template-columns:1fr}}
