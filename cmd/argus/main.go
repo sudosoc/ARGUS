@@ -66,6 +66,11 @@ func run() int {
 
 		modules    = flag.String("modules", "", "comma-separated modules to run (default: all applicable)")
 		showVer    = flag.Bool("version", false, "print version and exit")
+		snapURL    = flag.String("snapshot", "", "keep a dated copy of one public page as evidence (WARC + SHA-256 manifest) in the -o directory (default ./snapshots), then exit")
+		snapShot   = flag.Bool("screenshot", false, "with -snapshot: also save a PNG with your local Chrome/Edge")
+		bundleSeal = flag.String("bundle-seal", "", "encrypt a case/report file with a passphrase (age format) so it can be shared, then exit")
+		bundleOpen = flag.String("bundle-open", "", "decrypt a bundle made with -bundle-seal, then exit")
+		bundleOut  = flag.String("bundle-out", "", "output file for -bundle-seal / -bundle-open (never overwrites; passphrase from ARGUS_BUNDLE_PASSPHRASE or stdin)")
 		doctorFlag = flag.Bool("doctor", false, "check the optional external tools and report what is missing")
 		updateFlag = flag.Bool("update", false, "update this installation (runs update.sh from the source checkout) and exit")
 		listMods   = flag.Bool("list-modules", false, "list modules and exit")
@@ -124,6 +129,15 @@ func run() int {
 	}
 	if *doctorFlag {
 		return runDoctor()
+	}
+	if *snapURL != "" {
+		return runSnapshot(*snapURL, *outDir, *snapShot)
+	}
+	if *bundleSeal != "" {
+		return runBundle(true, *bundleSeal, *bundleOut)
+	}
+	if *bundleOpen != "" {
+		return runBundle(false, *bundleOpen, *bundleOut)
 	}
 	if *updateFlag {
 		return runUpdate(flag.Args())
