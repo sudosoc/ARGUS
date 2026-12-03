@@ -27,4 +27,11 @@ Encrypts any case or report file with a passphrase (at least 12 characters) in t
 
 To use an opened case in the web UI, put the JSON file in the cases folder (`ARGUS_CASES`).
 
-Not built yet: sending a hash to OpenTimestamps and asking the Internet Archive to save a page. Both send something to a third party, so they will be opt-in when added.
+## Third-party steps (both off unless you ask)
+
+* `-timestamp` — sends **only the 32-byte SHA-256 of the WARC file** to the public OpenTimestamps calendars (alice/bob.btc.calendar.opentimestamps.org) and keeps the answer as `NAME.warc.ots`. The proof is *pending* until the calendar has anchored it in Bitcoin (hours); run the standard OpenTimestamps client's `ots upgrade` then `ots verify` later. ARGUS builds the proof file from the calendar's answer; it has been tested against a mock calendar, not the live ones.
+* `-archive-save` — asks the Internet Archive ("Save Page Now") to keep its own copy; this sends the page address to archive.org. The result is recorded as `archive_url` in the manifest.
+
+```bash
+argus -snapshot https://example.org/a -o evidence/ -screenshot -timestamp -archive-save
+```

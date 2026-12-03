@@ -42,7 +42,14 @@ type Manifest struct {
 	Access     string    `json:"access"`
 	BodySHA256 string    `json:"body_sha256"`
 	Files      []File    `json:"files"`
+	Archive    string    `json:"archive_url,omitempty"` // where the Internet Archive kept it, when asked
 	Notes      []string  `json:"notes,omitempty"`
+}
+
+// Extra holds the steps that send something to a third party. Both are off unless the operator asks.
+type Extra struct {
+	Timestamp bool // send the SHA-256 of the page (only the hash) to public OpenTimestamps calendars
+	Archive   bool // ask the Internet Archive to save the page (sends the address)
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -58,7 +65,11 @@ func hashFile(path string) (File, error) {
 
 // Take reads rawURL as a visitor (public hosts only, through the shared fetcher) and writes the snapshot into dir.
 // withScreenshot also asks the local browser for a PNG; if no browser is installed that is noted, not fatal.
-func Take(ctx context.Context, c *httpx.Client, rawURL, dir string, withScreenshot bool, version string) (*Manifest, error) {
+func Take(ctx context.Context, c *httpx.Client, rawURL, dir string, withScreenshot bool, version string, extra ...Extra) (*Manifest, error) {
+	var ex Extra
+	if len(extra) > 0 {
+		ex = extra[0]
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return nil, errors.New("give a full http(s) address")
@@ -117,6 +128,21 @@ func Take(ctx context.Context, c *httpx.Client, rawURL, dir string, withScreensh
 			m.Notes = append(m.Notes, "no screenshot: "+err.Error())
 		} else if page.Access != fetch.OK || !strings.HasPrefix(rawURL, "https://") {
 			m.Notes = append(m.Notes, "no screenshot: only an https page that was read successfully is captured")
+		}
+	}
+	if ex.Timestamp && m.BodySHA256 != "" {
+		if f, err := timestamp(ctx, c, dir, base, m.BodySHA256); err != nil {
+			m.Notes = append(m.Notes, "no timestamp: "+err.Error())
+		} else {
+			m.Files = append(m.Files, f)
+			m.Notes = append(m.Notes, "timestamp is pending: it names Bitcoin only after a few hours; upgrade it with the OpenTimestamps client (`ots upgrade`)")
+		}
+	}
+	if ex.Archive && page.Access == fetch.OK {
+		if loc, err := saveToArchive(ctx, c, rawURL); err != nil {
+			m.Notes = append(m.Notes, "not saved to the Internet Archive: "+err.Error())
+		} else {
+			m.Archive = loc
 		}
 	}
 	js, _ := json.MarshalIndent(m, "", "  ")

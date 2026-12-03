@@ -1,0 +1,40 @@
+name: release
+# Tag vX.Y.Z to publish binaries for Linux, macOS and Windows with SHA-256 checksums and an SBOM.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: test
+        run: go vet ./... && go test -count=1 ./...
+      - name: build
+        run: |
+          mkdir dist
+          VER="${GITHUB_REF_NAME:-dev}"
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags="-s -w -X github.com/sudosoc/argus/internal/engine.Commit=${GITHUB_SHA::7} -X github.com/sudosoc/argus/internal/engine.BuildDate=$(date -u +%F)" \
+              -o "dist/argus-$VER-$os-$arch$ext" ./cmd/argus
+          done
+      - name: SBOM (CycloneDX)
+        run: |
+          go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.7.0
+          "$(go env GOPATH)/bin/cyclonedx-gomod" mod -json -licenses -output dist/argus-sbom.cdx.json .
+      - name: checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: dist/*

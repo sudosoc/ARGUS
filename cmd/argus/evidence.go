@@ -74,7 +74,7 @@ func runBundle(seal bool, in, out string) int {
 }
 
 // runSnapshot keeps a dated copy of one public page the operator names.
-func runSnapshot(rawURL, dir string, shot bool) int {
+func runSnapshot(rawURL, dir string, shot bool, ex snapshot.Extra) int {
 	if dir == "" {
 		dir = "snapshots"
 	}
@@ -83,7 +83,7 @@ func runSnapshot(rawURL, dir string, shot bool) int {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 2
 	}
-	m, err := snapshot.Take(context.Background(), c, rawURL, dir, shot, engine.Version)
+	m, err := snapshot.Take(context.Background(), c, rawURL, dir, shot, engine.Version, ex)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		return 1
@@ -91,6 +91,9 @@ func runSnapshot(rawURL, dir string, shot bool) int {
 	fmt.Printf("%s → HTTP %d (%s), read %s\n", m.URL, m.Status, m.Access, m.FetchedAt.Format(time.RFC3339))
 	for _, f := range m.Files {
 		fmt.Printf("  %s  sha256 %s (%d bytes)\n", f.Name, f.SHA256, f.Bytes)
+	}
+	if m.Archive != "" {
+		fmt.Println("  Internet Archive:", m.Archive)
 	}
 	for _, n := range m.Notes {
 		fmt.Println("  note:", n)

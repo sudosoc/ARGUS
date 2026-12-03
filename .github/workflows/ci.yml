@@ -30,6 +30,12 @@ jobs:
           for f in install.sh update.sh scripts/*.sh; do bash -n "$f"; done
           sudo apt-get install -y shellcheck >/dev/null && shellcheck -S warning install.sh update.sh scripts/*.sh || true
 
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t argus-ci .
+
   sites-health:
     # Weekly, non-blocking: site signatures drift, so report which ones broke.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
