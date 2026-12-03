@@ -29,6 +29,8 @@ var (
 	ofacSDN = []string{"https://www.treasury.gov/ofac/downloads/sdn.csv", "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.CSV"}
 	ofacAlt = []string{"https://www.treasury.gov/ofac/downloads/alt.csv", "https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/ALT.CSV"}
 	unList  = []string{"https://scsanctions.un.org/resources/xml/en/consolidated.xml"}
+	euList  = []string{"https://webgate.ec.europa.eu/fsd/fsf/public/files/xmlFullSanctionsList_1_1/content?token=dG9rZW4tMjAxNw"}
+	ukList  = []string{"https://ofsistorage.blob.core.windows.net/publishlive/2022format/ConList.csv"}
 )
 
 const cacheTTL = 12 * time.Hour
@@ -49,7 +51,7 @@ func New() *Scanner { return &Scanner{} }
 
 func (s *Scanner) Name() string { return "sanctions" }
 func (s *Scanner) Description() string {
-	return "screens a name or company against the OFAC SDN and UN Security Council sanctions lists (leads, not proof)"
+	return "screens a name or company against the OFAC SDN, UN Security Council, EU and UK consolidated sanctions lists (leads, not proof)"
 }
 func (s *Scanner) CanRun(t models.Target) bool {
 	return len(strings.Fields(t.FullName)) >= 2 || strings.TrimSpace(t.Company) != ""
@@ -104,6 +106,22 @@ func (s *Scanner) load(ctx context.Context, c *httpx.Client) (*index, map[string
 	} else {
 		e := parseUN(bytes.NewReader(b))
 		counts["UN Security Council"] = len(e)
+		all = append(all, e...)
+	}
+	if b, _, err := fetchFirst(ctx, c, euList); err != nil {
+		errs = append(errs, "EU consolidated list: "+err.Error())
+	} else if e := parseEU(bytes.NewReader(b)); len(e) == 0 {
+		errs = append(errs, "EU consolidated list: the file was downloaded but no entries could be read (the format may have changed)")
+	} else {
+		counts["EU consolidated list"] = len(e)
+		all = append(all, e...)
+	}
+	if b, _, err := fetchFirst(ctx, c, ukList); err != nil {
+		errs = append(errs, "UK consolidated list: "+err.Error())
+	} else if e := parseUK(bytes.NewReader(b)); len(e) == 0 {
+		errs = append(errs, "UK consolidated list: the file was downloaded but no entries could be read (the format may have changed)")
+	} else {
+		counts["UK consolidated list"] = len(e)
 		all = append(all, e...)
 	}
 	if len(all) == 0 {

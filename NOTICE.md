@@ -72,6 +72,6 @@ bundled or linked, and keep their own licences.
 
 ## Public services queried at run time
 
-Without an account: OFAC SDN (US Treasury) and the UN Security Council consolidated list; the Internet Archive;
+Without an account: OFAC SDN (US Treasury), the UN Security Council, EU and UK consolidated lists, and GLEIF ownership records; the Internet Archive;
 keys.openpgp.org; Bluesky's public AT Protocol API; grep.app; OpenStreetMap (Nominatim and tiles), Wikimedia Commons and
 Wikipedia, GDELT. Each has its own terms of use, which apply to your use of them.

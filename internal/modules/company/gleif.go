@@ -5,6 +5,7 @@ package company
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
@@ -50,7 +51,7 @@ func gleif(ctx context.Context, c *httpx.Client, name string, tokens []string, e
 			} `json:"attributes"`
 		} `json:"data"`
 	}
-	u := "https://api.gleif.org/api/v1/lei-records?page%5Bsize%5D=8&filter%5Bfulltext%5D=" + url.QueryEscape(name)
+	u := gleifBase + "/lei-records?page%5Bsize%5D=8&filter%5Bfulltext%5D=" + url.QueryEscape(name)
 	if !util.GetJSON(ctx, c, u, &r) {
 		return
 	}
@@ -88,6 +89,9 @@ func gleif(ctx context.Context, c *httpx.Client, name string, tokens []string, e
 			ents = append(ents, models.Entity{Type: models.EntLocation, Value: loc})
 		}
 		emit(fnd("Legal entity: "+legal, "registry", "https://search.gleif.org/#/record/"+rec.Attributes.LEI, 0.8, d, ents...))
+		if emitted <= 2 {
+			gleifOwnership(ctx, c, rec.Attributes.LEI, legal, emit)
+		}
 	}
 	if emitted == 0 && r.Meta.Pagination.Total > 0 {
 		emit(fnd("GLEIF registry", "registry", "", 0.3, map[string]string{
@@ -122,4 +126,64 @@ func (a gleifAddr) short() string {
 		}
 	}
 	return strings.Join(parts, ", ")
+}
+
+// gleifBase is the GLEIF API root; tests replace it.
+var gleifBase = "https://api.gleif.org/api/v1"
+
+type gleifRel struct {
+	Data json.RawMessage `json:"data"`
+}
+
+// gleifNames reads the legal names (and LEIs) from a relationship answer, which is one record or a list of records.
+func gleifNames(raw json.RawMessage) (names, leis []string) {
+	type rec struct {
+		Attributes struct {
+			LEI    string `json:"lei"`
+			Entity struct {
+				LegalName struct {
+					Name string `json:"name"`
+				} `json:"legalName"`
+			} `json:"entity"`
+		} `json:"attributes"`
+	}
+	var many []rec
+	var one rec
+	if json.Unmarshal(raw, &many) != nil {
+		if json.Unmarshal(raw, &one) != nil {
+			return nil, nil
+		}
+		many = []rec{one}
+	}
+	for _, r := range many {
+		if n := r.Attributes.Entity.LegalName.Name; n != "" {
+			names, leis = append(names, n), append(leis, r.Attributes.LEI)
+		}
+	}
+	return names, leis
+}
+
+// gleifOwnership asks the registry who owns a legal entity and what it owns: the direct parent, the ultimate parent and up to ten
+// direct subsidiaries. These are the accounting-consolidation relationships companies report to the LEI system, not a full
+// shareholder register; a missing parent may mean "none reported" or "exception declared".
+func gleifOwnership(ctx context.Context, c *httpx.Client, lei, legal string, emit func(models.Finding)) {
+	for _, rel := range []struct{ path, label string }{
+		{"direct-parent", "Direct parent"}, {"ultimate-parent", "Ultimate parent"}, {"direct-children?page%5Bsize%5D=10", "Direct subsidiaries"},
+	} {
+		var r gleifRel
+		if !util.GetJSON(ctx, c, gleifBase+"/lei-records/"+url.PathEscape(lei)+"/"+rel.path, &r) {
+			continue
+		}
+		names, _ := gleifNames(r.Data)
+		if len(names) == 0 {
+			continue
+		}
+		d := map[string]string{"entity": legal, "LEI": lei, "relationship": rel.label, "names": strings.Join(names, "\n"),
+			"note": "from the company's own LEI filing (accounting consolidation), not a full shareholder register"}
+		var ents []models.Entity
+		for _, n := range names {
+			ents = append(ents, models.Entity{Type: models.EntOrg, Value: n})
+		}
+		emit(fnd(rel.label+" of "+legal, "registry", "https://search.gleif.org/#/record/"+lei, 0.75, d, ents...))
+	}
 }
