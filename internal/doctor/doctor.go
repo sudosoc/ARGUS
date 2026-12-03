@@ -38,6 +38,7 @@ var Tools = []Tool{
 	{"dnsx", []string{"dnsx"}, "DNS records of the typed domain (A, AAAA, CNAME, MX, NS, TXT)", "./install.sh (or: go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest)"},
 	{"httpx", []string{"httpx"}, "web front of the typed domain: status, title, server, technologies, CDN", "./install.sh (or: go install github.com/projectdiscovery/httpx/cmd/httpx@latest)"},
 	{"katana", []string{"katana"}, "a small crawl of the typed domain (depth 2, this host only, about 100 addresses); skipped when robots.txt closes the site", "./install.sh (or: go install github.com/projectdiscovery/katana/cmd/katana@latest)"},
+	{"linkook", []string{"linkook"}, "optional (syswrapopt): accounts that point at each other, starting from the typed username (no breach-check options are used)", "./install.sh (or: python3 -m venv v && v/bin/pip install linkook)"},
 	{"socialscan", []string{"socialscan"}, "optional (syswrapopt): whether a username or e-mail is taken on sign-up pages", "./install.sh (or: python3 -m venv v && v/bin/pip install socialscan)"},
 	{"yt-dlp", []string{"yt-dlp"}, "optional (syswrapopt): public YouTube channel details, listing only, nothing downloaded", "./install.sh (or: python3 -m venv v && v/bin/pip install yt-dlp)"},
 	{"gallery-dl", []string{"gallery-dl"}, "optional (syswrapopt): what public Flickr/Imgur/Tumblr pages list, metadata only, nothing downloaded", "./install.sh (or: python3 -m venv v && v/bin/pip install gallery-dl)"},

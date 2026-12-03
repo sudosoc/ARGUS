@@ -459,6 +459,7 @@ install_extras() {
     py_install socialscan socialscan || true
     py_install yt-dlp yt-dlp || true
     py_install gallery-dl gallery-dl || true
+    py_install linkook linkook || true   # accounts connected to a username (run without its breach-check options)
   else
     warn "no usable Python >= 3.10 with venv support: skipping maigret, sherlock, holehe and h8mail"
   fi

@@ -126,3 +126,17 @@ func TestParseAmassTakesNamesUnderTheDomainOnly(t *testing.T) {
 		t.Fatal("no names must give no finding")
 	}
 }
+
+func TestParseLinkookKeepsAddressesAndEmailsAsLowConfidenceLeads(t *testing.T) {
+	text := "Scanning for username: ann\nFound: https://code.example/ann\n  related https://blog.example/@ann, mail Ann.Lee@Example.org.\nFound: https://code.example/ann\n"
+	fs := parseLinkook(Inputs{Username: "ann"}, text)
+	if len(fs) != 1 || fs[0].Details["count"] != "2" || fs[0].Details["related e-mails"] != "ann.lee@example.org" || fs[0].Status != models.StatusUncertain || fs[0].Confidence > 0.5 {
+		t.Fatalf("%+v", fs)
+	}
+	if len(fs[0].Entities) != 3 {
+		t.Fatalf("entities: %+v", fs[0].Entities)
+	}
+	if parseLinkook(Inputs{Username: "ann"}, "Finished all scans. Found 0 accounts on 0 sites\n") != nil {
+		t.Fatal("no addresses: no finding")
+	}
+}

@@ -91,7 +91,7 @@ plan_install() {
   if [[ "$mode" == prefix && -w "$bin" ]]; then sudo=0; fi
   [[ -e "$bin/argus" || -d "$data" ]] || return 1
   tools="$data/tools"
-  for t in maigret sherlock holehe h8mail theHarvester theharvester instaloader facebook-scraper socialscan yt-dlp gallery-dl; do
+  for t in maigret sherlock holehe h8mail theHarvester theharvester instaloader facebook-scraper socialscan yt-dlp gallery-dl linkook; do
     if [[ -L "$bin/$t" && "$(readlink "$bin/$t")" == "$tools/"* ]]; then add file "$bin/$t" $sudo "helper tool link"; fi
   done
   [[ -e "$bin/argus" ]] && add file "$bin/argus" $sudo "the argus program"

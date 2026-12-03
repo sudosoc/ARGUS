@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,6 +42,21 @@ func optionalTools() []*Tool {
 					return nil
 				}
 				return parseSocialscan(in, string(b))
+			},
+		},
+		{
+			// linkook: finds accounts that point at each other starting from the typed username. Run without --check-breach / --hibp
+			// so nothing about the name goes to a breach service; it writes <username>.txt into the -o folder.
+			Name: "linkook", Binary: "linkook", Requires: []string{"username"}, Timeout: 5 * time.Minute,
+			ArgsDir: func(in Inputs, dir string) [][]string {
+				return [][]string{{in.Username, "--no-color", "--concise", "-o", dir}}
+			},
+			ParseDir: func(in Inputs, dir, stdout string) []models.Finding {
+				b, err := os.ReadFile(filepath.Join(dir, in.Username+".txt"))
+				if err != nil {
+					b = []byte(stdout)
+				}
+				return parseLinkook(in, string(b))
 			},
 		},
 		{
@@ -339,4 +355,47 @@ func keys(m map[string]bool) []string {
 	}
 	sort.Strings(o)
 	return o
+}
+
+var (
+	linkookURL   = regexp.MustCompile(`https?://[^\s<>"')\]]+`)
+	linkookEmail = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+)
+
+// parseLinkook reads linkook's text report. Its layout was not seen in a live run that found accounts (the sandbox has no network),
+// so the parser takes only what is unambiguous in any layout: web addresses and e-mail addresses. Everything is a lead with low
+// confidence, because a bare username matches different people on different sites; the whole report is kept in the tool output.
+func parseLinkook(in Inputs, text string) []models.Finding {
+	seenU, seenE := map[string]bool{}, map[string]bool{}
+	var urls, emails []string
+	for _, u := range linkookURL.FindAllString(text, -1) {
+		u = strings.TrimRight(u, ".,;:")
+		if !seenU[u] && len(urls) < 200 {
+			seenU[u] = true
+			urls = append(urls, u)
+		}
+	}
+	for _, e := range linkookEmail.FindAllString(text, -1) {
+		e = strings.ToLower(strings.TrimRight(e, ".,;:"))
+		if !seenE[e] && len(emails) < 50 {
+			seenE[e] = true
+			emails = append(emails, e)
+		}
+	}
+	if len(urls) == 0 && len(emails) == 0 {
+		return nil
+	}
+	d := map[string]string{"accounts": strings.Join(urls, "\n"), "count": strconv.Itoa(len(urls)),
+		"note": "accounts that linkook connected to the typed username. A bare username can belong to different people on different sites: check each one before treating them as one person"}
+	if len(emails) > 0 {
+		d["related e-mails"] = strings.Join(emails, ", ")
+	}
+	f := models.Finding{Source: "linkook " + in.Username, Category: "social", Status: models.StatusUncertain, Confidence: 0.4, Details: d}
+	for _, u := range urls {
+		f.Entities = append(f.Entities, models.Entity{Type: models.EntURL, Value: u})
+	}
+	for _, e := range emails {
+		f.Entities = append(f.Entities, models.Entity{Type: models.EntEmail, Value: e})
+	}
+	return []models.Finding{f}
 }
