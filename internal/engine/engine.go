@@ -314,6 +314,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	if e.cfg.Pivot {
 		e.archiveStage(ctx, rep)
 	}
+	e.emailPatternStage(rep)
 	e.cloneStage(rep)
 	e.timelineStage(rep)
 	e.accountStage(rep)

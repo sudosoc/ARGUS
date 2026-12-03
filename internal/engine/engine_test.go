@@ -697,3 +697,17 @@ func TestEvidenceOfUnkeptFindingsIsKept(t *testing.T) {
 		t.Errorf("%+v", rep.Evidence)
 	}
 }
+
+func TestEmailPatternStageReportsThePatternOnly(t *testing.T) {
+	rep := &models.Report{Target: models.Target{FullName: "Nour Khaled", Domain: "acme.example"},
+		Entities: []models.Entity{{Type: models.EntEmail, Value: "layla.hassan@acme.example"}, {Type: models.EntEmail, Value: "omar.said@acme.example"}, {Type: models.EntName, Value: "Layla Hassan"}, {Type: models.EntName, Value: "Omar Said"}}}
+	New(Config{}, nil).emailPatternStage(rep)
+	if len(rep.Findings) != 1 || rep.Findings[0].Details["pattern"] != "first.last@acme.example" || !strings.Contains(rep.Findings[0].Details["address to check for Nour Khaled"], "nour.khaled@acme.example (derived, not verified)") {
+		t.Fatalf("%+v", rep.Findings)
+	}
+	rep2 := &models.Report{Target: models.Target{Domain: "acme.example"}, Entities: []models.Entity{{Type: models.EntEmail, Value: "info@acme.example"}}}
+	New(Config{}, nil).emailPatternStage(rep2)
+	if len(rep2.Findings) != 0 {
+		t.Fatal("no known names: nothing to report")
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/sudosoc/argus/internal/demo"
 	"github.com/sudosoc/argus/internal/doctor"
 	"github.com/sudosoc/argus/internal/engine"
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/files"
 	"github.com/sudosoc/argus/internal/history"
 	"github.com/sudosoc/argus/internal/httpx"
@@ -75,6 +76,7 @@ func run() int {
 		bundleSeal = flag.String("bundle-seal", "", "encrypt a case/report file with a passphrase (age format) so it can be shared, then exit")
 		bundleOpen = flag.String("bundle-open", "", "decrypt a bundle made with -bundle-seal, then exit")
 		bundleOut  = flag.String("bundle-out", "", "output file for -bundle-seal / -bundle-open (never overwrites; passphrase from ARGUS_BUNDLE_PASSPHRASE or stdin)")
+		cacheDir   = flag.String("cache-dir", "", "keep read pages on disk (0600, one hour by default, 200 MB at most) so a repeated run is faster and lighter on the sites; off unless set (or ARGUS_CACHE_DIR)")
 		demoFlag   = flag.Bool("demo", false, "add a fictional training case to the saved cases (nothing is collected) and exit")
 		doctorFlag = flag.Bool("doctor", false, "check the optional external tools and report what is missing")
 		updateFlag = flag.Bool("update", false, "update this installation (runs update.sh from the source checkout) and exit")
@@ -134,6 +136,9 @@ func run() int {
 	}
 	if *doctorFlag {
 		return runDoctor()
+	}
+	if *cacheDir != "" {
+		fetch.DiskDir = *cacheDir
 	}
 	if *demoFlag {
 		dir := web.DefaultCaseDir()
