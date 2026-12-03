@@ -105,6 +105,23 @@ type Report struct {
 	Relations    []Relation        `json:"relations,omitempty"`    // who mentions, replies to, forwards or links to whom
 	Evidence     []Evidence        `json:"evidence,omitempty"`     // every page fetched: when, status, access result, hash
 	PostSources  []PostSource      `json:"post_sources,omitempty"`
+	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
+}
+
+// Hypothesis is a claim the analyst is testing ("these two accounts are one person"). ARGUS never scores it: the board only keeps the
+// reasoning next to the evidence so it can be reviewed and shared.
+type Hypothesis struct {
+	ID       string     `json:"id"`
+	Title    string     `json:"title"`
+	Status   string     `json:"status"` // open | supported | refuted
+	Evidence []HypProof `json:"evidence,omitempty"`
+}
+
+// HypProof is one piece of evidence the analyst attached to a hypothesis.
+type HypProof struct {
+	Side string `json:"side"`          // for | against
+	Text string `json:"text"`          // what it shows, in the analyst's words
+	Ref  string `json:"ref,omitempty"` // a finding or account address, or an evidence id
 }
 
 // ToolRun is the complete, unfiltered output of one external tool run (or the

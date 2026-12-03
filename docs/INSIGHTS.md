@@ -103,3 +103,7 @@ too. It cannot recognise every way of saying these things, so it lowers the risk
 * They are only as good as the evidence: a sparse run gives sparse insights, and the *Limits* line says which section lacked what.
 * The sentences are English in every language setting (the labels and headings follow the interface language).
 * Reports and exports always include them; they never leave your machine.
+
+## Hypothesis board
+
+Insights → *Hypothesis board* is the analyst's own space. Add a claim you are testing (for example "these two accounts are one person"), set it open / supported / refuted, and attach what supports it and what speaks against it, each with an optional page or account address. ARGUS computes nothing from it: it keeps the reasoning next to the evidence. The board is saved with the case (`POST /api/scans/{id}/hypotheses`, validated and size-limited) and appears in the Markdown export. Similarity is never proof: write down what would settle the question.

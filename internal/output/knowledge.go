@@ -39,6 +39,7 @@ func writeMarkdown(w io.Writer, r *models.Report) error {
 	}
 
 	writeInsightsMarkdown(&b, r)
+	writeHypothesesMarkdown(&b, r)
 	writePostsMarkdown(&b, r)
 
 	if len(r.Identities) > 0 {
@@ -419,4 +420,35 @@ func writePostsMarkdown(b *strings.Builder, r *models.Report) {
 		fmt.Fprintf(b, "\n…and %d more in the JSON report.\n", len(r.Posts)-n)
 	}
 	b.WriteString("\n")
+}
+
+// writeHypothesesMarkdown prints the analyst's hypothesis board: their claims and the evidence they attached, never a computed score.
+func writeHypothesesMarkdown(b *strings.Builder, r *models.Report) {
+	if len(r.Hypotheses) == 0 {
+		return
+	}
+	b.WriteString("## Hypotheses (analyst's own)\n\n")
+	for _, h := range r.Hypotheses {
+		fmt.Fprintf(b, "### %s [%s]\n\n", h.Title, h.Status)
+		for _, side := range []struct{ k, label string }{{"for", "Supports"}, {"against", "Speaks against"}} {
+			first := true
+			for _, e := range h.Evidence {
+				if e.Side != side.k {
+					continue
+				}
+				if first {
+					fmt.Fprintf(b, "**%s**\n\n", side.label)
+					first = false
+				}
+				line := "- " + e.Text
+				if e.Ref != "" {
+					line += " (" + e.Ref + ")"
+				}
+				b.WriteString(line + "\n")
+			}
+			if !first {
+				b.WriteString("\n")
+			}
+		}
+	}
 }

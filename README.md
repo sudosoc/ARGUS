@@ -50,6 +50,7 @@ All screenshots show a **synthetic demonstration case** (an invented person and 
 | ![Accounts](docs/screenshots/55-accounts-list.png)<br>**55. Accounts:** every public account read, with its card and counts. |  |
 | ![Possible links](docs/screenshots/56-accounts-correlations.png)<br>**56. Possible links:** each pair with weighted signals, the pages they came from and the reason. |  |
 | ![Account](docs/screenshots/60-account-drawer.png)<br>**57. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. | ![Navigation](docs/screenshots/61-groups-navigation.png)<br>**58. Six groups, then pages, then sections:** Overview, Subject, Digital presence, Media & place, Analysis and Case file; the pages of the open group sit under the bar. |
+| ![Case search](docs/screenshots/62-case-search.png)<br>**59. Search every saved case:** where else a name, handle or e-mail has already appeared (local only). | ![Hypotheses](docs/screenshots/63-hypothesis-board.png)<br>**60. Hypothesis board:** your own claims with what supports and what speaks against each. |
 | ![Evidence](docs/screenshots/59-accounts-evidence.png)<br>**58. Evidence:** every page read with time, access result and SHA-256. |  |
 
 ## Insights
