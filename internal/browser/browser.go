@@ -131,3 +131,28 @@ func PrintPDF(ctx context.Context, bin, htmlPath, pdfPath string) error {
 	}
 	return nil
 }
+
+// Screenshot saves a PNG of a public https page, loaded in a fresh empty profile (no cookies, never signed in).
+func Screenshot(ctx context.Context, bin, rawURL, pngPath string) error {
+	if !strings.HasPrefix(rawURL, "https://") {
+		return errors.New("browser: only https URLs are captured")
+	}
+	profile, err := os.MkdirTemp("", "argus-browser-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(profile)
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	args := []string{"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--user-data-dir=" + profile,
+		"--hide-scrollbars", "--window-size=1280,2000", "--virtual-time-budget=9000", "--screenshot=" + pngPath, rawURL}
+	if out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput(); err != nil {
+		if _, serr := os.Stat(pngPath); serr != nil {
+			return errors.New("browser could not take the screenshot: " + strings.TrimSpace(string(out)))
+		}
+	}
+	if st, err := os.Stat(pngPath); err != nil || st.Size() == 0 {
+		return errors.New("browser produced no screenshot")
+	}
+	return nil
+}

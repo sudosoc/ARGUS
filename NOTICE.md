@@ -59,6 +59,7 @@ The MIT notices above are reproduced as required.
 | github.com/ledongthuc/pdf | BSD-3-Clause |
 | github.com/rwcarlsen/goexif | BSD-2-Clause |
 | golang.org/x/image, golang.org/x/text, golang.org/x/sys | BSD-3-Clause |
+| filippo.io/age (and its dependencies filippo.io/hpke, golang.org/x/crypto, golang.org/x/term, c2sp.org/CCTV/age) | BSD-3-Clause |
 | google.golang.org/protobuf | BSD-3-Clause |
 
 All are compatible with the AGPL. Their licence texts ship with each module (`go mod download`; see `go.sum` for the exact versions).

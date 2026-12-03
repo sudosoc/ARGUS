@@ -106,6 +106,7 @@ It removes the `argus` program, the helper tools `install.sh` put in its private
 - [docs/PROFILECARD.md](docs/PROFILECARD.md): the built-in public profile reader (what it reads, how bio links are verified, what it never does).
 - [docs/POSTS.md](docs/POSTS.md): copying public posts: what, from whom, what is respected and what is analysed.
 - [docs/COLLECTION.md](docs/COLLECTION.md): choosing what is collected, the plan shown before a run and the live collector view.
+- [docs/EVIDENCE-KEEPING.md](docs/EVIDENCE-KEEPING.md): `-snapshot` (WARC + screenshot + hashes of a public page) and sealed case bundles (`-bundle-seal` / `-bundle-open`, age format).
 - [docs/INSIGHTS.md](docs/INSIGHTS.md): how each insight is computed: rules, weights and limits.
 - [docs/COMPARING-CASES.md](docs/COMPARING-CASES.md): saved cases, comparing two runs, how to read a difference, comparing from the command line.
 - [docs/COVERAGE.md](docs/COVERAGE.md): what is collected per identifier and what is not possible.
