@@ -1,0 +1,6 @@
+.git
+_tmp
+bin
+reports
+out
+*.test

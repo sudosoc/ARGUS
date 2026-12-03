@@ -69,6 +69,9 @@ func (c *caseStore) update(id string, rep *models.Report) {
 	}
 }
 
+// SaveCase stores a report as a new case in dir and returns its id (used by the demo command).
+func SaveCase(dir string, rep *models.Report) string { return (&caseStore{dir: dir}).save(rep) }
+
 type caseInfo struct {
 	ID         string `json:"id"`
 	At         string `json:"at"`
