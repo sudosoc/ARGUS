@@ -140,3 +140,18 @@ func TestParseLinkookKeepsAddressesAndEmailsAsLowConfidenceLeads(t *testing.T) {
 		t.Fatal("no addresses: no finding")
 	}
 }
+
+func TestParseXtfProfileAndFailure(t *testing.T) {
+	in := Inputs{Username: "ann"}
+	fs := parseXtf(in, nil, "[router] x\n"+`{"username":"ann","display_name":"Ann","bio":"hi","tweets_count":10,"followers":5,"following":2,"joined":"Mon Jan 01 2018"}`)
+	if len(fs) != 1 || fs[0].Details["followers"] != "5" || fs[0].Details["name"] != "Ann" {
+		t.Fatalf("%+v", fs)
+	}
+	fs = parseXtf(in, nil, `{"username":"ann","error":"all backends failed","error_code":"all_backends_failed"}`)
+	if len(fs) != 1 || fs[0].Status != models.StatusError || fs[0].Details["error"] == "" {
+		t.Fatalf("a failure must be a gap: %+v", fs)
+	}
+	if parseXtf(in, nil, "garbage") != nil {
+		t.Fatal("no JSON: no finding")
+	}
+}
