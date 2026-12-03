@@ -31,6 +31,7 @@ import (
 	"github.com/sudosoc/argus/internal/scanner"
 	"github.com/sudosoc/argus/internal/sensitive"
 	"github.com/sudosoc/argus/internal/settings"
+	"github.com/sudosoc/argus/internal/snapshot"
 	"github.com/sudosoc/argus/internal/web"
 )
 
@@ -68,6 +69,8 @@ func run() int {
 		showVer    = flag.Bool("version", false, "print version and exit")
 		snapURL    = flag.String("snapshot", "", "keep a dated copy of one public page as evidence (WARC + SHA-256 manifest) in the -o directory (default ./snapshots), then exit")
 		snapShot   = flag.Bool("screenshot", false, "with -snapshot: also save a PNG with your local Chrome/Edge")
+		snapOTS    = flag.Bool("timestamp", false, "with -snapshot: send only the SHA-256 of the WARC to public OpenTimestamps calendars and keep the .ots proof (opt-in; contacts a third party)")
+		snapSave   = flag.Bool("archive-save", false, "with -snapshot: also ask the Internet Archive to save the page (opt-in; sends the page address to archive.org)")
 		bundleSeal = flag.String("bundle-seal", "", "encrypt a case/report file with a passphrase (age format) so it can be shared, then exit")
 		bundleOpen = flag.String("bundle-open", "", "decrypt a bundle made with -bundle-seal, then exit")
 		bundleOut  = flag.String("bundle-out", "", "output file for -bundle-seal / -bundle-open (never overwrites; passphrase from ARGUS_BUNDLE_PASSPHRASE or stdin)")
@@ -131,7 +134,7 @@ func run() int {
 		return runDoctor()
 	}
 	if *snapURL != "" {
-		return runSnapshot(*snapURL, *outDir, *snapShot)
+		return runSnapshot(*snapURL, *outDir, *snapShot, snapshot.Extra{Timestamp: *snapOTS, Archive: *snapSave})
 	}
 	if *bundleSeal != "" {
 		return runBundle(true, *bundleSeal, *bundleOut)
