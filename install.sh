@@ -483,16 +483,16 @@ install_extras() {
     else warn "could not install subfinder (optional: go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest)"; fi
   fi
 
-  # ProjectDiscovery tools (MIT, Go): dnsx resolves the typed domain, httpx probes its web front, katana crawls a little of it.
-  local pd mod
-  for pd in dnsx:github.com/projectdiscovery/dnsx/cmd/dnsx httpx:github.com/projectdiscovery/httpx/cmd/httpx katana:github.com/projectdiscovery/katana/cmd/katana; do
-    mod="${pd#*:}"; pd="${pd%%:*}"
+  # ProjectDiscovery tools (MIT, Go): dnsx resolves the typed domain, httpx probes its web front, katana crawls a little of it; amass lists subdomains from public sources (passive, pinned v4.2.0).
+  local pd mod ver
+  for pd in dnsx:github.com/projectdiscovery/dnsx/cmd/dnsx httpx:github.com/projectdiscovery/httpx/cmd/httpx katana:github.com/projectdiscovery/katana/cmd/katana amass:github.com/owasp-amass/amass/v4/...@v4.2.0; do
+    mod="${pd#*:}"; pd="${pd%%:*}"; ver="@latest"; [[ "$mod" == *@* ]] && ver=""
     if have "$pd"; then ok "$pd already installed"
     elif [[ -n "$GO_BIN" ]]; then
       info "installing $pd with go install (optional, may take a few minutes)"
-      if PATH="$(dirname "$GO_BIN"):$PATH" GOBIN="$TMP/gobin" retry 2 "$GO_BIN" install "$mod@latest" >/dev/null 2>&1 \
+      if PATH="$(dirname "$GO_BIN"):$PATH" GOBIN="$TMP/gobin" retry 2 "$GO_BIN" install "$mod$ver" >/dev/null 2>&1 \
          && $PRIV install -m 0755 "$TMP/gobin/$pd" "$BIN_DIR/$pd"; then ok "installed $pd"
-      else warn "could not install $pd (optional: go install $mod@latest)"; fi
+      else warn "could not install $pd (optional: go install $mod$ver)"; fi
     fi
   done
 }
