@@ -62,6 +62,8 @@ once; `ARGUS_HOST_INTERVAL_MS`); the cache keeps at most 256 pages or 48 MB for 
 
 ## Exports
 
+* **Timeline (CSV)** (`timeline`): the dated facts as `message, datetime, timestamp_desc, source, url` (Timesketch layout; day-precision dates are stamped 00:00:00Z and say so; year/month-only entries are skipped).
+* **One-page brief** (`brief`, PDF): the brief, the five top next actions and the highest-confidence evidence links on a single A4 page (printed with the local browser, like `pdf`).
 * **Evidence package** (`evidence`, JSON, schema `argus.evidence/1`): evidence with hashes, accounts, correlations with weighted signals, relations, posts, and the
   report's own integrity digest.
 * **Accounts** (`accounts`, CSV): one row per account.

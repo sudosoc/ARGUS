@@ -26,6 +26,8 @@
     ["sql", "SQLite script", "SQL script that builds a SQLite database of the findings", "sql"],
     ["evidence", "Evidence package", "Accounts, correlations, relations, posts and every page read with its time, status and SHA-256", "json"],
     ["accounts", "Accounts (CSV)", "One row per public account with its card, links, activity, changes and correlations", "csv"],
+    ["timeline", "Timeline (CSV)", "Dated facts in the layout Timesketch imports", "csv"],
+    ["brief", "One-page brief (PDF)", "Executive summary: brief, top actions and key evidence on one page (needs a local browser)", "pdf"],
   ];
 
   UI.newState = (id) => ({

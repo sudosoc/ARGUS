@@ -204,3 +204,25 @@ func TestEvidencePackageAndAccountsCSV(t *testing.T) {
 		}
 	}
 }
+
+func TestTimelineCSVAndBriefHTML(t *testing.T) {
+	r := &models.Report{Target: models.Target{Username: "ann"}, Timeline: []models.TimelineEvent{
+		{Date: "2026-03-02", Event: "second", Source: "s"}, {Date: "2026-01-05", Event: "first", Source: "s", URL: "https://x.example"}, {Date: "2026", Event: "year only"}},
+		Insights: &models.Insights{Brief: models.Brief{Headline: "H <b>", Level: "moderate"}, Actions: []models.Action{{Priority: 10, Title: "low"}, {Priority: 90, Title: "high", Why: "w"}}}}
+	var b strings.Builder
+	if err := writeTimelineCSV(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(b.String()), "\n")
+	if len(lines) != 3 || !strings.HasPrefix(lines[1], "first,2026-01-05T00:00:00Z") || strings.Contains(b.String(), "year only") {
+		t.Fatalf("%q", b.String())
+	}
+	b.Reset()
+	if err := briefHTML(&b, r); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if !strings.Contains(out, "moderate") || strings.Contains(out, "H <b>") || strings.Index(out, "high") > strings.Index(out, "low") {
+		t.Fatalf("brief wrong or unescaped: %s", out)
+	}
+}
