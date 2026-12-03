@@ -175,6 +175,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	mux.HandleFunc("PUT /api/settings/{id}", s.handleSettingsUpdate)
 	mux.HandleFunc("POST /api/settings/{id}/test", s.handleSettingsTest)
 	mux.HandleFunc("GET /api/cases", s.handleCases)
+	mux.HandleFunc("GET /api/cases/search", s.handleCaseSearch)
 	mux.HandleFunc("GET /api/cases/{id}", s.handleCaseGet)
 	mux.HandleFunc("POST /api/cases/{id}/open", s.handleCaseOpen)
 	mux.HandleFunc("DELETE /api/cases/{id}", s.handleCaseDelete)

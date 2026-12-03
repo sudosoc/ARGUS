@@ -67,3 +67,7 @@ A different feature compares two *candidate people* inside one investigation (th
 - Cases are compared in the browser; there is no scheduled re-run or alert when something changes yet.
 - Both cases must be on the same machine's cases folder.
 - Only entities and findings are compared, not pictures' contents, notes or the timeline.
+
+## Searching across saved cases
+
+The *Saved cases* drawer has a search box. Type three or more characters and ARGUS looks through every saved case on this machine (targets, entities, accounts, people, posts, notes and found pages) and lists the cases that contain it, newest first, with the matching text. It answers "have I met this name or handle before?". Nothing is sent anywhere; the endpoint is `GET /api/cases/search?q=`.

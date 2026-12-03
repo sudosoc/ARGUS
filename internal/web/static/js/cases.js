@@ -15,6 +15,22 @@
     let list;
     try { list = await UI.api("/api/cases"); } catch (e) { body.append(UI.emptyState("alert", "Could not list cases", e.message)); return; }
     if (!list.length) { body.append(UI.emptyState("folder", "No saved cases yet", "They appear here after an investigation finishes.")); return; }
+    const sq = el("input", { type: "search", class: "input", placeholder: "Search inside every saved case (a name, handle, e-mail, text)…", "aria-label": "Search inside every saved case" });
+    const sres = el("div", { class: "case-search-res" });
+    const doSearch = async () => {
+      const q = sq.value.trim();
+      if (q.length < 3) { sres.replaceChildren(); return; }
+      let hits;
+      try { hits = await UI.api("/api/cases/search?q=" + encodeURIComponent(q)); } catch (e) { sres.replaceChildren(el("p", { class: "hint", text: e.message })); return; }
+      if (sq.value.trim() !== q) return;
+      sres.replaceChildren(hits.length ? el("ul", { class: "case-list" }, ...hits.map((h) => {
+        const open = UI.btn("Open", { cls: "sm" });
+        open.addEventListener("click", async () => { try { const r = await UI.api("/api/cases/" + h.case + "/open", { method: "POST" }); UI.closeDrawer(); UI.openScan(r.id); } catch (e) { UI.toast(e.message); } });
+        return el("li", { class: "case-row" }, el("div", { class: "cr-main" }, el("b", { text: h.title || h.case }), el("div", { class: "muted", text: UI.when(h.at) + " · " + h.where }), el("div", { text: h.snippet })), el("div", { class: "chips" }, open));
+      })) : el("p", { class: "hint", text: "Not found in any saved case." }));
+    };
+    sq.addEventListener("input", UI.debounce(doSearch, 300));
+    body.append(el("p", { class: "hint", text: "The search runs on this machine only, across the targets, accounts, people, posts, notes and findings of every saved case. It shows where else you have already met a name or handle." }), sq, sres);
     const cmp = UI.btn("Compare the two ticked cases", { cls: "sm", icon: "layers" });
     cmp.disabled = true;
     const sync = () => { cmp.disabled = picked.size !== 2; };
