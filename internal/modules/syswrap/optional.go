@@ -60,6 +60,15 @@ func optionalTools() []*Tool {
 			},
 		},
 		{
+			// xtf (x-tweet-fetcher, reviewed at a pinned commit): the public X profile card of the typed name through the FxTwitter mirror.
+			// Only --user-info is used; timelines need a Nitter instance of your own and are not requested. The name goes to a third-party mirror.
+			Name: "xtf", Binary: "xtf", Requires: []string{"username"}, Timeout: 90 * time.Second,
+			Args: func(in Inputs) [][]string {
+				return [][]string{{"--user-info", in.Username, "--timeout", "20"}}
+			},
+			Parse: parseXtf,
+		},
+		{
 			// yt-dlp: the typed name as a channel handle; --flat-playlist -J lists the channel without touching any video.
 			Name: "yt-dlp", Binary: "yt-dlp", Requires: []string{"username"}, Timeout: 2 * time.Minute,
 			Args: func(in Inputs) [][]string {
@@ -398,4 +407,57 @@ func parseLinkook(in Inputs, text string) []models.Finding {
 		f.Entities = append(f.Entities, models.Entity{Type: models.EntEmail, Value: e})
 	}
 	return []models.Finding{f}
+}
+
+// ------------------------------------------------------------------------------------------------------------- xtf
+
+// parseXtf reads `xtf --user-info`: one JSON object (username, display_name, bio, tweets_count, followers, following, joined), or an
+// object with "error" when every backend failed (that becomes a gap, not a silent nothing).
+func parseXtf(in Inputs, args []string, out string) []models.Finding {
+	raw := strings.TrimSpace(out)
+	if i := strings.Index(raw, "{"); i > 0 {
+		raw = raw[i:]
+	}
+	var p struct {
+		Username    string      `json:"username"`
+		DisplayName string      `json:"display_name"`
+		Bio         string      `json:"bio"`
+		Tweets      interface{} `json:"tweets_count"`
+		Followers   interface{} `json:"followers"`
+		Following   interface{} `json:"following"`
+		Joined      string      `json:"joined"`
+		Error       string      `json:"error"`
+	}
+	if json.Unmarshal([]byte(raw), &p) != nil {
+		return nil
+	}
+	name := firstNonEmpty(p.Username, in.Username)
+	if p.Error != "" {
+		f := finding("xtf @"+name, "social", "https://x.com/"+name, 0, map[string]string{"error": p.Error})
+		f.Status = models.StatusError
+		return []models.Finding{f}
+	}
+	if p.DisplayName == "" && p.Bio == "" && p.Joined == "" {
+		return nil
+	}
+	num := func(v interface{}) string {
+		if f, ok := v.(float64); ok && f > 0 {
+			return strconv.FormatInt(int64(f), 10)
+		}
+		return ""
+	}
+	d := map[string]string{}
+	set := func(k, v string) {
+		if v = strings.TrimSpace(v); v != "" {
+			d[k] = v
+		}
+	}
+	set("name", p.DisplayName)
+	set("bio", p.Bio)
+	set("posts", num(p.Tweets))
+	set("followers", num(p.Followers))
+	set("following", num(p.Following))
+	set("joined", p.Joined)
+	set("profile page", "https://x.com/"+name)
+	return []models.Finding{finding("xtf @"+name, "social", "https://x.com/"+name, 0.6, d)}
 }

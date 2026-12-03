@@ -459,6 +459,7 @@ install_extras() {
     py_install socialscan socialscan || true
     py_install yt-dlp yt-dlp || true
     py_install gallery-dl gallery-dl || true
+    py_install xtf "git+https://github.com/ythx-101/x-tweet-fetcher@e1a668d2ae2d19f8c628ad437b7a4223b3c24b94" || true   # X profile card via the FxTwitter mirror (code reviewed at this commit)
     py_install linkook linkook || true   # accounts connected to a username (run without its breach-check options)
   else
     warn "no usable Python >= 3.10 with venv support: skipping maigret, sherlock, holehe and h8mail"
