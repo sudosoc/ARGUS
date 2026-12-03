@@ -4,6 +4,7 @@
 package syswrap
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -44,6 +45,24 @@ func TestGalleryDlListsFilesWithoutDownloading(t *testing.T) {
 	fs := parseGalleryDl(Inputs{Username: "ann"}, []string{"https://www.flickr.com/photos/ann"}, out)
 	if len(fs) != 1 || fs[0].Details["files listed"] != "2" || fs[0].Details["dates"] != "2025-03-01 → 2026-01-02" {
 		t.Errorf("unexpected: %+v", fs)
+	}
+}
+
+func TestGalleryDlPicturesBecomeImageEntitiesWithACap(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`[[2, {"category":"flickr"}]`)
+	for i := 0; i < 20; i++ {
+		fmt.Fprintf(&b, `, [3, "https://live.example/%d.jpg?x=1", {"category":"flickr"}]`, i)
+	}
+	b.WriteString(`, [3, "http://insecure.example/z.jpg", {}], [3, "https://live.example/v.mp4", {}]]`)
+	fs := parseGalleryDl(Inputs{Username: "ann"}, []string{"https://www.flickr.com/photos/ann"}, b.String())
+	if len(fs) != 1 || len(fs[0].Entities) != galleryPictures || fs[0].Entities[0].Type != models.EntImage {
+		t.Fatalf("expected %d capped https picture entities: %+v", galleryPictures, fs)
+	}
+	for _, e := range fs[0].Entities {
+		if strings.HasPrefix(e.Value, "http://") || strings.HasSuffix(e.Value, ".mp4") {
+			t.Fatalf("unexpected entity %s", e.Value)
+		}
 	}
 }
 

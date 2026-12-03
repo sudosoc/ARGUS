@@ -485,7 +485,7 @@ install_extras() {
 
   # ProjectDiscovery tools (MIT, Go): dnsx resolves the typed domain, httpx probes its web front, katana crawls a little of it; amass lists subdomains from public sources (passive, pinned v4.2.0).
   local pd mod ver
-  for pd in dnsx:github.com/projectdiscovery/dnsx/cmd/dnsx httpx:github.com/projectdiscovery/httpx/cmd/httpx katana:github.com/projectdiscovery/katana/cmd/katana amass:github.com/owasp-amass/amass/v4/...@v4.2.0; do
+  for pd in dnsx:github.com/projectdiscovery/dnsx/cmd/dnsx httpx:github.com/projectdiscovery/httpx/cmd/httpx katana:github.com/projectdiscovery/katana/cmd/katana amass:github.com/owasp-amass/amass/v4/...@v4.2.0 gitleaks:github.com/zricethezav/gitleaks/v8@v8.18.4; do
     mod="${pd#*:}"; pd="${pd%%:*}"; ver="@latest"; [[ "$mod" == *@* ]] && ver=""
     if have "$pd"; then ok "$pd already installed"
     elif [[ -n "$GO_BIN" ]]; then
