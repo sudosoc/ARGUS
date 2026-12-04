@@ -225,6 +225,10 @@ func geoJob(ctx context.Context, c *httpx.Client, a netip.Addr, emit func(models
 	util.Put(d, "ISP", r.Connection.ISP)
 	util.Put(d, "ISP domain", r.Connection.Domain)
 	d["note"] = "IP geolocation is approximate (usually city-level, often the ISP's location)"
+	if n := cdnProvider(r.Connection.Org, r.Connection.ISP); n != "" {
+		d["cdn"] = n
+		d["note"] = "this is a " + n + " edge address (anycast): the place is the provider's, not the owner's, and is not used for the location analysis"
+	}
 	var ents []models.Entity
 	if dom, ok := intel.NormalizeDomain(r.Connection.Domain); ok {
 		ents = append(ents, models.Entity{Type: models.EntDomain, Value: dom})
@@ -265,7 +269,15 @@ func internetDBJob(ctx context.Context, c *httpx.Client, a netip.Addr, emit func
 		}
 	}
 	conf := 0.8
-	emit(fnd("Open ports & CVEs (Shodan InternetDB)", "exposure", "https://www.shodan.io/host/"+a.String(), conf, d, ents...))
+	cat := "exposure"
+	for _, t := range r.Tags {
+		if strings.EqualFold(t, "cdn") && len(r.Vulns) == 0 {
+			// a CDN edge shows the provider's ports, not the typed site's: information, not a risk to fix
+			cat = "network"
+			d["note"] = "CDN edge address: these ports belong to the provider, not to the typed site. Passively indexed by Shodan InternetDB; not scanned by argus"
+		}
+	}
+	emit(fnd("Open ports & CVEs (Shodan InternetDB)", cat, "https://www.shodan.io/host/"+a.String(), conf, d, ents...))
 }
 
 func reverseIPJob(ctx context.Context, c *httpx.Client, a netip.Addr, emit func(models.Finding)) {
@@ -317,4 +329,18 @@ func bannerJob(ctx context.Context, c *httpx.Client, a netip.Addr, emit func(mod
 		util.Put(d, "server", w.Header.Get("Server"))
 		emit(fnd("Web service on the IP", "web", w.FinalURL, 0.8, d))
 	}
+}
+
+// cdnProvider names the CDN or anycast provider when an address belongs to one (its location and open ports say nothing about the site's owner).
+func cdnProvider(names ...string) string {
+	for _, n := range names {
+		l := strings.ToLower(n)
+		for _, p := range [][2]string{{"cloudflare", "Cloudflare"}, {"akamai", "Akamai"}, {"fastly", "Fastly"}, {"cloudfront", "CloudFront"},
+			{"incapsula", "Imperva"}, {"imperva", "Imperva"}, {"sucuri", "Sucuri"}, {"stackpath", "StackPath"}, {"cdn77", "CDN77"}, {"bunny", "Bunny"}} {
+			if strings.Contains(l, p[0]) {
+				return p[1]
+			}
+		}
+	}
+	return ""
 }
