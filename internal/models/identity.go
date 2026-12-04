@@ -12,7 +12,8 @@ type Record struct {
 	Platform  string            `json:"platform"` // "LinkedIn", "ORCID", "GitHub", "Website", "CV"…
 	URL       string            `json:"url,omitempty"`
 	Name      string            `json:"name,omitempty"`
-	Headline  string            `json:"headline,omitempty"` // job title / tagline
+	AltNames  []string          `json:"alt_names,omitempty"` // other names the same source states (a commit author list names a person under several spellings)
+	Headline  string            `json:"headline,omitempty"`  // job title / tagline
 	Employers []string          `json:"employers,omitempty"`
 	Roles     []string          `json:"roles,omitempty"`
 	Location  string            `json:"location,omitempty"`

@@ -130,6 +130,9 @@ func build(nodes []*node, members []int, a Anchors, reasons []string, edges []ed
 		platforms[r.Platform] = true
 		id.Records = append(id.Records, models.RecordRef{Platform: r.Platform, URL: r.URL, Source: src, Self: r.Self, Key: recordKey(nodes[i].in)})
 		names.add(r.Name, r.Platform, r.Self)
+		for _, n := range r.AltNames {
+			names.add(n, r.Platform, r.Self)
+		}
 		heads.add(r.Headline, r.Platform, r.Self)
 		for _, e := range r.Employers {
 			emps.add(e, r.Platform, r.Self)

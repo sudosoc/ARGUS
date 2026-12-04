@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -108,6 +109,8 @@ func githubByEmail(ctx context.Context, c *httpx.Client, email string, emit func
 	for l := range logins {
 		ll = append(ll, l)
 	}
+	sort.Strings(nl)
+	sort.Strings(ll)
 	if len(nl) > 0 {
 		d["author names used"] = strings.Join(nl, ", ")
 	}

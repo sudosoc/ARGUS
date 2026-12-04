@@ -408,3 +408,42 @@ func TestMergeCanBeUndone(t *testing.T) {
 		t.Errorf("an undone merge keeps the records apart: %d identities", len(res.Identities))
 	}
 }
+
+// Commit identities often list one person under several spellings. Before, the whole comma-joined list became one
+// "name" (profile cards) or whichever name came first in a random order (e-mail footprint); fuller names were lost.
+func TestCommitAuthorNamesAreAllKept(t *testing.T) {
+	tgt := models.Target{Username: "sudosoc"}
+	commits := models.Finding{Module: "profiles", Source: "GitHub commit identities", Category: "profile", URL: "https://github.com/sudosoc", Status: models.StatusFound, Confidence: 0.9,
+		Details: map[string]string{"handle": "sudosoc", "commit author names": "Seif, Seif Alsayed, sudosoc, GitHub, seif@example.org"}}
+	res := ResolveFindings([]models.Finding{commits}, tgt, nil)
+	if len(res.Identities) != 1 {
+		t.Fatalf("identities: %d", len(res.Identities))
+	}
+	id := res.Identities[0]
+	var got []string
+	for _, n := range id.Names {
+		got = append(got, n.Value)
+	}
+	if len(got) == 0 || got[0] != "Seif Alsayed" {
+		t.Errorf("the fullest name must lead and stand for the shorter one, got %v", got)
+	}
+	for _, n := range got {
+		if strings.Contains(n, ",") || strings.EqualFold(n, "sudosoc") || strings.EqualFold(n, "github") || strings.Contains(n, "@") {
+			t.Errorf("not a person's name: %q in %v", n, got)
+		}
+	}
+}
+
+func TestFootprintCommitNamesNeedNoOrder(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		f := models.Finding{Module: "footprint", Source: "Git commits authored with this e-mail", URL: "https://github.com/x/y", Status: models.StatusFound,
+			Details: map[string]string{"author names used": "S, Seif Alsayed Ahmed, Seif Alsayed", "GitHub logins": "sudosoc"}}
+		r, ok := RecordFromFinding(f, Anchors{})
+		if !ok || r.Name != "Seif Alsayed Ahmed" {
+			t.Fatalf("run %d: name %q ok=%v", i, r.Name, ok)
+		}
+		if len(r.AltNames) != 2 {
+			t.Fatalf("the other spellings are kept: %v", r.AltNames)
+		}
+	}
+}

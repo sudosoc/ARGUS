@@ -6,6 +6,7 @@ package profiles
 import (
 	"context"
 	"html"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -132,6 +133,9 @@ func githubCommits(ctx context.Context, c *httpx.Client, user string, emit func(
 	}
 	for n := range names {
 		nl = append(nl, n)
+	}
+	sort.Strings(nl)
+	for _, n := range nl {
 		ents = append(ents, models.Entity{Type: models.EntName, Value: n})
 	}
 	util.Put(d, "commit e-mails", strings.Join(el, ", "))

@@ -7,6 +7,7 @@ import (
 	"crypto/md5" //nolint:gosec // Gravatar identifies accounts by the MD5 of the address
 	"encoding/hex"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -95,6 +96,51 @@ func splitList(s string) []string {
 	return out
 }
 
+// notPerson are author names that tools and bots write instead of a person's name.
+var notPerson = map[string]bool{"github": true, "root": true, "unknown": true, "admin": true, "user": true, "ubuntu": true, "none": true,
+	"your name": true, "name": true, "noreply": true, "bot": true, "dependabot": true, "unknown user": true}
+
+// setNames reads a list of names ("A B, A, ab") into the record: the fullest (most words, then longest) becomes Name when the
+// record has none, the rest AltNames. Handles, e-mail addresses and bot names are not people's names and are left out; the
+// order is the same on every run.
+func setNames(r *models.Record, list string) {
+	handles := map[string]bool{}
+	for _, u := range r.Usernames {
+		if _, h, ok := strings.Cut(u, ":"); ok {
+			handles[strings.ToLower(h)] = true
+		}
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, n := range splitList(list) {
+		k := strings.ToLower(n)
+		words := len(strings.Fields(n))
+		if seen[k] || notPerson[k] || strings.ContainsAny(n, "@<>") || (words == 1 && handles[k]) {
+			continue
+		}
+		seen[k] = true
+		names = append(names, n)
+	}
+	sort.SliceStable(names, func(i, j int) bool {
+		wi, wj := len(strings.Fields(names[i])), len(strings.Fields(names[j]))
+		if wi != wj {
+			return wi > wj
+		}
+		if len(names[i]) != len(names[j]) {
+			return len(names[i]) > len(names[j])
+		}
+		return names[i] < names[j]
+	})
+	if r.Name == "" && len(names) > 0 {
+		r.Name, names = names[0], names[1:]
+	}
+	for _, n := range names {
+		if !strings.EqualFold(n, r.Name) {
+			r.AltNames = append(r.AltNames, n)
+		}
+	}
+}
+
 func emailFromVia(via string) string {
 	if strings.HasPrefix(via, "email:") {
 		return strings.ToLower(strings.TrimPrefix(via, "email:"))
@@ -144,13 +190,10 @@ func RecordFromFinding(f models.Finding, a Anchors) (models.Record, bool) {
 
 	case f.Module == "footprint" && strings.HasPrefix(f.Source, "Git commits authored"):
 		r := models.Record{Platform: "GitHub", URL: f.URL, Self: true, Emails: emailOf(f, a, "")}
-		r.Name = first(d, "author names used")
-		if i := strings.IndexAny(r.Name, ",|"); i > 0 {
-			r.Name = strings.TrimSpace(r.Name[:i])
-		}
 		for _, l := range splitList(d["GitHub logins"]) {
 			r.Usernames = append(r.Usernames, "github:"+l)
 		}
+		setNames(&r, d["author names used"])
 		return r, true
 
 	case f.Module == "domain" && strings.HasPrefix(f.Source, "WHOIS / RDAP"):
@@ -202,7 +245,7 @@ func profileRecord(f models.Finding) models.Record {
 		plat = strings.TrimSuffix(strings.Fields(f.Source + " ")[0], ":")
 	}
 	r := models.Record{Platform: plat, URL: f.URL, Self: true,
-		Name:     first(d, "name", "full name", "real name", "display name", "commit author names"),
+		Name:     first(d, "name", "full name", "real name", "display name"),
 		Location: first(d, "location"), Photo: d["avatar"],
 		Bio: first(d, "bio", "summary", "about", "description")}
 	if c := strings.TrimPrefix(strings.TrimSpace(d["company"]), "@"); c != "" {
@@ -245,9 +288,8 @@ func profileRecord(f models.Finding) models.Record {
 			r.Usernames = append(r.Usernames, kind+":"+val)
 		}
 	}
-	if r.Name == "" && strings.Contains(f.Source, "commit") {
-		r.Name = d["commit author names"]
-	}
+	// a list of commit author names: every name counts (the fullest becomes the record's name), none is dropped or glued together
+	setNames(&r, d["commit author names"])
 	if u, err := url.Parse(r.URL); err == nil && u.Host == "" {
 		r.URL = ""
 	}
