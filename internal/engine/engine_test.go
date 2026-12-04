@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/sudosoc/argus/internal/history"
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/insights"
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
@@ -795,5 +797,68 @@ func TestHandleNamedDomainIsFollowedAsALeadWhileAmbiguous(t *testing.T) {
 	}
 	if !offered {
 		t.Errorf("the held-back leads are offered to the operator: %v", rep.Skipped)
+	}
+}
+
+// activityFinding builds an activity finding the way the collector does, from the days and hours it covers.
+func activityFinding(days int, hours []int, last time.Time) models.Finding {
+	var h [24]int
+	var wk [168]int
+	n := 0
+	for d := 0; d < days; d++ {
+		day := last.AddDate(0, 0, -d)
+		for _, hr := range hours {
+			h[hr]++
+			wk[((int(day.Weekday())+6)%7)*24+hr]++
+			n++
+		}
+	}
+	join := func(v []int) string {
+		s := make([]string, len(v))
+		for i, x := range v {
+			s[i] = strconv.Itoa(x)
+		}
+		return strings.Join(s, ",")
+	}
+	return models.Finding{Module: "activity", Source: "GitHub activity hours", Category: "activity", Status: models.StatusFound, Confidence: 0.5, Details: map[string]string{
+		"handle": "bob", "source": "GitHub", "events": strconv.Itoa(n), "hours_utc": join(h[:]), "week_utc": join(wk[:]),
+		"first event": last.AddDate(0, 0, -(days - 1)).Format("2006-01-02"), "last event": last.Format("2006-01-02"), "active days": strconv.Itoa(days)}}
+}
+
+// P5: a week of dense activity gave "UTC-10:00" and "silent at weekends". Neither may be claimed from it.
+func TestShortActivityWindowGivesNoTimezone(t *testing.T) {
+	last := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	rep := &models.Report{Target: models.Target{Username: "bob"}, Findings: []models.Finding{activityFinding(7, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}, last)}}
+	(&Engine{}).locationStage(context.Background(), rep)
+	if rep.Geo == nil || rep.Geo.TZ != nil {
+		t.Fatalf("no timezone from 7 days: %+v", rep.Geo)
+	}
+	if !strings.Contains(rep.Geo.TZNote, "not enough data") || !strings.Contains(rep.Geo.TZNote, "77 public events on 7 days") {
+		t.Errorf("the note states the sample: %q", rep.Geo.TZNote)
+	}
+}
+
+func TestLongActivityWindowGivesTheRightOffsetAndAHonestSchedule(t *testing.T) {
+	last := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	// awake 08:00-22:00 in Egypt (UTC+2) = 06:00-20:00 UTC, every day for 70 days
+	var hrs []int
+	for h := 6; h <= 20; h++ {
+		hrs = append(hrs, h)
+	}
+	rep := &models.Report{Target: models.Target{Username: "bob"}, Findings: []models.Finding{activityFinding(70, hrs, last)}}
+	(&Engine{}).locationStage(context.Background(), rep)
+	tz := rep.Geo.TZ
+	if tz == nil || tz.Label != "UTC+02:00" {
+		t.Fatalf("UTC+2 expected: %+v", rep.Geo)
+	}
+	if tz.SpanDays != 70 || tz.ActiveDays != 70 || tz.Events != 70*15 || tz.Confidence <= 0 || tz.Confidence > 0.8 {
+		t.Errorf("the estimate carries its sample: %+v", tz)
+	}
+	var s *models.Schedule
+	if p := insights.Build(rep).Persona; p != nil {
+		s = p.Schedule
+	}
+	if s == nil || strings.Contains(s.Pattern, "not judged") {
+		t.Fatalf("70 days is enough for a weekday pattern: %+v", s)
 	}
 }

@@ -231,8 +231,10 @@ type TZEstimate struct {
 	Label      string     `json:"label"` // "UTC+02:00"
 	Confidence float64    `json:"confidence"`
 	Events     int        `json:"events"`
-	Hours      [24]int    `json:"hours_utc"` // activity histogram by UTC hour
-	Grid       [7][24]int `json:"grid_utc"`  // weekday (Mon=0) x UTC hour
+	ActiveDays int        `json:"active_days,omitempty"` // distinct days with activity behind the estimate
+	SpanDays   int        `json:"span_days,omitempty"`   // days from the first to the last event
+	Hours      [24]int    `json:"hours_utc"`             // activity histogram by UTC hour
+	Grid       [7][24]int `json:"grid_utc"`              // weekday (Mon=0) x UTC hour
 	Regions    []string   `json:"regions,omitempty"`
 	Sources    []string   `json:"sources,omitempty"`
 }
@@ -246,6 +248,7 @@ type GeoSummary struct {
 	Given     string       `json:"given,omitempty"`     // the location the operator supplied
 	GivenFit  string       `json:"given_fit,omitempty"` // agrees | differs | unknown
 	TZ        *TZEstimate  `json:"timezone,omitempty"`
+	TZNote    string       `json:"timezone_note,omitempty"` // why no timezone was estimated (the sample was too small)
 	Notes     []string     `json:"notes,omitempty"`
 }
 

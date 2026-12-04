@@ -51,6 +51,10 @@ A site answers a profile address with 200 whether or not the account exists more
 
 Hits that are still doubtful (a site search matched, the page matched neither signature, the control check failed) carry `unverified: yes`. The interface keeps them out of the lists by default and offers "Show unverified hits"; the report keeps them all.
 
+## Time zone from activity hours
+
+A time zone is estimated from when an account is active, assuming a normal sleep pattern, and only from a sample long enough to show a daily rhythm: 80 events on 10 days over 21 days. A dense week (a hundred events in seven days) is *not enough*: the report says "not enough data" with the sample it had, and no time zone or "office hours" claim is made. The estimate is good to about an hour or two; shift work, automation and travel weaken it, and a sample under two months has its confidence reduced.
+
 ## How confident to be
 
 Each finding carries a confidence. Rules of thumb: ≥ 80 % is official/cross-checked data; 40–60 % is a handle or name match that might be someone else; unverified profile matches are explicitly labelled and never followed automatically. Treat the output as leads to verify, not as conclusions about a person.

@@ -191,10 +191,15 @@
       }
       two.append(p);
     }
+    if (!geo.timezone && geo.timezone_note) {
+      two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
+        el("p", { class: "hint", text: "No time zone was estimated. " + geo.timezone_note + "." })));
+    }
     if (geo.timezone) {
       const tz = geo.timezone;
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
         el("p", {}, el("b", { text: tz.label }), ` · confidence ${Math.round(tz.confidence * 100)}% · ${UI.n(tz.events)} public events (${(tz.sources || []).join(", ")})`),
+        tz.span_days ? el("p", { class: "muted", text: `${UI.n(tz.events)} events on ${tz.active_days} days over ${tz.span_days} days` }) : null,
         el("p", { class: "muted", text: "Typical places: " + ((tz.regions || []).join("; ") || "—") }),
         UI.hoursChart(tz), UI.heatmap(tz) || document.createTextNode(""),
         el("p", { class: "hint", text: "Bars = events per hour (UTC). Hatched bars = the quiet window assumed to be local night (00:00–07:00). Shift work, automation, bots and travel weaken this signal." })));

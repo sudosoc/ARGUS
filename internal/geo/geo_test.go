@@ -4,6 +4,7 @@
 package geo
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sudosoc/argus/internal/models"
@@ -70,5 +71,49 @@ func TestPlacesInText(t *testing.T) {
 	}
 	if len(PlacesInText("I work remotely and like coffee")) != 0 {
 		t.Fatal("false positive")
+	}
+}
+
+// P5: the sign convention. Someone in Egypt (UTC+2, December) is asleep from about 22:00 to 05:00 UTC.
+func TestInferOffsetEgypt(t *testing.T) {
+	var h [24]int
+	for hour := 6; hour <= 20; hour++ { // awake 08:00-22:00 local
+		h[hour] = 12
+	}
+	off, _, ok := InferOffset(h)
+	if !ok || off != 2 {
+		t.Fatalf("UTC+2 expected, got %v %v", off, ok)
+	}
+	if OffsetLabel(off) != "UTC+02:00" {
+		t.Errorf("label %s", OffsetLabel(off))
+	}
+	// the same person seen from the other side of the world sleeps at a different UTC hour
+	var us [24]int
+	for hour := 12; hour <= 26; hour++ { // awake 07:00-21:00 at UTC-5
+		us[hour%24] = 12
+	}
+	// the estimate is good to about an hour (it assumes the quiet window is centred on 03:30 local): the sign is what must be right
+	if off, _, ok := InferOffset(us); !ok || off > -4 || off < -6 {
+		t.Errorf("about UTC-5 expected, got %v %v", off, ok)
+	}
+}
+
+func TestSampleGates(t *testing.T) {
+	week := Sample{Events: 300, ActiveDays: 7, SpanDays: 7} // a dense week: plenty of events, no rhythm
+	if week.TZReason() == "" || week.WeekReason() == "" {
+		t.Error("one week must not support a timezone or a weekday pattern")
+	}
+	if !strings.Contains(week.TZReason(), "300 public events on 7 days over 7 days") {
+		t.Errorf("the reason states the sample: %s", week.TZReason())
+	}
+	ok := Sample{Events: 200, ActiveDays: 30, SpanDays: 60}
+	if ok.TZReason() != "" || ok.WeekReason() != "" {
+		t.Errorf("two months of activity is enough: %q %q", ok.TZReason(), ok.WeekReason())
+	}
+	if (Sample{Events: 79, ActiveDays: 30, SpanDays: 60}).TZReason() == "" || (Sample{Events: 200, ActiveDays: 9, SpanDays: 60}).TZReason() == "" || (Sample{Events: 200, ActiveDays: 30, SpanDays: 20}).TZReason() == "" {
+		t.Error("each minimum is enforced on its own")
+	}
+	if ok.Scale() != 1 || (Sample{SpanDays: 30}).Scale() != 0.5 || (Sample{SpanDays: 1}).Scale() != 0.3 {
+		t.Errorf("scale: %v %v %v", ok.Scale(), (Sample{SpanDays: 30}).Scale(), (Sample{SpanDays: 1}).Scale())
 	}
 }

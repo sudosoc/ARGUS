@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/sudosoc/argus/internal/geo"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -307,7 +308,7 @@ func expertise(c *ctx) []models.Labelled {
 // ------------------------------------------------------------------- schedule
 
 func schedule(g *models.GeoSummary) *models.Schedule {
-	if g == nil || g.TZ == nil || g.TZ.Events < 20 {
+	if g == nil || g.TZ == nil || g.TZ.Events < geo.MinTZEvents {
 		return nil
 	}
 	tz := g.TZ
@@ -339,20 +340,25 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 			night += local[h]
 		}
 	}
+	// Weekdays are counted in the subject's own days: shifting by the offset can move an event to the next or previous day.
 	weekend, all := 0, 0
 	for d := 0; d < 7; d++ {
 		for h := 0; h < 24; h++ {
-			all += tz.Grid[d][h]
-			if d >= 5 {
-				weekend += tz.Grid[d][h]
+			n := tz.Grid[d][h]
+			all += n
+			ld := ((d+floorDiv(h+off, 24))%7 + 7) % 7
+			if ld >= 5 {
+				weekend += n
 			}
 		}
 	}
+	weekSample := geo.Sample{Events: tz.Events, ActiveDays: tz.ActiveDays, SpanDays: tz.SpanDays}
+	weekOK := weekSample.WeekReason() == ""
 	s := &models.Schedule{UTCOffset: tz.Offset, Zone: tz.Label, SleepFrom: best, SleepTo: (best + 6) % 24, PeakHour: peak, Events: tz.Events}
 	if tz.Events > 0 {
 		s.NightShare = float64(int(float64(night)/float64(tz.Events)*100)) / 100
 	}
-	if all > 0 {
+	if all > 0 && weekOK {
 		s.WeekendShare = float64(int(float64(weekend)/float64(all)*100)) / 100
 	}
 	var pat []string
@@ -365,6 +371,8 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 		pat = append(pat, "mostly active in the evening")
 	}
 	switch {
+	case !weekOK:
+		pat = append(pat, "weekday pattern not judged ("+weekSample.WeekReason()+")")
 	case all > 0 && s.WeekendShare >= 0.40:
 		pat = append(pat, "more active at weekends than on weekdays")
 	case all > 0 && s.WeekendShare <= 0.12:
@@ -470,4 +478,13 @@ func firstNonEmpty(v ...string) string {
 		}
 	}
 	return ""
+}
+
+// floorDiv divides rounding towards minus infinity (day shifts when an offset is negative).
+func floorDiv(a, b int) int {
+	q := a / b
+	if (a%b != 0) && ((a < 0) != (b < 0)) {
+		q--
+	}
+	return q
 }

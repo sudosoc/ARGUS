@@ -82,6 +82,8 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	var grid [7][24]int
 	var tzSources []string
 	events := 0
+	var firstEv, lastEv time.Time // the span the activity samples cover, across the sources
+	activeDays := 0               // distinct active days (the largest of the sources: the same days cannot be told apart across them)
 	for _, f := range rep.Hits() {
 		d := f.Details
 		switch {
@@ -138,6 +140,15 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 					}
 				}
 				tzSources = append(tzSources, d["source"]+" ("+d["handle"]+")")
+				if t, err := time.Parse("2006-01-02", d["first event"]); err == nil && (firstEv.IsZero() || t.Before(firstEv)) {
+					firstEv = t
+				}
+				if t, err := time.Parse("2006-01-02", d["last event"]); err == nil && t.After(lastEv) {
+					lastEv = t
+				}
+				if n, err := strconv.Atoi(d["active days"]); err == nil && n > activeDays {
+					activeDays = n
+				}
 			}
 		}
 	}
@@ -201,9 +212,18 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	sum.Notes = notes
 
 	// timezone from activity hours, checked against the leading place
-	if off, conf, ok := geo.InferOffset(hours); ok {
+	sample := geo.Sample{Events: events, ActiveDays: activeDays}
+	if !firstEv.IsZero() && !lastEv.Before(firstEv) {
+		sample.SpanDays = int(lastEv.Sub(firstEv).Hours()/24) + 1
+	}
+	if why := sample.TZReason(); events > 0 && why != "" {
+		// A dense week or two is not a daily rhythm: no timezone and no "office hours" claim is made from it.
+		sum.TZNote = why
+		sum.Notes = append(sum.Notes, "Activity hours were not used: "+why+".")
+	} else if off, conf, ok := geo.InferOffset(hours); ok {
+		conf *= sample.Scale()
 		tz := &models.TZEstimate{Offset: off, Label: geo.OffsetLabel(off), Confidence: math.Round(conf*100) / 100, Events: events,
-			Hours: hours, Grid: grid, Regions: geo.OffsetRegions(off), Sources: tzSources}
+			ActiveDays: sample.ActiveDays, SpanDays: sample.SpanDays, Hours: hours, Grid: grid, Regions: geo.OffsetRegions(off), Sources: tzSources}
 		sum.TZ = tz
 		if len(sum.Clusters) > 0 {
 			top := sum.Clusters[0]
@@ -222,7 +242,7 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	} else if events > 0 {
 		sum.Notes = append(sum.Notes, fmt.Sprintf("%d public events were seen but their hours show no clear quiet period, so no timezone was inferred.", events))
 	}
-	if len(sum.Points) == 0 && sum.TZ == nil {
+	if len(sum.Points) == 0 && sum.TZ == nil && sum.TZNote == "" {
 		return
 	}
 	rep.Geo = sum

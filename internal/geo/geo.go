@@ -340,6 +340,39 @@ func InferOffset(hours [24]int) (offset float64, confidence float64, ok bool) {
 	return off, conf, true
 }
 
+// Sample says how much activity an estimate rests on. A dense week is not a pattern: people sleep, work and rest in cycles
+// that need weeks to show, so every claim about hours or weekdays is made only from a sample that spans enough time.
+type Sample struct{ Events, ActiveDays, SpanDays int }
+
+// Minimum samples. They are deliberately strict: a wrong timezone or a wrong "works office hours" is worse than none.
+const (
+	MinTZEvents     = 80  // events behind a timezone estimate
+	MinTZActiveDays = 10  // distinct days with activity
+	MinTZSpanDays   = 21  // first to last event
+	MinWeekEvents   = 100 // events behind a weekday statement ("silent at weekends")
+	MinWeekSpanDays = 28  // four weekends
+)
+
+// TZReason is "" when the sample can support a timezone estimate, otherwise why it cannot.
+func (s Sample) TZReason() string {
+	if s.Events >= MinTZEvents && s.ActiveDays >= MinTZActiveDays && s.SpanDays >= MinTZSpanDays {
+		return ""
+	}
+	return fmt.Sprintf("not enough data: %d public events on %d days over %d days; a timezone needs at least %d events on %d days over %d days",
+		s.Events, s.ActiveDays, s.SpanDays, MinTZEvents, MinTZActiveDays, MinTZSpanDays)
+}
+
+// WeekReason is "" when the sample can support a statement about weekdays and weekends, otherwise why it cannot.
+func (s Sample) WeekReason() string {
+	if s.Events >= MinWeekEvents && s.SpanDays >= MinWeekSpanDays {
+		return ""
+	}
+	return fmt.Sprintf("not enough data for a weekday pattern: %d events over %d days; at least %d events over %d days are needed", s.Events, s.SpanDays, MinWeekEvents, MinWeekSpanDays)
+}
+
+// Scale lowers a confidence for a sample that is long enough but still short: full weight needs two months.
+func (s Sample) Scale() float64 { return math.Min(1, math.Max(0.3, float64(s.SpanDays)/60)) }
+
 // OffsetLabel formats +2 as "UTC+02:00".
 func OffsetLabel(off float64) string {
 	sign := "+"

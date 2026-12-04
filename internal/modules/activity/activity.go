@@ -95,7 +95,16 @@ func finding(source, handle string, ts []time.Time) (models.Finding, bool) {
 	d := map[string]string{"handle": handle, "source": source, "events": strconv.Itoa(len(ts)), "hours_utc": strings.Join(hs, ","), "week_utc": strings.Join(ws, ","),
 		"first event": ts[len(ts)-1].UTC().Format("2006-01-02"), "last event": ts[0].UTC().Format("2006-01-02")}
 	conf := 0.3
-	if off, c, ok := geo.InferOffset(hours); ok {
+	days := map[string]bool{}
+	for _, t := range ts {
+		days[t.UTC().Format("2006-01-02")] = true
+	}
+	sample := geo.Sample{Events: len(ts), ActiveDays: len(days), SpanDays: int(ts[0].Sub(ts[len(ts)-1]).Hours()/24) + 1}
+	d["active days"], d["span days"] = strconv.Itoa(sample.ActiveDays), strconv.Itoa(sample.SpanDays)
+	if why := sample.TZReason(); why != "" {
+		d["estimated offset"] = why // no estimate from a sample this short: say so instead of guessing
+	} else if off, c, ok := geo.InferOffset(hours); ok {
+		c *= sample.Scale()
 		d["estimated offset"] = geo.OffsetLabel(off)
 		d["likely regions"] = strings.Join(geo.OffsetRegions(off), "; ")
 		d["offset confidence"] = strconv.FormatFloat(c, 'f', 2, 64)
