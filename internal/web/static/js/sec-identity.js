@@ -142,7 +142,8 @@
       page.append(K.stats([[confirmed, "confirmed facts (2+ platforms)", { lead: true }], [own, "self-reported"], [facts.length - confirmed - own, "single third-party source"], [(p.conflicts || []).length, "conflicts", { warn: (p.conflicts || []).length > 0 }]]));
       page.append(K.panel("Why this person matches", "check",
         (p.matched || []).length ? K.chips(p.matched.map((m) => ({ k: "matches", v: m }))) : K.hint("No supplied identifier matched directly."),
-        (p.reasons || []).length ? el("ul", {}, ...p.reasons.map((r) => el("li", { text: r }))) : null));
+        (p.reasons || []).length ? UI.mergeList(p) : null,
+        (UI.S.report && (UI.S.report.identity_splits || []).length) ? UI.btn("Restore all undone merges", { cls: "sm ghost", on: () => UI.resetMerges() }) : null));
       if ((p.conflicts || []).length) page.append(K.panel("Where sources disagree", "alert", el("ul", {}, ...p.conflicts.map((c) => el("li", { text: c })))));
       page.append(K.panel("Evidence behind each fact", "list", K.opts({ count: facts.length }),
         K.table([{ label: "Attribute", get: (x) => x.k }, { label: "Value", get: (x) => x.f.value }, { label: "Status", get: (x) => (x.f.confirmed ? "confirmed" : x.f.self ? "self-reported" : "single source") }, { label: "Stated by", get: (x) => (x.f.sources || []).join(", ") }], facts)));

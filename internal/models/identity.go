@@ -43,6 +43,22 @@ type RecordRef struct {
 	URL      string `json:"url,omitempty"`
 	Source   string `json:"source"` // "module: finding source"
 	Self     bool   `json:"self,omitempty"`
+	Key      string `json:"key,omitempty"` // stable id of the record, used to undo a merge
+}
+
+// Merge is one piece of evidence that joined two records into one person.
+type Merge struct {
+	A        int     `json:"a"`        // index into the identity's Records
+	B        int     `json:"b"`        // index into the identity's Records
+	Kind     string  `json:"kind"`     // identifier | picture | name
+	Strength float64 `json:"strength"` // 0-1: how much the evidence alone is worth
+	Reason   string  `json:"reason"`   // what the two records share, in words
+}
+
+// Split is a merge the operator undid: the two records are never put in one person again.
+type Split struct {
+	A string `json:"a"` // RecordRef.Key
+	B string `json:"b"`
 }
 
 // Identity is one resolved person: a cluster of records judged to describe the
@@ -55,6 +71,7 @@ type Identity struct {
 	Weak      bool     `json:"weak,omitempty"`      // matched only by a shared handle: an unnamed single account, probably someone else
 	Matched   []string `json:"matched,omitempty"`   // which supplied identifiers it matches
 	Reasons   []string `json:"reasons,omitempty"`   // why its records were linked
+	Merges    []Merge  `json:"merges,omitempty"`    // the evidence behind each link, with the records it joins
 	Conflicts []string `json:"conflicts,omitempty"` // attributes its sources disagree on
 
 	Names     []Fact `json:"names,omitempty"`

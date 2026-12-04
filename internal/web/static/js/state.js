@@ -121,7 +121,7 @@
   };
 
   // The server sends an empty list as null; make every list an array so views can index it freely.
-  const LISTS = ["matched", "reasons", "conflicts", "names", "headlines", "employers", "locations", "education", "interests", "emails", "phones", "usernames", "websites", "photos", "documents", "records"];
+  const LISTS = ["matched", "reasons", "conflicts", "names", "headlines", "employers", "locations", "education", "interests", "emails", "phones", "usernames", "websites", "photos", "documents", "records", "merges"];
   UI.normIdentities = (ids) => (ids || []).map((i) => { for (const k of LISTS) if (!Array.isArray(i[k])) i[k] = []; return i; });
 
   UI.onIdentities = function onIdentities(d) {

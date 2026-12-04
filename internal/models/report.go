@@ -87,8 +87,9 @@ type Report struct {
 	// Failures lists checks that could not be completed (blocked, timed out,
 	// service offline). They are coverage gaps: a missing result is not proof
 	// that nothing exists.
-	Identities   []Identity        `json:"identities,omitempty"` // resolved people, best match first
-	Ambiguity    string            `json:"ambiguity,omitempty"`  // set when several people plausibly match
+	Identities   []Identity        `json:"identities,omitempty"`      // resolved people, best match first
+	Ambiguity    string            `json:"ambiguity,omitempty"`       // set when several people plausibly match
+	Splits       []Split           `json:"identity_splits,omitempty"` // merges the operator undid
 	Photos       []Photo           `json:"photos,omitempty"`
 	Timeline     []TimelineEvent   `json:"timeline,omitempty"`
 	Notes        map[string]string `json:"notes,omitempty"` // analyst notes keyed by what they are about

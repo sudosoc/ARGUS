@@ -17,6 +17,11 @@ import (
 // ResolveFindings turns every person-like finding into a Record, attaches the
 // downloaded pictures' perceptual hashes, and resolves identities.
 func ResolveFindings(findings []models.Finding, t models.Target, photos []models.Photo) Result {
+	return ResolveFindingsWith(findings, t, photos, Options{})
+}
+
+// ResolveFindingsWith is ResolveFindings with the operator's undone merges applied.
+func ResolveFindingsWith(findings []models.Finding, t models.Target, photos []models.Photo, opt Options) Result {
 	hashes := map[string]uint64{}
 	for _, p := range photos {
 		if len(p.DHash) == 16 {
@@ -48,7 +53,7 @@ func ResolveFindings(findings []models.Finding, t models.Target, photos []models
 		}
 		inputs = append(inputs, in)
 	}
-	res := Resolve(inputs, a)
+	res := ResolveWith(inputs, a, opt)
 	Link(res.Identities, photos) // other candidates that may be the same person (never merged)
 	return res
 }

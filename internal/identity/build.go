@@ -106,7 +106,7 @@ func noisyOr(ws ...float64) float64 {
 var authoritative = map[string]bool{"LinkedIn": true, "ORCID": true, "Wikidata": true, "GitHub": true, "Website": true, "CV": true, "Keybase": true}
 
 // build merges one cluster of records into an Identity and scores it.
-func build(nodes []*node, members []int, a Anchors, reasons []string) models.Identity {
+func build(nodes []*node, members []int, a Anchors, reasons []string, edges []edge) models.Identity {
 	names := &accList{same: func(x, y string) bool { return MatchNames(x, y) == NameStrong }, pick: longer}
 	heads := &accList{same: exact}
 	emps := &accList{same: overlap, pick: longer}
@@ -128,7 +128,7 @@ func build(nodes []*node, members []int, a Anchors, reasons []string) models.Ide
 		r := nodes[i].in.Rec
 		src := nodes[i].in.Source
 		platforms[r.Platform] = true
-		id.Records = append(id.Records, models.RecordRef{Platform: r.Platform, URL: r.URL, Source: src, Self: r.Self})
+		id.Records = append(id.Records, models.RecordRef{Platform: r.Platform, URL: r.URL, Source: src, Self: r.Self, Key: recordKey(nodes[i].in)})
 		names.add(r.Name, r.Platform, r.Self)
 		heads.add(r.Headline, r.Platform, r.Self)
 		for _, e := range r.Employers {
@@ -183,6 +183,15 @@ func build(nodes []*node, members []int, a Anchors, reasons []string) models.Ide
 	id.Usernames, id.Websites = users.facts(), sites.facts()
 	id.Bio = bioBest
 	id.Reasons = reasons
+	pos := map[int]int{}
+	for k, i := range members {
+		pos[i] = k
+	}
+	kinds := map[string]bool{}
+	for _, e := range edges {
+		id.Merges = append(id.Merges, models.Merge{A: pos[e.a], B: pos[e.b], Kind: e.kind, Strength: e.strength, Reason: e.reason})
+		kinds[e.kind] = true
+	}
 	if len(id.IDs) == 0 {
 		id.IDs = nil
 	}
@@ -289,7 +298,13 @@ func scoreIdentity(id *models.Identity, a Anchors, platformCount int) (float64, 
 		anchored = true
 		for _, u := range id.Usernames {
 			if _, h, ok := strings.Cut(u.Value, ":"); ok && strings.EqualFold(strings.TrimPrefix(h, "@"), a.Username) {
-				hit("username", 0.35)
+				// The handle is what the records were searched by, so every candidate shares it. It is worth little on a
+				// single unconfirmed account and more once other evidence (a link, a picture, an e-mail) ties accounts together.
+				if len(id.Merges) == 0 {
+					hit("username", 0.15)
+				} else {
+					hit("username", 0.35)
+				}
 				break
 			}
 		}
@@ -360,6 +375,23 @@ func scoreIdentity(id *models.Identity, a Anchors, platformCount int) (float64, 
 		}
 	}
 
+	// the evidence that tied records together: each kind counts once, by its strongest piece
+	best := map[string]float64{}
+	for _, m := range id.Merges {
+		if m.Strength > best[m.Kind] {
+			best[m.Kind] = m.Strength
+		}
+	}
+	for kind, st := range best {
+		switch kind {
+		case "identifier":
+			hit("linked by "+kind, 0.30*st/0.9)
+		case "picture":
+			hit("linked by a shared picture", 0.20*st/0.6)
+		case "name":
+			hit("linked by name and details", 0.12*st/0.45)
+		}
+	}
 	// independent corroboration: the more platforms agree, the likelier it is one real person
 	if platformCount > 1 {
 		ws = append(ws, minF(0.2, 0.05*float64(platformCount-1)))

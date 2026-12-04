@@ -164,18 +164,29 @@ func TestProfileLinkAnchorWins(t *testing.T) {
 	}
 }
 
+// A shared handle is free to take, so it never joins two records: not alone, and not as one of the two supports a name
+// needs. Two independent matching facts (here employer and place) do.
 func TestSameNamePlusSameHandleAcrossPlatformsMerges(t *testing.T) {
-	// the live-audit case: a GitHub profile and a Wikidata entry share no ID, but name + handle agree
-	res := Resolve([]Input{
-		in("GitHub", "a", models.Record{Name: "Satya Nadella", URL: "https://github.com/satyanadella", Usernames: []string{"github:satyanadella"}, Employers: []string{"Microsoft"}, Self: true}),
-		in("Wikidata", "b", models.Record{Name: "Satya Nadella", Usernames: []string{"twitter:satyanadella"}, Employers: []string{"Microsoft"}}),
-		in("OpenAlex", "c", models.Record{Name: "Satya Nadella", Interests: []string{"Management"}}),
-	}, Anchors{Name: "Satya Nadella"})
+	gh := in("GitHub", "a", models.Record{Name: "Satya Nadella", URL: "https://github.com/satyanadella", Usernames: []string{"github:satyanadella"}, Employers: []string{"Microsoft"}, Location: "Redmond", Self: true})
+	wd := in("Wikidata", "b", models.Record{Name: "Satya Nadella", Usernames: []string{"twitter:satyanadella"}, Employers: []string{"Microsoft"}, Location: "Redmond"})
+	oa := in("OpenAlex", "c", models.Record{Name: "Satya Nadella", Interests: []string{"Management"}})
+	res := Resolve([]Input{gh, wd, oa}, Anchors{Name: "Satya Nadella"})
 	if len(res.Identities) != 2 || len(res.Identities[0].Records) != 2 {
-		t.Fatalf("GitHub + Wikidata must merge, OpenAlex (no link) stays apart: %d identities, first has %d records", len(res.Identities), len(res.Identities[0].Records))
+		t.Fatalf("GitHub + Wikidata (same name, employer and place) merge, OpenAlex (no link) stays apart: %d identities, first has %d records", len(res.Identities), len(res.Identities[0].Records))
 	}
 	if res.Identities[0].Score <= res.Identities[1].Score {
 		t.Errorf("the corroborated, richer identity must outrank the thin one: %.2f vs %.2f", res.Identities[0].Score, res.Identities[1].Score)
+	}
+	if len(res.Identities[0].Merges) == 0 || res.Identities[0].Merges[0].Kind != "name" || !strings.Contains(res.Identities[0].Merges[0].Reason, "not counted") {
+		t.Errorf("a merge carries its evidence, and says the shared handle was not counted: %+v", res.Identities[0].Merges)
+	}
+	// name + the same handle on two platforms, nothing else: stays apart
+	res = Resolve([]Input{
+		in("GitHub", "a", models.Record{Name: "Pat Lee", Usernames: []string{"github:patlee1"}}),
+		in("Wikidata", "b", models.Record{Name: "Pat Lee", Usernames: []string{"twitter:patlee1"}}),
+	}, Anchors{})
+	if len(res.Identities) != 2 {
+		t.Error("a shared handle plus a name must not merge two accounts")
 	}
 	// different handles never merge
 	res = Resolve([]Input{
@@ -301,5 +312,99 @@ func TestGenericNamesAndLogosAreDroppedBeforeResolving(t *testing.T) {
 				t.Errorf("a logo kept as a picture: %v", id.Photos)
 			}
 		}
+	}
+}
+
+// P3: eleven candidates found by one handle used to score alike (36-37%). Now a lone handle match is weak, a cross-link or
+// a shared picture raises a candidate, and the scores tell the candidates apart.
+func TestScoresDiscriminateBetweenCandidates(t *testing.T) {
+	var ins []Input
+	for _, p := range []string{"GitHub", "Docker Hub", "X", "npm", "Keybase", "Bluesky", "Reddit", "Medium", "DEV", "Lichess", "Steam"} {
+		ins = append(ins, in(p, "s"+p, models.Record{Platform: p, URL: "https://" + strings.ToLower(strings.ReplaceAll(p, " ", "")) + ".example/sudosoc", Usernames: []string{strings.ToLower(p) + ":sudosoc"}}))
+	}
+	// GitHub declares the X account and a personal site; X declares the same site back
+	ins[0].Rec.Websites = []string{"https://sudosoc.example/"}
+	ins[0].Rec.Usernames = append(ins[0].Rec.Usernames, "x:sudosoc")
+	ins[2].Rec.Websites = []string{"https://sudosoc.example/"}
+	ins[2].Rec.Usernames = []string{"x:sudosoc"}
+	ins[2].Rec.URL = "https://x.com/sudosoc"
+	res := Resolve(ins, Anchors{Username: "sudosoc"})
+	top := res.Identities[0]
+	if len(top.Records) < 2 || len(top.Merges) == 0 {
+		t.Fatalf("GitHub and X are tied by a link and a shared site and must merge, with the evidence listed: %+v", top)
+	}
+	lone := 0.0
+	for _, id := range res.Identities[1:] {
+		if id.Score > lone {
+			lone = id.Score
+		}
+	}
+	if top.Score < lone+0.15 {
+		t.Errorf("a cross-linked candidate must clearly outscore handle-only ones: %.2f vs %.2f", top.Score, lone)
+	}
+	if lone > 0.3 {
+		t.Errorf("a lone shared handle is weak evidence, got %.2f", lone)
+	}
+}
+
+func TestSharedHandleAloneNeverMerges(t *testing.T) {
+	res := Resolve([]Input{
+		in("GitHub", "a", models.Record{URL: "https://github.com/jroe", Usernames: []string{"github:jroe"}, Self: true}),
+		in("Reddit", "b", models.Record{URL: "https://reddit.com/user/jroe", Usernames: []string{"reddit:jroe"}, Self: true}),
+	}, Anchors{Username: "jroe"})
+	if len(res.Identities) != 2 {
+		t.Errorf("two accounts that only share a handle are two candidates: %d", len(res.Identities))
+	}
+}
+
+func TestSharedHostOfLinkServicesIsNotEvidence(t *testing.T) {
+	res := Resolve([]Input{
+		in("GitHub", "a", models.Record{URL: "https://github.com/alice", Websites: []string{"https://linktr.ee/alice"}, Self: true}),
+		in("Medium", "b", models.Record{URL: "https://medium.com/@bob", Websites: []string{"https://linktr.ee/bob"}, Self: true}),
+	}, Anchors{})
+	if len(res.Identities) != 2 {
+		t.Errorf("two different linktr.ee pages are not one site: %d identities", len(res.Identities))
+	}
+	res = Resolve([]Input{
+		in("GitHub", "a", models.Record{URL: "https://github.com/alice", Websites: []string{"https://linktr.ee/alice"}, Self: true}),
+		in("Medium", "b", models.Record{URL: "https://medium.com/@alice2", Websites: []string{"https://linktr.ee/alice"}, Self: true}),
+	}, Anchors{})
+	if len(res.Identities) != 1 {
+		t.Errorf("the same link page listed by both is evidence: %d identities", len(res.Identities))
+	}
+}
+
+func TestWidelySharedPictureDoesNotMerge(t *testing.T) {
+	var ins []Input
+	for i, p := range []string{"GitHub", "Reddit", "Medium", "DEV", "npm", "Steam"} {
+		x := in(p, string(rune('a'+i)), models.Record{URL: "https://" + strings.ToLower(p) + ".example/u" + string(rune('a'+i)), Usernames: []string{strings.ToLower(p) + ":u" + string(rune('a'+i))}})
+		x.PhotoHash, x.HasHash = 0xdeadbeefdeadbeef, true
+		ins = append(ins, x)
+	}
+	if res := Resolve(ins, Anchors{}); len(res.Identities) != len(ins) {
+		t.Errorf("a picture on six unrelated accounts is a stock image, not a person: %d identities", len(res.Identities))
+	}
+	// two accounts with the same picture are tied
+	ins = ins[:2]
+	if res := Resolve(ins, Anchors{}); len(res.Identities) != 1 || res.Identities[0].Merges[0].Kind != "picture" {
+		t.Errorf("two accounts with one picture are one candidate with the evidence recorded: %+v", res.Identities)
+	}
+}
+
+func TestMergeCanBeUndone(t *testing.T) {
+	a := in("GitHub", "a", models.Record{URL: "https://github.com/jroe", Websites: []string{"https://jroe.example/"}, Self: true})
+	b := in("Medium", "b", models.Record{URL: "https://medium.com/@jroe", Websites: []string{"https://jroe.example/"}, Self: true})
+	res := Resolve([]Input{a, b}, Anchors{})
+	if len(res.Identities) != 1 || len(res.Identities[0].Merges) != 1 {
+		t.Fatalf("they share a personal site: %+v", res.Identities)
+	}
+	m := res.Identities[0]
+	split := models.Split{A: m.Records[m.Merges[0].A].Key, B: m.Records[m.Merges[0].B].Key}
+	if split.A == "" || split.B == "" {
+		t.Fatalf("records carry a key: %+v", m.Records)
+	}
+	res = ResolveWith([]Input{a, b}, Anchors{}, Options{Never: []models.Split{split}})
+	if len(res.Identities) != 2 {
+		t.Errorf("an undone merge keeps the records apart: %d identities", len(res.Identities))
 	}
 }

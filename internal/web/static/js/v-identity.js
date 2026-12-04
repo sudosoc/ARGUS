@@ -150,11 +150,7 @@
     for (const c of id.conflicts || []) card.append(el("div", { class: "callout warn" }, UI.icon("alert"), el("span", { text: c })));
     const rel = relatedChips(id);
     if (rel) card.append(rel);
-    if ((id.reasons || []).length) {
-      const ul = el("ul", { class: "plain" });
-      for (const r of id.reasons) ul.append(el("li", { text: r }));
-      card.append(el("details", { class: "fold" }, el("summary", { text: "Why these sources are treated as the same person" }), ul));
-    }
+    if ((id.reasons || []).length) card.append(el("details", { class: "fold" }, el("summary", { text: "Why these sources are treated as the same person" }), UI.mergeList(id)));
     const chips2 = el("div", { class: "chips" });
     for (const r of id.records) {
       const href = UI.safeHref(r.url);
@@ -382,4 +378,42 @@
   };
 
   UI.views.identity = identityView;
+})();
+
+// The evidence behind each link between two records, with a way to undo it. Without per-link data (older cases) the
+// plain reasons are listed.
+(function () {
+  const { el } = UI;
+  const KIND = { identifier: "shared identifier", picture: "same picture", name: "same name and details" };
+  UI.mergeList = function mergeList(id) {
+    const ul = el("ul", { class: "plain merges" });
+    const ms = id.merges || [];
+    if (!ms.length) { for (const r of id.reasons || []) ul.append(el("li", { text: r })); return ul; }
+    for (const m of ms) {
+      const li = el("li", {}, el("span", { class: "tag", text: KIND[m.kind] || m.kind }), document.createTextNode(" "), el("span", { text: m.reason }),
+        el("span", { class: "muted num", text: " · " + Math.round((m.strength || 0) * 100) + "%" }));
+      const a = (id.records || [])[m.a], b = (id.records || [])[m.b];
+      if (a && b && a.key && b.key && UI.S && UI.S.state !== "running") {
+        const btn = UI.btn("Undo this merge", { cls: "sm ghost", icon: "x", title: "Keep these two records apart from now on in this case" });
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            const d = await UI.api("/api/scans/" + UI.S.id + "/identities/split", { method: "POST", body: JSON.stringify({ a: a.key, b: b.key }) });
+            if (UI.S.report) { UI.S.report.identities = d.identities; UI.S.report.identity_splits = d.splits; }
+            UI.onIdentities(d);
+            UI.toast("Merge undone: the two records are kept apart.");
+          } catch (e) { btn.disabled = false; UI.toast("Could not undo: " + e.message); }
+        });
+        li.append(document.createTextNode(" "), btn);
+      }
+      ul.append(li);
+    }
+    return ul;
+  };
+  UI.resetMerges = async function resetMerges() {
+    const d = await UI.api("/api/scans/" + UI.S.id + "/identities/split", { method: "POST", body: JSON.stringify({ reset: true }) });
+    if (UI.S.report) { UI.S.report.identities = d.identities; UI.S.report.identity_splits = d.splits; }
+    UI.onIdentities(d);
+    UI.toast("All undone merges were restored.");
+  };
 })();

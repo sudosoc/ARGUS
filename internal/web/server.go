@@ -169,6 +169,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	mux.HandleFunc("GET /api/scans/{id}/export", s.handleExport)
 	mux.HandleFunc("POST /api/scans/{id}/notes", s.handleNotes)
 	mux.HandleFunc("POST /api/scans/{id}/hypotheses", s.handleHypotheses)
+	mux.HandleFunc("POST /api/scans/{id}/identities/split", s.handleIdentitySplit)
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("POST /api/uploads", s.handleUpload)
 	mux.HandleFunc("GET /api/settings", s.handleSettings)
