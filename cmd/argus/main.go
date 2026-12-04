@@ -178,6 +178,9 @@ func run() int {
 	}
 
 	ui := output.NewConsole(*noColor)
+	if extra := flag.Args(); len(extra) > 0 {
+		ui.Warn("ignored extra words after the options: %s. Put a value that has spaces in quotes, e.g. -n \"First Last\"; -u takes one handle.", strings.Join(extra, " "))
+	}
 
 	proxyList := splitCSV(*proxies)
 	if *proxyFile != "" {

@@ -290,7 +290,7 @@ func TestScanKeepsTheFullTableOfOutcomes(t *testing.T) {
 }
 
 func TestIsWallByTitleOnly(t *testing.T) {
-	for _, b := range []string{"<title>Just a moment...</title>", "<title>Log in</title>", "<title>Вход</title>", "<title>Security Verification</title>", "<title>Account Suspended</title>"} {
+	for _, b := range []string{"<title>Just a moment...</title>", "<title>Log in</title>", "<title>Вход</title>", "<title>Security Verification</title>", "<title>Account Suspended</title>", "<title>Making sure you&#39;re not a bot!</title>", "<title>x</title><meta property=\"og:title\" content=\"Sign In\">"} {
 		if !isWall(b) {
 			t.Errorf("%q should be a wall", b)
 		}
@@ -299,5 +299,16 @@ func TestIsWallByTitleOnly(t *testing.T) {
 		if isWall(b) {
 			t.Errorf("%q should not be a wall", b)
 		}
+	}
+}
+
+func TestIsMissingTitle(t *testing.T) {
+	for _, b := range []string{"<title>User not found | Hashnode</title>", "<title>Parece que esta página não existe</title>", "<title>404 - Not Found</title>"} {
+		if !isMissingTitle(b) {
+			t.Errorf("%q should read as missing", b)
+		}
+	}
+	if isMissingTitle("<title>alice - Profile</title>") {
+		t.Error("a normal profile title must not read as missing")
 	}
 }

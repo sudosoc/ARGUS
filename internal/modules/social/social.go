@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"html"
 	"net/url"
 	"regexp"
 	"sort"
@@ -19,6 +20,7 @@ import (
 	"sync/atomic"
 
 	"github.com/sudosoc/argus/internal/extract"
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
@@ -255,7 +257,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode)}
 		// Profile pages usually carry Open Graph metadata: the display name,
 		// bio and avatar are useful for matching the account to the subject.
-		if m := extract.ParseMeta(string(resp.Body)); m.Title != "" || m.Description != "" {
+		if m := extract.ParseMeta(bodyText(resp)); m.Title != "" || m.Description != "" {
 			if t := util.FirstNonEmpty(m.OGTitle, m.Title); t != "" && !strings.EqualFold(t, site.Name) {
 				f.Details["page title"] = util.Clip(t, 140)
 			}
@@ -315,7 +317,7 @@ func probe(ctx context.Context, c *httpx.Client, site *Site, user string) (verdi
 
 // classify applies the site's signatures to a response.
 func classify(site *Site, r *httpx.Response) verdict {
-	body := string(r.Body)
+	body := bodyText(r)
 	code := r.StatusCode
 	for _, e := range site.Errors {
 		if e != "" && strings.Contains(body, e) {
@@ -327,6 +329,10 @@ func classify(site *Site, r *httpx.Response) verdict {
 	}
 	if site.Ignore403 && code == 403 {
 		code = site.ECode
+	}
+	// A 200 page whose title says the user does not exist is not a profile (only for sites with no positive marker of their own).
+	if code == site.ECode && !site.hasMarker() && isMissingTitle(body) {
+		return vAbsent
 	}
 
 	if site.Check == checkRedirect {
@@ -406,13 +412,43 @@ func minF(a, b float64) float64 {
 func isNSFW(cat string) bool { return strings.Contains(cat, "nsfw") }
 
 var (
-	pageTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-	wallTitle = regexp.MustCompile(`(?i)just a moment|making sure you.?re not a bot|security verification|attention required|access denied|account suspended|ddos-guard|crowdsec|verify you are (a )?human|^\s*(log ?in|sign ?in|вход)\s*([|\-–·].*)?$`)
+	wallTitle    = regexp.MustCompile(`(?i)just a moment|making sure you.?re not a bot|security verification|attention required|access denied|account suspended|ddos-guard|crowdsec|verify you are (a )?human|^\s*(log ?in|sign ?in|вход)\s*([|\-–·].*)?$`)
+	missingTitle = regexp.MustCompile(`(?i)(user|profile|page|account|member|player|channel)s? (was |is )?(not found|doesn.?t exist|does not exist|unavailable)|no such (user|profile|member)|^\s*404\b|page not found|não existe|no existe|n.existe pas|nicht gefunden`)
 )
 
-// isWall reports whether the page is a bot check, sign-in wall or suspension notice, judged by its title only so that a
+// bodyText is the response body as UTF-8 text (pages served as windows-1251, Shift_JIS … are converted).
+func bodyText(r *httpx.Response) string {
+	return string(fetch.ToUTF8(r.Body, r.Header.Get("Content-Type")))
+}
+
+func titles(body string) []string {
+	m := extract.ParseMeta(body)
+	var out []string
+	for _, t := range []string{m.Title, m.OGTitle} {
+		if t = strings.TrimSpace(html.UnescapeString(t)); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// isWall reports whether the page is a bot check, sign-in wall or suspension notice, judged by its titles only so that a
 // profile that merely mentions these words is not taken for one.
 func isWall(body string) bool {
-	m := pageTitle.FindStringSubmatch(body)
-	return m != nil && wallTitle.MatchString(strings.TrimSpace(m[1]))
+	for _, t := range titles(body) {
+		if wallTitle.MatchString(t) {
+			return true
+		}
+	}
+	return false
+}
+
+// isMissingTitle reports whether a page's title says the account does not exist.
+func isMissingTitle(body string) bool {
+	for _, t := range titles(body) {
+		if missingTitle.MatchString(t) {
+			return true
+		}
+	}
+	return false
 }

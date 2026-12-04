@@ -711,3 +711,22 @@ func TestEmailPatternStageReportsThePatternOnly(t *testing.T) {
 		t.Fatal("no known names: nothing to report")
 	}
 }
+
+func TestWeakSeed(t *testing.T) {
+	cases := []struct {
+		t    models.Target
+		want bool
+	}{
+		{models.Target{Username: "Seif"}, true},
+		{models.Target{Username: "username"}, true},
+		{models.Target{Username: "seif", FullName: "Seif Alsayed"}, false},
+		{models.Target{Username: "seif", Email: "a@b.org"}, false},
+		{models.Target{Username: "somerareuser2210"}, false},
+		{models.Target{Domain: "example.org"}, false},
+	}
+	for _, c := range cases {
+		if got := weakSeed(c.t); got != c.want {
+			t.Errorf("weakSeed(%+v) = %v, want %v", c.t, got, c.want)
+		}
+	}
+}
