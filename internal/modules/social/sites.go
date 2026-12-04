@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -190,4 +191,57 @@ func LoadSites(path string) ([]Site, error) {
 		return nil, fmt.Errorf("no usable sites found")
 	}
 	return out, nil
+}
+
+// Scan strength levels, weakest to strongest. Each includes everything in the one before it.
+//
+//	1 quick    the most popular platforms (curated core sites that have a popularity rank)
+//	2 core     every curated, well-maintained site
+//	3 extended adds the long tail of ordinary platforms (the default when none is given)
+//	4 wide     adds the template-based sites that are not forums
+//	5 all      adds every forum and tiny community: nothing is left out
+const (
+	LevelQuick    = 1
+	LevelCore     = 2
+	LevelExtended = 3
+	LevelWide     = 4
+	LevelAll      = 5
+)
+
+// LevelNames lists the level names in order (index + 1 = level number).
+var LevelNames = []string{"quick", "core", "extended", "wide", "all"}
+
+// ParseLevel maps a level name or number to the level number; anything unknown is extended.
+func ParseLevel(s string) int {
+	s = strings.ToLower(strings.TrimSpace(s))
+	for i, n := range LevelNames {
+		if s == n || s == strconv.Itoa(i+1) {
+			return i + 1
+		}
+	}
+	return LevelExtended
+}
+
+// inLevel reports whether the site is part of the given strength level.
+func (s *Site) inLevel(level int) bool {
+	t := s.tier()
+	switch {
+	case level <= LevelQuick:
+		return t == TierCore && s.Rank > 0 && s.Rank < 1<<40
+	case level == LevelCore:
+		return t <= TierCore
+	case level == LevelExtended:
+		return t <= TierExtended
+	case level == LevelWide:
+		if t <= TierExtended {
+			return true
+		}
+		for _, tg := range s.Tags {
+			if strings.EqualFold(tg, "forum") {
+				return false
+			}
+		}
+		return true
+	}
+	return true
 }

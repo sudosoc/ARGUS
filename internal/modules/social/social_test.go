@@ -111,11 +111,43 @@ func TestLoadSitesEmbedded(t *testing.T) {
 }
 
 func TestTierFilter(t *testing.T) {
-	core, _ := New(Config{Tier: TierCore})
-	ext, _ := New(Config{})
-	all, _ := New(Config{Tier: TierAll})
-	if !(core.SiteCount() < ext.SiteCount() && ext.SiteCount() < all.SiteCount()) {
-		t.Errorf("tiers must nest: %d < %d < %d", core.SiteCount(), ext.SiteCount(), all.SiteCount())
+	var counts []int
+	for lv := LevelQuick; lv <= LevelAll; lv++ {
+		sc, err := New(Config{Tier: lv})
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts = append(counts, sc.SiteCount())
+	}
+	for i := 1; i < len(counts); i++ {
+		if counts[i-1] >= counts[i] {
+			t.Errorf("strength levels must nest and grow: %v", counts)
+		}
+	}
+	if def, _ := New(Config{}); def.SiteCount() != counts[LevelExtended-1] {
+		t.Errorf("the default must be the extended level")
+	}
+	if ParseLevel("Wide") != LevelWide || ParseLevel("1") != LevelQuick || ParseLevel("zzz") != LevelExtended {
+		t.Error("ParseLevel")
+	}
+}
+
+func TestSearchEndpointsAreFuzzy(t *testing.T) {
+	for _, u := range []string{
+		"https://mastodon.social/api/v2/search?q=Seif&limit=1&type=accounts",
+		"https://api.stackexchange.com/2.3/users?order=desc&sort=name&inname=Seif&site=stackoverflow",
+		"https://dota2.ru/forum/search?type=user&keywords=Seif&sort_by=username",
+		"https://archive.org/advancedsearch.php?q=Seif&output=json",
+		"https://forum.example.org/search.php?author=Seif",
+	} {
+		if !isSearchURL(u) {
+			t.Errorf("%s should read as a search endpoint", u)
+		}
+	}
+	for _, u := range []string{"https://github.com/Seif", "https://forum.arduino.cc/u/Seif/summary", "https://www.chess.com/member/Seif"} {
+		if isSearchURL(u) {
+			t.Errorf("%s is a profile address", u)
+		}
 	}
 }
 

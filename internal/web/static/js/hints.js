@@ -99,8 +99,8 @@ UI.HINTS = {
 
   // ---------------------------------------------------------------- modules
   site_tier: {
-    en: "How many username sites the social collector probes. Core: about 1,100 well-known sites (fast). Extended: about 3,200 sites. All (default): about 10,600 sites, nothing left out (slower, many more requests, more false leads to verify).",
-    ar: "عدد مواقع اليوزرنيم اللي بيفحصها collector السوشيال. Core: حوالي 1,100 موقع معروف (سريع). Extended: حوالي 3,200 موقع. All (الافتراضي): حوالي 10,600 موقع من غير ما نسيب حاجة (أبطأ وطلبات أكتر ونتايج محتاجة تحقق أكتر).",
+    en: "Scan strength: how many username sites the social collector probes. Each level contains the one before. 1 Quick: about 480 of the most visited sites. 2 Core: about 1,100 well-known sites (fast). 3 Extended: about 3,200 sites. 4 Wide: about 5,400, adds template-based sites that are not forums. 5 All (default): about 10,600 sites, nothing left out (slower, many more requests, more false leads to verify).",
+    ar: "قوة الفحص: عدد مواقع اليوزرنيم اللي بيفحصها collector السوشيال، وكل مستوى بيشمل اللي قبله. 1 Quick: حوالي 480 من أشهر المواقع. 2 Core: حوالي 1,100 موقع معروف (سريع). 3 Extended: حوالي 3,200 موقع. 4 Wide: حوالي 5,400 بيضيف المواقع القالبية اللي مش منتديات. 5 All (الافتراضي): حوالي 10,600 موقع من غير ما نسيب حاجة (أبطأ وطلبات أكتر ونتايج محتاجة تحقق أكتر).",
   },
   "mod:iddecode": {
     en: "Needs a username, e-mail or an ID found in a profile. Decodes platform IDs (Discord, X, Instagram…) into creation timestamps and other embedded facts.",

@@ -73,7 +73,7 @@ type Options struct {
 	SitesFile  string
 	Categories []string
 	Verify     bool
-	SiteTier   int  // how deep into the username-site list to go: 1 core, 2 extended, 3 all (the CLI and UI default)
+	SiteTier   int  // scan strength: 1 quick, 2 core, 3 extended, 4 wide, 5 all (the CLI and UI default); 0 = extended
 	AllSites   bool // ignore the list of sites disabled by -selftest-sites
 
 	// dorks / footprint
@@ -123,7 +123,7 @@ func Build(o Options) (*Built, error) {
 
 	eng.Meta = map[string]string{
 		"aggressive": strconv.FormatBool(o.Aggressive), "verify_social": strconv.FormatBool(o.Verify),
-		"browser": strconv.FormatBool(o.Browser), "proxies": strconv.Itoa(len(o.Proxies)), "wayback": strconv.FormatBool(!o.NoWayback), "site_tier": strconv.Itoa(max(o.SiteTier, 2)),
+		"browser": strconv.FormatBool(o.Browser), "proxies": strconv.Itoa(len(o.Proxies)), "wayback": strconv.FormatBool(!o.NoWayback), "site_tier": social.LevelNames[min(max(o.SiteTier, social.LevelExtended), social.LevelAll)-1],
 	}
 
 	socialMod, err := social.New(social.Config{
