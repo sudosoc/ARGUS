@@ -288,3 +288,16 @@ func TestScanKeepsTheFullTableOfOutcomes(t *testing.T) {
 		}
 	}
 }
+
+func TestIsWallByTitleOnly(t *testing.T) {
+	for _, b := range []string{"<title>Just a moment...</title>", "<title>Log in</title>", "<title>Вход</title>", "<title>Security Verification</title>", "<title>Account Suspended</title>"} {
+		if !isWall(b) {
+			t.Errorf("%q should be a wall", b)
+		}
+	}
+	for _, b := range []string{"<title>alice (@alice) - Profile</title><p>log in to follow</p>", "no title at all"} {
+		if isWall(b) {
+			t.Errorf("%q should not be a wall", b)
+		}
+	}
+}

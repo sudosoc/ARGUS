@@ -334,3 +334,17 @@ func TestMissingTitleRegex(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnLinksDropsPlatformChrome(t *testing.T) {
+	got := ownLinks([]string{
+		"https://www.deviantart.com",
+		"https://www.deviantart.com/about/terms",
+		"https://www.instagram.com/deviantart/",
+		"https://example.org/me",
+		"https://github.com/someone",
+	}, "https://www.deviantart.com/alice", "DeviantArt")
+	want := []string{"https://example.org/me", "https://github.com/someone"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

@@ -234,7 +234,7 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 	}
 	cd.Links = append(cd.Links, expandShort(ctx, c, cd.Links, &f)...)
 	f = build(f, sp, handle, cd)
-	followLinks(ctx, c, &f, sp, handle, dedupe(cd.Links))
+	followLinks(ctx, c, &f, sp, handle, ownLinks(dedupe(cd.Links), f.URL, sp.name))
 	return f
 }
 
@@ -310,7 +310,7 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 		d["profile picture"] = cd.Photo
 		f.Entities = append(f.Entities, models.Entity{Type: models.EntImage, Value: cd.Photo})
 	}
-	links := dedupe(cd.Links)
+	links := ownLinks(dedupe(cd.Links), f.URL, sp.name)
 	if len(links) > 0 {
 		d["links"] = strings.Join(first(links, 12), " · ")
 	}
@@ -772,4 +772,47 @@ func isoDay(v string) string {
 		}
 	}
 	return ""
+}
+
+// registrable crudely reduces a host to its last two labels (three when the second-level label is a short country-code
+// style one such as co.uk), enough to tell "the same site" from "another site".
+func registrable(h string) string {
+	parts := strings.Split(h, ".")
+	n := len(parts)
+	if n <= 2 {
+		return h
+	}
+	if len(parts[n-1]) == 2 && len(parts[n-2]) <= 3 {
+		return strings.Join(parts[n-3:], ".")
+	}
+	return strings.Join(parts[n-2:], ".")
+}
+
+// ownLinks drops what a profile page links to about itself: addresses on the platform's own site (home page, help,
+// terms, "download the app") and the platform's own social accounts (a footer's instagram.com/deviantart). These are
+// page chrome, not the person's declared links, so they are never read as a personal site, never claimed as an account
+// and never followed as a lead.
+func ownLinks(links []string, profileURL, brand string) []string {
+	own := registrable(hostOf(profileURL))
+	brand = strings.ToLower(strings.ReplaceAll(brand, " ", ""))
+	var out []string
+	for _, l := range links {
+		h := hostOf(l)
+		if h == "" {
+			continue
+		}
+		if own != "" && registrable(h) == own {
+			continue
+		}
+		if brand != "" && isSocialHost(h) {
+			if u, err := url.Parse(l); err == nil {
+				seg := strings.ToLower(strings.TrimPrefix(strings.Trim(strings.SplitN(strings.TrimPrefix(u.Path, "/"), "/", 2)[0], "/"), "@"))
+				if seg == brand {
+					continue
+				}
+			}
+		}
+		out = append(out, l)
+	}
+	return out
 }

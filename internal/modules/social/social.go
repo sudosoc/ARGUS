@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -321,6 +322,9 @@ func classify(site *Site, r *httpx.Response) verdict {
 			return vBlocked
 		}
 	}
+	if isWall(body) {
+		return vBlocked // a bot check, login or suspension page is not an answer about the account
+	}
 	if site.Ignore403 && code == 403 {
 		code = site.ECode
 	}
@@ -400,3 +404,15 @@ func minF(a, b float64) float64 {
 }
 
 func isNSFW(cat string) bool { return strings.Contains(cat, "nsfw") }
+
+var (
+	pageTitle = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	wallTitle = regexp.MustCompile(`(?i)just a moment|making sure you.?re not a bot|security verification|attention required|access denied|account suspended|ddos-guard|crowdsec|verify you are (a )?human|^\s*(log ?in|sign ?in|вход)\s*([|\-–·].*)?$`)
+)
+
+// isWall reports whether the page is a bot check, sign-in wall or suspension notice, judged by its title only so that a
+// profile that merely mentions these words is not taken for one.
+func isWall(body string) bool {
+	m := pageTitle.FindStringSubmatch(body)
+	return m != nil && wallTitle.MatchString(strings.TrimSpace(m[1]))
+}

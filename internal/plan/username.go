@@ -11,7 +11,7 @@ import (
 // words that very many unrelated people (or brands) use as a username
 var commonHandles = func() map[string]bool {
 	m := map[string]bool{}
-	for _, w := range strings.Fields(`admin administrator test tester user guest info contact support official team news shop store media music
+	for _, w := range strings.Fields(`admin administrator test tester user username name nickname handle account example sample demo anonymous anon guest info contact support official team news shop store media music
 		gaming gamer player online world love king queen prince boss master ninja shadow dragon wolf lion tiger hacker cyber dev developer coder
 		john david michael james daniel alex maria sara sarah anna emma adam ali omar ahmed ahmad mohamed mohammed muhammad mahmoud mostafa youssef
 		hassan hussein khaled karim amr ibrahim fatma fatima nour mariam yasmin

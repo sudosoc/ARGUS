@@ -203,6 +203,8 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 	ev.Final, ev.Status, ev.SHA256, ev.Bytes = cur, resp.StatusCode, hex.EncodeToString(sum[:]), len(resp.Body)
 	access := Classify(resp.StatusCode, cur, resp.Body)
 	ev.Access = access
+	// The evidence hash above covers the bytes as served; what is read and shown is converted to UTF-8.
+	resp.Body = toUTF8(resp.Body, resp.Header.Get("Content-Type"))
 	p := Page{Body: resp.Body, Status: resp.StatusCode, Final: cur, Access: access, Evidence: ev, Header: resp.Header}
 	if !o.NoCache && CacheTTL > 0 && (access == OK || access == NotFound) {
 		f.store(key, p)
