@@ -70,6 +70,7 @@ type Request struct {
 	NoRedirect bool          // return the first response instead of following redirects
 	Timeout    time.Duration // per-call override of the client timeout (0 = client default)
 	MaxBody    int64         // per-call override of the response size cap (0 = client default)
+	NoRetry    bool          // make one attempt only (status probes: a slow answer is the answer)
 }
 
 // Response is the (body-capped) result of a Request.
@@ -197,7 +198,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		retryable := err != nil ||
 			resp.StatusCode == http.StatusTooManyRequests ||
 			(resp.StatusCode >= 502 && resp.StatusCode <= 504)
-		if !retryable || attempt >= c.opts.Retries {
+		if !retryable || req.NoRetry || attempt >= c.opts.Retries {
 			return resp, err
 		}
 		if ctx.Err() != nil {

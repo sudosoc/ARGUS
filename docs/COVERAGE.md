@@ -59,3 +59,7 @@ A time zone is estimated from when an account is active, assuming a normal sleep
 ## How confident to be
 
 Each finding carries a confidence. Rules of thumb: ≥ 80 % is official/cross-checked data; 40–60 % is a handle or name match that might be someone else; unverified profile matches are explicitly labelled and never followed automatically. Treat the output as leads to verify, not as conclusions about a person.
+
+## Source status
+
+*Source status* asks each public service once (no retry, 8 seconds each, 16 at a time) and lists the answers as they arrive (`GET /api/health?stream=1`, one JSON line per service), so a slow service no longer holds back the page. The badge with the number of coverage gaps in the run strip opens *Collection coverage*. A saved or stopped case counts a collector as finished when its report lists it as run.

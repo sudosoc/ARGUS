@@ -199,7 +199,9 @@
       const t = S.modT[mod];
       const stopped = S.state !== "running";
       const lv = S.live[mod];
-      let state = isDone || (stopped && S.state === "done") ? "done" : stopped ? "idle" : "run";
+      // a collector the saved report lists as run produced its results, even when the case was stopped or reopened (no live progress)
+      const ran = S.dur && S.dur[mod] != null;
+      let state = isDone || (stopped && (S.state === "done" || ran)) ? "done" : stopped ? "idle" : "run";
       if (lv && !stopped) state = lv.state === "done" ? "done" : lv.state === "failed" ? "fail" : lv.state === "waiting" ? "wait" : "run";
       row.className = "crow st-" + state + (cnt.err ? " has-err" : "");
       const nowEl = row.querySelector(".c-now");
@@ -211,7 +213,7 @@
       nowEl.textContent = now;
       nowEl.title = now;
       row.querySelector(".c-ico").replaceChildren(UI.icon(state === "done" ? "check" : state === "run" ? "pulse" : state === "fail" ? "alert" : "circle"));
-      row.querySelector(".meter-fill").style.width = Math.round((state === "done" && S.state === "done" ? 1 : frac) * 100) + "%";
+      row.querySelector(".meter-fill").style.width = Math.round((state === "done" && (S.state === "done" || ran) ? 1 : frac) * 100) + "%";
       row.querySelector(".c-prog").textContent = total ? done + "/" + total : "·";
       row.querySelector(".c-hit").textContent = cnt.hit + " hit" + (cnt.hit === 1 ? "" : "s");
       const errEl = row.querySelector(".c-err");
@@ -220,9 +222,9 @@
       const lms = lv && Date.parse(lv.started) > 0 ? (Date.parse(lv.ended) > 0 ? Date.parse(lv.ended) : Date.now()) - Date.parse(lv.started) : 0;
       const ms = S.dur && S.dur[mod] != null ? S.dur[mod] : lms || (t ? (t.end || Date.now()) - t.start : 0);
       row.querySelector(".c-time").textContent = ms ? UI.dur(ms) : "";
-      sum += state === "done" && S.state === "done" ? 1 : frac;
+      sum += state === "done" && (S.state === "done" || ran) ? 1 : frac;
       nTracked++;
-      if (isDone || S.state === "done") finished++;
+      if (isDone || S.state === "done" || (stopped && ran)) finished++;
     }
     const overall = S.state === "done" ? 1 : nTracked ? sum / nTracked : 0;
     $("overallFill").style.width = Math.round(overall * 100) + "%";
@@ -232,6 +234,10 @@
       : `${word} · ${finished}/${nTracked || "…"} collectors · ${UI.n(S.findings.length)} findings · ${UI.n(S.entities.size)} entities`;
     const gp = $("gapPill");
     gp.hidden = gaps === 0;
+    if (!gp.dataset.wired) { // the badge is a shortcut to the page that explains the gaps
+      gp.dataset.wired = "1";
+      gp.addEventListener("click", () => UI.go("evidence", "coverage"));
+    }
     gp.replaceChildren(UI.icon("alert"), el("span", { text: UI.n(gaps) + (gaps === 1 ? " coverage gap" : " coverage gaps") }));
     $("elapsed").textContent = UI.dur((S.report ? Date.parse(S.report.finished_at) - Date.parse(S.report.started_at) : now - S.created) || 0);
     // Collapsed by default once finished, unless the analyst chose otherwise.

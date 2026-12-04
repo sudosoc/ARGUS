@@ -191,8 +191,22 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
+	if r.URL.Query().Get("stream") == "1" {
+		// one JSON object per line, sent as each service answers
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Cache-Control", "no-store")
+		fl, _ := w.(http.Flusher)
+		enc := json.NewEncoder(w)
+		health.Stream(ctx, s.img, func(res health.Result) {
+			_ = enc.Encode(res)
+			if fl != nil {
+				fl.Flush()
+			}
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, health.Check(ctx, s.img))
 }
 

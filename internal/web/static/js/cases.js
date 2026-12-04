@@ -146,23 +146,45 @@
   // --------------------------------------------------------- source status
   UI.showHealth = async function showHealth() {
     const body = UI.openDrawer("Source status", "reachability of the public services used");
-    body.append(el("p", { class: "hint", text: "Checking the public services… this takes a few seconds. A source that is down or blocking returns nothing, which is not the same as 'no data exists'." }));
-    body.append(el("div", { class: "skel skel-line" }), el("div", { class: "skel skel-line" }), el("div", { class: "skel skel-line" }));
-    let rows;
-    try { rows = await UI.api("/api/health"); } catch (e) { body.replaceChildren(UI.emptyState("alert", "Status check failed", e.message)); return; }
-    const down = rows.filter((r) => !r.ok).length;
-    body.replaceChildren(el("div", { class: "dhead" },
-      el("b", { class: "num", text: `${rows.length - down}/${rows.length} reachable` }),
-      down ? el("span", { class: "tag bad" }, UI.icon("alert"), `${down} not responding`) : el("span", { class: "tag" }, UI.icon("check"), "all reachable")));
+    const head = el("div", { class: "dhead" }, el("b", { class: "num", text: "Checking…" }));
+    const note = el("p", { class: "hint", text: "Each service is asked once and has 8 seconds to answer; results appear as they arrive. A source that is down or blocking returns nothing, which is not the same as 'no data exists'." });
     const tbl = el("table", { class: "ctable" }, el("thead", {}, el("tr", {}, ...["Status", "Service", "Used by", "Time"].map((h) => el("th", { scope: "col", text: h })))));
     const tb = el("tbody");
-    for (const r of [...rows].sort((a, b) => a.ok - b.ok || a.name.localeCompare(b.name))) {
-      tb.append(el("tr", { class: r.ok ? "" : "down" },
-        el("td", { class: "nowrap" }, r.ok ? UI.icon("check") : UI.icon("alert"), " " + (r.ok ? "OK " + r.status : "Down")),
-        el("td", {}, el("div", { text: r.name }), r.ok ? null : el("div", { class: "hint", text: UI.clip(r.error || "", 100) })),
-        el("td", { class: "muted", text: r.used_by }), el("td", { class: "num", text: r.ms + " ms" })));
-    }
     tbl.append(tb);
-    body.append(el("div", { class: "tablewrap" }, tbl));
+    body.append(head, note, el("div", { class: "tablewrap" }, tbl));
+    const rows = [];
+    const draw = (finished) => {
+      const down = rows.filter((r) => !r.ok).length;
+      head.replaceChildren(el("b", { class: "num", text: `${rows.length - down}/${rows.length} reachable` }),
+        finished ? (down ? el("span", { class: "tag bad" }, UI.icon("alert"), `${down} not responding`) : el("span", { class: "tag" }, UI.icon("check"), "all reachable"))
+          : el("span", { class: "muted", text: `${UI.n(rows.length)} checked so far…` }));
+      tb.replaceChildren(...[...rows].sort((a, b) => a.ok - b.ok || a.name.localeCompare(b.name)).map((r) =>
+        el("tr", { class: r.ok ? "" : "down" },
+          el("td", { class: "nowrap" }, r.ok ? UI.icon("check") : UI.icon("alert"), " " + (r.ok ? "OK " + r.status : "Down")),
+          el("td", {}, el("div", { text: r.name }), r.ok ? null : el("div", { class: "hint", text: UI.clip(r.error || "", 100) })),
+          el("td", { class: "muted", text: r.used_by }), el("td", { class: "num", text: r.ms + " ms" }))));
+    };
+    try {
+      const resp = await fetch("/api/health?stream=1", { credentials: "same-origin", headers: { "X-Requested-With": "argus" } });
+      if (!resp.ok || !resp.body) throw new Error("HTTP " + resp.status);
+      const rd = resp.body.getReader(), dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (line) { try { rows.push(JSON.parse(line)); } catch (e) { /* partial line */ } }
+        }
+        draw(false);
+      }
+      draw(true);
+    } catch (e) {
+      if (!rows.length) body.replaceChildren(UI.emptyState("alert", "Status check failed", e.message));
+      else draw(true);
+    }
   };
 })();

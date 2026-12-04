@@ -603,6 +603,11 @@
 "Country": "الدولة",
 "Coverage & integrity": "التغطية والسلامة",
 "Coverage gaps": "فجوات التغطية",
+"Each service is asked once and has 8 seconds to answer; results appear as they arrive. A source that is down or blocking returns nothing, which is not the same as 'no data exists'.": "كل خدمة بتتسأل مرة واحدة وليها 8 ثواني ترد؛ النتايج بتظهر أول بأول. المصدر المقفول أو اللي بيحجب مابيرجّعش حاجة، وده مش معناه إن 'مفيش بيانات'.",
+"{} checked so far…": "{} اتفحص لحد دلوقتي…",
+"Checking…": "بيفحص…",
+"Open Collection coverage": "افتح تغطية الجمع",
+
 "timed out": "انتهت المهلة",
 "name did not resolve": "الاسم ما اتحلش (DNS)",
 "certificate / TLS error": "خطأ شهادة / TLS",
