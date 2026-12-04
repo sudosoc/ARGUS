@@ -86,6 +86,9 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		d := f.Details
 		switch {
 		case f.Module == "ip" && f.Category == "geo":
+			if d["cdn"] != "" {
+				continue // a CDN edge: the place is the provider's, not the owner's
+			}
 			var parts []string
 			for _, k := range []string{"city", "region", "country"} {
 				if d[k] != "" {

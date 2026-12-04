@@ -161,6 +161,7 @@ Instagram via `instagram.py` run with the Instaloader venv's python in a **clean
   lead), inside it one row per site and kind (blocked / sign-in wall / rate limited / unreachable), pages on demand (done). A short (≤4) or common typed username/alias is warned about before the run (`plan.UsernameWarnings`:
   plan drawer, `-plan`, CLI run) (done). Was to do: group the per-site "coverage gap" rows; show Reddit 403 / Facebook 400 as "blocked" once, not per page.
 - Live check: Bluesky posts (198) + relations work live; Mastodon `gargron@mastodon.social` returned 0 because the account is `noindex` (correct, honoured). Zero-item posts results with a reason are now shown as a gap (StatusError + `error`), not a silent 0.
+- Live check (2026-12-04, user's WSL, `-d example.org`): dnsx, httpx, katana, subfinder (564 names, many junk/unverified), amass passive, theHarvester all ran live. Found and fixed: a Cloudflare anycast IP produced a 30% "most likely location San Francisco" and a "Fix: Open ports" action; CDN edge addresses (`ip.cdnProvider`) are now flagged, skipped by `locationStage`, and a CDN-tagged Shodan result is category `network`, not `exposure`. Not yet checked: which 2 syswrap errors/1 domain error occurred (asked the user for the JSON).
 - Plan 333 (private) holds the agreed next integrations and ideas; open it only on his word.
 
 ## 10. Where things are documented
