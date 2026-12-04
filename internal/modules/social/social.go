@@ -35,8 +35,7 @@ type Config struct {
 	// DisabledFile lists sites a self-test found unreliable; they are skipped.
 	// Empty means use every site.
 	DisabledFile string
-	// Tier bounds how deep into the site list a scan goes: 1 core, 2 extended
-	// (default when 0), 3 everything including template-based forums.
+	// Tier is the scan strength level (see LevelQuick … LevelAll); 0 means extended.
 	Tier int
 }
 
@@ -65,12 +64,12 @@ func New(cfg Config) (*Scanner, error) {
 	}
 	maxTier := cfg.Tier
 	if maxTier <= 0 {
-		maxTier = TierExtended
+		maxTier = LevelExtended
 	}
 	{
 		kept := sites[:0]
 		for _, st := range sites {
-			if st.tier() <= maxTier {
+			if st.inLevel(maxTier) {
 				kept = append(kept, st)
 			}
 		}
@@ -255,6 +254,11 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		f.Status = models.StatusFound
 		f.Confidence = conf
 		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode)}
+		if isSearchURL(f.URL) {
+			// a search endpoint lists names that contain the term, so a hit may be someone else with a similar name
+			f.Confidence = minF(conf, 0.45)
+			f.Details["note"] = "search endpoint: it lists accounts whose name contains the term, so this may be other people; open it and check"
+		}
 		// Profile pages usually carry Open Graph metadata: the display name,
 		// bio and avatar are useful for matching the account to the subject.
 		if m := extract.ParseMeta(bodyText(resp)); m.Title != "" || m.Description != "" {
@@ -452,3 +456,8 @@ func isMissingTitle(body string) bool {
 	}
 	return false
 }
+
+var searchURL = regexp.MustCompile(`(?i)(/search\b|search\.php|searchpage|advancedsearch|[?&](q|query|keywords|inname|search)=)`)
+
+// isSearchURL reports whether a check address is a site search rather than a profile page.
+func isSearchURL(u string) bool { return searchURL.MatchString(u) }

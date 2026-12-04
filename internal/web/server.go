@@ -72,7 +72,7 @@ type Server struct {
 	cases    *caseStore
 	modules  []moduleInfo
 	siteCnt  int
-	tiers    map[string]int // username sites per depth: core, extended, all
+	tiers    map[string]int // username sites per strength level: quick, core, extended, wide, all
 	loopback bool
 	handler  http.Handler
 	img      *httpx.Client // fetches profile pictures for the image proxy
@@ -145,8 +145,8 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	}
 	s.siteCnt = built.SocialSites
 	s.tiers = map[string]int{}
-	for name, tier := range map[string]int{"core": 1, "extended": 2, "all": 3} {
-		if sm, err := social.New(social.Config{SitesFile: app.ResolveSites(cfg.Base.SitesFile), Tier: tier}); err == nil {
+	for i, name := range social.LevelNames {
+		if sm, err := social.New(social.Config{SitesFile: app.ResolveSites(cfg.Base.SitesFile), Tier: i + 1}); err == nil {
 			s.tiers[name] = sm.SiteCount()
 		}
 	}

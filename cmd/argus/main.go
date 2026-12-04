@@ -109,7 +109,7 @@ func run() int {
 		insecure   = flag.Bool("insecure", false, "skip TLS certificate verification")
 		sitesFile  = flag.String("sites", "", "custom site list in WhatsMyName JSON format")
 		categories = flag.String("categories", "", "restrict social sites to these categories (comma-separated)")
-		siteTier   = flag.String("site-tier", "all", "how many username sites to probe: core (about 1,100, quick), extended (about 3,200), all (about 10,600, default: nothing is left out)")
+		siteTier   = flag.String("site-tier", "all", "scan strength, how many username sites to probe: quick (about 480 most popular), core (about 1,100), extended (about 3,200), wide (about 5,400, adds non-forum sites), all (about 10,600, default: nothing is left out)")
 		verify     = flag.Bool("verify", false, "re-test hits with a random canary username to drop false positives")
 		derive     = flag.Bool("derive", false, "derive candidate usernames from the full name")
 		noPivot    = flag.Bool("no-pivot", false, "do not follow discovered emails/domains/IPs/usernames")
@@ -446,16 +446,8 @@ func readNotes(path string) string {
 	return string(b)
 }
 
-// parseTier maps -site-tier to the social module's tier numbers.
-func parseTier(s string) int {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "core", "1":
-		return 1
-	case "all", "3":
-		return 3
-	}
-	return 2
-}
+// parseTier maps -site-tier (a level name or number) to the social module's strength level.
+func parseTier(s string) int { return social.ParseLevel(s) }
 
 // runDoctor reports the optional tools and the data the binary found.
 func runDoctor() int {

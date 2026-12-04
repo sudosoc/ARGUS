@@ -106,13 +106,17 @@
     const tc = info.site_tiers || {};
     const nTier = (k, d) => UI.n(tc[k] || d);
     const tier = el("select", { name: "site_tier", id: "o_site_tier", "aria-label": "Username sites to probe" },
-      el("option", { value: "core", text: `Core · ${nTier("core", 1100)} sites · quick` }),
-      el("option", { value: "extended", text: `Extended · ${nTier("extended", 3200)} sites · faster pass` }),
-      el("option", { value: "all", text: `All · ${nTier("all", 10600)} sites · nothing left out (default)`, selected: "" }));
+      el("option", { value: "quick", text: `1 · Quick · ${nTier("quick", 480)} sites · the most popular` }),
+      el("option", { value: "core", text: `2 · Core · ${nTier("core", 1100)} sites · quick` }),
+      el("option", { value: "extended", text: `3 · Extended · ${nTier("extended", 3200)} sites · faster pass` }),
+      el("option", { value: "wide", text: `4 · Wide · ${nTier("wide", 5400)} sites · adds non-forum sites` }),
+      el("option", { value: "all", text: `5 · All · ${nTier("all", 10600)} sites · nothing left out (default)`, selected: "" }));
     const tierNote = el("small", { class: "tier-note" });
     const TIER_NOTES = {
+      quick: "Only the most visited platforms. Seconds to a minute; the fewest false leads, and the least coverage.",
       core: "Popular, well-maintained platforms. Minutes at most; the fewest false leads.",
       extended: "Adds the long tail of ordinary platforms. A faster pass when you are in a hurry.",
+      wide: "Adds thousands of template-based sites that are not forums (link pages, portfolios, small services). Slower; more leads to verify.",
       all: "Everything: adds thousands of template-based forums and small communities. Slowest (one request per site per username) and the most leads to verify.",
     };
     const showTier = () => { tierNote.textContent = TIER_NOTES[tier.value] || ""; };
@@ -167,7 +171,7 @@
       const o = JSON.parse(UI.store.get("opts", "null"));
       if (o) {
         for (const n of OPT_NAMES) if (typeof o[n] === "boolean") form.elements[n].checked = o[n];
-        if (["core", "extended", "all"].includes(o.site_tier)) form.elements["site_tier"].value = o.site_tier;
+        if (["quick", "core", "extended", "wide", "all"].includes(o.site_tier)) form.elements["site_tier"].value = o.site_tier;
         if (Array.isArray(o.mods) && o.mods.length) box.querySelectorAll('input[name="mod"]').forEach((c) => { c.checked = o.mods.includes(c.value); });
       }
     } catch (e) { /* ignore a corrupt saved value */ }

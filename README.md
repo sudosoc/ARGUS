@@ -262,7 +262,7 @@ Other flags worth knowing (`argus -h` lists all):
 | `-insecure` | skip TLS verification (use only for broken targets you are allowed to test) |
 | `-no-wayback` | skip the Internet Archive query in the domain module |
 | `-dork-engines`, `-dork-delay`, `-max-dorks` | dorking engines in order (default `brave,bing,duckduckgo,google`), per-engine delay (3s), dork cap (default 200; `-aggressive` 500) |
-| `-site-tier core\|extended\|all` | how deep into the username-site list to go (default `all`) |
+| `-site-tier quick\|core\|extended\|wide\|all` | scan strength: how deep into the username-site list to go (default `all`) |
 | `-selftest-sites` | validate every site signature, see *Reliability* |
 
 ## Inputs
@@ -386,9 +386,13 @@ The binary embeds one merged list of 10,600+ sites built from [WhatsMyName](http
 
 | `-site-tier` | Sites | Use |
 |---|---|---|
-| `core` | about 1,100 | quick checks; popular, well-maintained platforms |
-| `extended` (default) | about 3,200 | normal investigations |
-| `all` | about 10,600 | adds thousands of template-based forums and small communities; slow, more noise |
+| `quick` (1) | about 480 | the most visited platforms only; seconds, fewest false leads |
+| `core` (2) | about 1,100 | quick checks; popular, well-maintained platforms |
+| `extended` (3) | about 3,200 | normal investigations |
+| `wide` (4) | about 5,400 | adds template-based sites that are not forums (link pages, portfolios, small services) |
+| `all` (5, default) | about 10,600 | adds thousands of template-based forums and small communities; slow, more noise |
+
+Each level contains the one before it. Search endpoints (a site's "search for a user" page) are scored at most 45% and flagged, because they list names that merely contain the term.
 
 `-categories` accepts the platform categories and Maigret's tags (`coding`, `gaming`, `forum`, `ru`…). `-sites FILE` loads your own list (WhatsMyName JSON, a bare array, or `.gz`); a `sites.json` in the data directory (`$ARGUS_DATA`, `$XDG_DATA_HOME/argus`, `~/.local/share/argus`, `/usr/local/share/argus`) overrides the embedded list.
 
