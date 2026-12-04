@@ -15,13 +15,14 @@ import (
 
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 )
 
 const maxPhotos = 1000
 
 var (
 	imageKeys     = []string{"avatar", "photo", "picture"}
-	notPortrait   = regexp.MustCompile(`(?i)(logo|favicon|sprite|banner|placeholder|blank|default|no[-_]?avatar|no-title|missing\.|open-?graph|og-image|letter_avatar|noimage|avatar-other|identicon|share\.png|/og/|social[-_]?share|twitter[-_]?card|user-default|/users/thumbs/|tile|icon-\d|/icons?/|\.svg(\?|$)|\.ico(\?|$))`)
+	notPortrait   = pagecheck.NotPortrait
 	profileImgURL = regexp.MustCompile(`(?i)(avatar|profile|user|photo|picture|portrait|pfp|userpic|member|people|account|headshot|gravatar)`)
 )
 

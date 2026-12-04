@@ -280,3 +280,26 @@ func TestSameBioAndLocationLinksAccounts(t *testing.T) {
 		t.Fatalf("expected the two accounts with the same bio to merge, the third to stay apart: %+v", res.Identities)
 	}
 }
+
+// P1 backstop: whatever a collector read, a generic page's title is not a name and a site logo is not a picture.
+func TestGenericNamesAndLogosAreDroppedBeforeResolving(t *testing.T) {
+	fs := []models.Finding{
+		{Module: "profilecard", Source: "Bandcamp profile card", Status: models.StatusFound, URL: "https://x.bandcamp.com/",
+			Record: &models.Record{Platform: "Bandcamp", Name: "Signup", Self: true, Usernames: []string{"bandcamp:x"}}},
+		{Module: "profilecard", Source: "Twitch profile card", Status: models.StatusFound, URL: "https://www.twitch.tv/x",
+			Record: &models.Record{Platform: "Twitch", Name: "Layla Hassan", Photo: "https://static-cdn.jtvnw.net/ttv-static/metadata/twitch_logo3.jpg", Self: true, Usernames: []string{"twitch:x"}}},
+	}
+	res := ResolveFindings(fs, models.Target{Username: "x"}, nil)
+	for _, id := range res.Identities {
+		for _, n := range id.Names {
+			if n.Value == "Signup" {
+				t.Errorf("a generic title became a name: %+v", id.Names)
+			}
+		}
+		for _, ph := range id.Photos {
+			if strings.Contains(ph, "twitch_logo") {
+				t.Errorf("a logo kept as a picture: %v", id.Photos)
+			}
+		}
+	}
+}

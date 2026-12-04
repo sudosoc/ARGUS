@@ -14,6 +14,7 @@ import (
 	"github.com/sudosoc/argus/internal/engine"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 )
 
 // maxEnrich is how many discovered accounts are read per run (one page each).
@@ -111,6 +112,9 @@ func enrich(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(
 // looksLikeProfile rejects sign-in pages, challenges and "no such user" pages that answer 200: the page must mention the
 // handle and its title and description must not read as an error or a login.
 func looksLikeProfile(cd card, doc, handle, site string) bool {
+	if pagecheck.Page(doc, site) != pagecheck.OK {
+		return false
+	}
 	if notAProfile.MatchString(cd.Name) || (len(cd.Bio) < 200 && notAProfile.MatchString(cd.Bio)) {
 		return false
 	}

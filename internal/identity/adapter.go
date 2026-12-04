@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 )
 
 // ResolveFindings turns every person-like finding into a Record, attaches the
@@ -33,6 +34,13 @@ func ResolveFindings(findings []models.Finding, t models.Target, photos []models
 		rec, ok := RecordFromFinding(f, a)
 		if !ok {
 			continue
+		}
+		// backstop: whatever a collector read, a generic page's title is not a name and a site logo is not a face
+		if rec.Name != "" && !pagecheck.PersonName(rec.Name, rec.Platform) {
+			rec.Name = ""
+		}
+		if rec.Photo != "" && pagecheck.Brand(rec.Photo, rec.URL) {
+			rec.Photo = ""
 		}
 		in := Input{Rec: rec, Source: f.Module + ": " + f.Source}
 		if h, ok := hashes[rec.Photo]; ok {

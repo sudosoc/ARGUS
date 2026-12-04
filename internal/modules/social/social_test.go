@@ -344,3 +344,53 @@ func TestIsMissingTitle(t *testing.T) {
 		t.Error("a normal profile title must not read as missing")
 	}
 }
+
+// P1: a site whose signature cannot tell a profile from its own sign-up/landing page (status-only check) must not report
+// the account as found, and the platform's logo is never kept as the account's avatar.
+func TestGenericPagesAreNotFoundAccounts(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile("../../pagecheck/testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/signup/"):
+			_, _ = w.Write([]byte(read("replit_signup.html")))
+		case strings.HasPrefix(r.URL.Path, "/landing/"):
+			_, _ = w.Write([]byte(read("taplink_landing.html")))
+		case strings.HasPrefix(r.URL.Path, "/real/"):
+			_, _ = w.Write([]byte(read("profile_ok.html")))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	list := `[{"name":"Signup","uri_check":"` + srv.URL + `/signup/{account}","e_code":200,"m_code":404},
+	 {"name":"Landing","uri_check":"` + srv.URL + `/landing/{account}","e_code":200,"m_code":404},
+	 {"name":"Real","uri_check":"` + srv.URL + `/real/{account}","e_code":200,"m_code":404}]`
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte(list), 0o600)
+	sm, err := New(Config{SitesFile: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	got := map[string]models.Finding{}
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "sudosoc"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { mu.Lock(); got[f.Source] = f; mu.Unlock() }); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Signup", "Landing"} {
+		if got[s].Status != models.StatusNotFound {
+			t.Errorf("%s: a sign-up or landing page is not an account: %+v", s, got[s])
+		}
+	}
+	if got["Real"].Status != models.StatusFound {
+		t.Errorf("a real profile must still be found: %+v", got["Real"])
+	}
+}

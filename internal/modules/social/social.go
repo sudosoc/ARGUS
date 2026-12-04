@@ -23,6 +23,7 @@ import (
 	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/scanner"
 	"github.com/sudosoc/argus/internal/util"
 )
@@ -250,6 +251,16 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 				conf = minF(conf+0.05, 0.95)
 			}
 		}
+		// A 200 page that is really a sign-up, log-in, landing, parked or "no such account" page is not a profile,
+		// whatever the site's signature says; a site with its own positive marker is trusted for landing copy only.
+		if r := pagecheck.Page(bodyText(resp), site.Name); r != pagecheck.OK && (!site.hasMarker() || r == pagecheck.Signup || r == pagecheck.Login || r == pagecheck.Missing || r == pagecheck.Parked) {
+			f := base
+			f.Status = models.StatusNotFound
+			f.Details = map[string]string{"reason": "the page is a " + string(r) + ", not a profile"}
+			rec(site, user, "rejected: "+string(r), resp.StatusCode, base.URL)
+			emit(f)
+			return false
+		}
 		f := base
 		f.Status = models.StatusFound
 		f.Confidence = conf
@@ -268,7 +279,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 			if m.Description != "" {
 				f.Details["description"] = util.Clip(m.Description, 220)
 			}
-			if m.OGImage != "" {
+			if m.OGImage != "" && !pagecheck.Brand(m.OGImage, base.URL) {
 				f.Details["avatar"] = util.Clip(m.OGImage, 300)
 			}
 		}

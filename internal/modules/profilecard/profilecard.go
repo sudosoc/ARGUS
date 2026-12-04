@@ -27,6 +27,7 @@ import (
 	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/scanner"
 )
 
@@ -223,6 +224,16 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 		return f
 	}
 	doc := string(pg.Body)
+	// sign-up, log-in, landing, parked and soft-404 pages answer 200 for any handle: nothing may be read from them
+	if r := pagecheck.Page(doc, sp.name); r != pagecheck.OK {
+		f.Details["access"] = fetch.NotFound
+		if r == pagecheck.Wall {
+			f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" sent a "+string(r)+": nothing can be read (the account may exist)", fetch.Challenge
+			return f
+		}
+		f.Status, f.Details["reason"] = models.StatusNotFound, "the page is a "+string(r)+", not a profile"
+		return f
+	}
 	cd := tidy(sp.parse(doc, handle), sp)
 	if cd.empty() || isWall(sp, cd, doc) {
 		f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)", fetch.SignIn
@@ -272,8 +283,11 @@ func tidy(cd card, sp spec) card {
 	}
 	cd.Bio = strings.TrimSpace(html.UnescapeString(cd.Bio))
 	cd.Photo = strings.TrimSpace(html.UnescapeString(cd.Photo))
-	if cd.Photo != "" && !strings.HasPrefix(cd.Photo, "http") {
-		cd.Photo = ""
+	if cd.Photo != "" && (!strings.HasPrefix(cd.Photo, "http") || pagecheck.Brand(cd.Photo, "")) {
+		cd.Photo = "" // the site's own logo or default artwork is not the person's picture
+	}
+	if cd.Name != "" && !pagecheck.PersonName(cd.Name, sp.name) {
+		cd.Name = "" // "Sign Up", "Login", the site's name … are not a person's name
 	}
 	if cd.Handle == "" {
 		cd.Handle = ""
