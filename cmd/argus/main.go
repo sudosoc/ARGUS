@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -37,7 +38,21 @@ import (
 	"github.com/sudosoc/argus/internal/web"
 )
 
-func main() { os.Exit(run()) }
+func main() {
+	log.SetOutput(quietLog{os.Stderr})
+	os.Exit(run())
+}
+
+// quietLog drops the Go HTTP/2 client's own complaints about frame types it does not know (some CDNs send them);
+// they are harmless and drown the scan output. Everything else on the standard logger is passed through.
+type quietLog struct{ w *os.File }
+
+func (q quietLog) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), "unhandled response frame type") {
+		return len(p), nil
+	}
+	return q.w.Write(p)
+}
 
 func run() int {
 	def := app.Defaults()

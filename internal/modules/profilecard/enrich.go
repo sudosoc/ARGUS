@@ -99,7 +99,7 @@ func enrich(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(
 			f := models.Finding{Source: j.site + " profile card", Category: "profile", URL: j.page, Confidence: 0.55, Details: map[string]string{"account": j.handle, "found by": "the username scan"}}
 			f.Evidence = append(f.Evidence, ev)
 			f = build(f, sp, j.handle, cd)
-			followLinks(cctx, c, &f, sp, j.handle, dedupe(cd.Links))
+			followLinks(cctx, c, &f, sp, j.handle, ownLinks(dedupe(cd.Links), f.URL, sp.name))
 			mu.Lock()
 			emit(f)
 			mu.Unlock()

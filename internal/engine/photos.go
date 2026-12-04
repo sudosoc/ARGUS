@@ -21,7 +21,7 @@ const maxPhotos = 1000
 
 var (
 	imageKeys     = []string{"avatar", "photo", "picture"}
-	notPortrait   = regexp.MustCompile(`(?i)(logo|favicon|sprite|banner|placeholder|blank|default|no[-_]?avatar|no-title|missing\.|open-?graph|og-image|user-default|/users/thumbs/|tile|icon-\d|/icons?/|\.svg(\?|$)|\.ico(\?|$))`)
+	notPortrait   = regexp.MustCompile(`(?i)(logo|favicon|sprite|banner|placeholder|blank|default|no[-_]?avatar|no-title|missing\.|open-?graph|og-image|letter_avatar|share\.png|/og/|social[-_]?share|twitter[-_]?card|user-default|/users/thumbs/|tile|icon-\d|/icons?/|\.svg(\?|$)|\.ico(\?|$))`)
 	profileImgURL = regexp.MustCompile(`(?i)(avatar|profile|user|photo|picture|portrait|pfp|userpic|member|people|account|headshot|gravatar)`)
 )
 
@@ -203,14 +203,21 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 			continue
 		}
 		found++
+		conf := 0.85
+		caveat := "stock images, memes and default avatars also repeat; open the images to confirm it is a real photo"
+		if len(sources) > 6 {
+			// one person rarely has the same picture on this many unrelated sites; a shared default, stock or brand image is likelier
+			conf = 0.4
+			caveat = fmt.Sprintf("the same picture on %d sources is more likely a shared default, stock or brand image than one person: confidence lowered", len(sources))
+		}
 		f := models.Finding{
 			Module: "photos", Source: fmt.Sprintf("Same profile picture on %d sources", len(sources)), Category: "photo",
-			URL: urls[0], Status: models.StatusFound, Confidence: 0.85, Timestamp: time.Now().UTC(),
+			URL: urls[0], Status: models.StatusFound, Confidence: conf, Timestamp: time.Now().UTC(),
 			Details: map[string]string{
 				"sources": strings.Join(sources, " | "),
 				"images":  strings.Join(urls, " | "),
 				"why":     "visually identical pictures (perceptual hash match) are rarely coincidence: the accounts above very likely belong to the same person",
-				"caveat":  "stock images, memes and default avatars also repeat; open the images to confirm it is a real photo",
+				"caveat":  caveat,
 			},
 		}
 		rep.Findings = append(rep.Findings, f)
