@@ -730,3 +730,70 @@ func TestWeakSeed(t *testing.T) {
 		}
 	}
 }
+
+func TestHandleDomain(t *testing.T) {
+	tg := models.Target{Username: "sudosoc", Alias: "seif.s"}
+	for d, want := range map[string]bool{
+		"sudosoc.com": true, "www.sudosoc.com": true, "sudosoc.co.uk": true, "sudosoc-labs.io": true, "mail.sudosoc.com": true,
+		"gmail.com": false, "example.org": false, "soc.com": false, "sudo.com": false, "notsudosoc.com": true, "seif.com": false, "x": false,
+	} {
+		if got := handleDomain(d, tg); got != want {
+			t.Errorf("handleDomain(%q) = %v, want %v", d, got, want)
+		}
+	}
+	if handleDomain("abc.com", models.Target{Username: "abc"}) {
+		t.Error("a 3-letter handle is too short to tie a domain to it")
+	}
+}
+
+// P4: ceo@sudosoc.com was found (not confirmed) next to several candidates, and the domain sudosoc.com was never checked
+// because nothing is followed while the candidates are ambiguous. A domain named after the handle is followed as a lead; the
+// people-derived leads stay held back and are offered.
+func TestHandleNamedDomainIsFollowedAsALeadWhileAmbiguous(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	mk := func(src, name, email string, strong bool) models.Finding {
+		d := map[string]string{"handle": "sudosoc", "public email": email, "name": name}
+		return models.Finding{Source: src, Category: "profile", Status: models.StatusFound, Confidence: 0.9, Details: d,
+			Entities: []models.Entity{{Type: models.EntEmail, Value: email, Strong: strong}}}
+	}
+	dom := &fake{name: "domain", can: func(t models.Target) bool { return t.Domain != "" },
+		run: func(t models.Target, emit func(models.Finding)) {
+			emit(models.Finding{Source: "WHOIS / RDAP", Category: "domain", Status: models.StatusFound, Confidence: 0.9, Details: map[string]string{"domain": t.Domain}})
+		}}
+	foot := &fake{name: "footprint", can: func(t models.Target) bool { return t.Email != "" }}
+	e := New(Config{Pivot: true}, c)
+	e.Register(&fake{name: "profiles", can: func(t models.Target) bool { return t.Username != "" },
+		run: func(_ models.Target, emit func(models.Finding)) {
+			emit(mk("GitHub profile", "Seif Alsayed", "ceo@sudosoc.com", false)) // not confirmed, but its domain is the handle
+			emit(mk("npm maintainer", "Sam Other", "sam@other.example", true))
+			emit(mk("Docker Hub profile", "Pat Third", "pat@third.example", true))
+		}})
+	e.Register(dom)
+	e.Register(foot)
+	rep, err := e.Run(context.Background(), models.Target{Username: "sudosoc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dom.seen) != 1 || dom.seen[0].Domain != "sudosoc.com" {
+		t.Fatalf("the domain named after the handle must be checked once: %+v", dom.seen)
+	}
+	if len(foot.seen) != 0 {
+		t.Fatalf("e-mails of ambiguous candidates must not be followed: %+v", foot.seen)
+	}
+	var labelled bool
+	for _, f := range rep.Findings {
+		if f.Source == "WHOIS / RDAP" && strings.Contains(f.Details["lead"], "named after the handle") && f.Via == "domain:sudosoc.com" {
+			labelled = true
+		}
+	}
+	if !labelled {
+		t.Error("what the lead produced must be labelled as a lead")
+	}
+	var offered bool
+	for _, s := range rep.Skipped {
+		offered = offered || (strings.HasPrefix(s, "pivot: offered") && strings.Contains(s, "sam@other.example"))
+	}
+	if !offered {
+		t.Errorf("the held-back leads are offered to the operator: %v", rep.Skipped)
+	}
+}

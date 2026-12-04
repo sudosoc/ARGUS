@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/identity"
+	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -60,6 +61,10 @@ func (e *Engine) pivotFilter(rep *models.Report) func(models.Entity) bool {
 		m := map[string]bool{}
 		for _, f := range id.Emails {
 			m[models.EntEmail+":"+strings.ToLower(f.Value)] = true
+			// the domain of a person's own e-mail belongs to that person as much as the e-mail does
+			if _, d, ok := strings.Cut(strings.ToLower(f.Value), "@"); ok && !intel.IsFreeMail(d) && !intel.IsDisposable(d) {
+				m[models.EntDomain+":"+d] = true
+			}
 		}
 		for _, f := range id.Usernames {
 			if _, h, ok := strings.Cut(f.Value, ":"); ok {

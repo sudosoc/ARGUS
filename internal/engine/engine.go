@@ -285,9 +285,26 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 		rep.Skipped = append(rep.Skipped, "pivot: not followed, the only input is a short or common username (add a name, e-mail or link to enable following)")
 	} else if e.cfg.Pivot {
 		seen := seedSeen(rep.Target)
+		heldBack := map[string]bool{}
+		flushHeld := func() {
+			if len(heldBack) > 0 {
+				var l []string
+				for k := range heldBack {
+					l = append(l, k)
+				}
+				sort.Strings(l)
+				if len(l) > 8 {
+					l = append(l[:8], fmt.Sprintf("and %d more", len(l)-8))
+				}
+				rep.Skipped = append(rep.Skipped, "pivot: offered, not followed (several people plausibly match, or the lead belongs to another candidate; choose a person or add details, then run it): "+strings.Join(l, ", "))
+			}
+		}
 		budget := e.cfg.MaxPivots
 		for depth := 0; depth < e.cfg.PivotDepth && budget > 0 && ctx.Err() == nil; depth++ {
-			ps := e.pivots(rep, seen, budget, e.pivotFilter(rep))
+			ps, held := e.pivots(rep, seen, budget, e.pivotFilter(rep))
+			for _, h := range held {
+				heldBack[h.Type+":"+h.Value] = true
+			}
 			if len(ps) == 0 {
 				break
 			}
@@ -304,9 +321,21 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 					continue
 				}
 				budget--
+				from := len(rep.Findings)
 				e.runTarget(ctx, p.target, pm, p.via, rep)
+				if p.lead != "" { // say on every finding of this run that it was followed as a lead, not as a confirmed fact about the person
+					for i := from; i < len(rep.Findings); i++ {
+						if rep.Findings[i].Via == p.via {
+							if rep.Findings[i].Details == nil {
+								rep.Findings[i].Details = map[string]string{}
+							}
+							rep.Findings[i].Details["lead"] = p.lead
+						}
+					}
+				}
 			}
 		}
+		flushHeld()
 	}
 
 	e.enrichStage(ctx, rep)
@@ -561,6 +590,7 @@ type pivot struct {
 	target  models.Target
 	modules []string
 	via     string
+	lead    string // why it is followed as a lead rather than as a fact about the chosen person ("" = an ordinary pivot)
 }
 
 // seedSeen marks the identifiers the operator supplied as already investigated.
@@ -597,33 +627,83 @@ func weakSeed(t models.Target) bool {
 	return true
 }
 
-// pivots picks the strongest not-yet-followed entities found so far and marks
-// them seen. A strong e-mail on a non-public domain also yields that domain.
-func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) []pivot {
+// handleDomain reports whether the registrable name of a domain is the typed handle ("sudosoc.com" for sudosoc): a domain
+// named after the handle is a lead worth a look even while it is not known which candidate owns it.
+func handleDomain(domain string, t models.Target) bool {
+	labels := strings.Split(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(domain)), "www."), ".")
+	n := len(labels)
+	if n < 2 {
+		return false
+	}
+	name := labels[n-2]
+	if n >= 3 && len(labels[n-1]) == 2 && len(labels[n-2]) <= 3 {
+		name = labels[n-3]
+	}
+	norm := func(x string) string {
+		var b strings.Builder
+		for _, r := range strings.ToLower(x) {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				b.WriteRune(r)
+			}
+		}
+		return b.String()
+	}
+	name = norm(name)
+	for _, h := range t.Usernames() {
+		h = norm(h)
+		if len(h) < 4 || name == "" {
+			continue
+		}
+		if name == h || (len(h) >= 6 && strings.Contains(name, h)) {
+			return true
+		}
+	}
+	return false
+}
+
+// pivots picks the strongest not-yet-followed entities found so far and marks them seen. A strong e-mail on a non-public
+// domain also yields that domain, and so does any e-mail (strong or not) whose domain is named after the typed handle; such a
+// domain is followed as a lead even when the identity filter holds the candidates back, because a domain check reads the domain,
+// not a person. Strong leads the filter refused are returned as held so they can be offered to the operator.
+func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) ([]pivot, []models.Entity) {
 	byType := map[string][]models.Entity{}
+	var held []models.Entity
+	leadOf := map[string]string{}
 	add := func(ent models.Entity) {
-		if len(pivotModules[ent.Type]) == 0 || !allow(ent) {
+		if len(pivotModules[ent.Type]) == 0 {
 			return
 		}
 		k := ent.Type + ":" + strings.ToLower(ent.Value)
 		if seen[k] {
 			return
 		}
+		if !allow(ent) {
+			if ent.Type == models.EntDomain && handleDomain(ent.Value, rep.Target) {
+				leadOf[k] = "a domain named after the handle you typed; followed as a lead, it may belong to someone else"
+			} else {
+				held = append(held, ent)
+				return
+			}
+		}
 		seen[k] = true
 		byType[ent.Type] = append(byType[ent.Type], ent)
 	}
 	for _, ent := range collectEntities(rep) {
+		if ent.Type == models.EntEmail {
+			if _, d, ok := strings.Cut(ent.Value, "@"); ok && !intel.IsFreeMail(d) && !intel.IsDisposable(d) && (ent.Strong || handleDomain(d, rep.Target)) {
+				if nd, ok := intel.NormalizeDomain(d); ok {
+					dom := models.Entity{Type: models.EntDomain, Value: nd, Strong: true, Source: "e-mail domain of " + ent.Value}
+					if !ent.Strong {
+						leadOf[models.EntDomain+":"+strings.ToLower(nd)] = "a domain named after the handle you typed, from an e-mail that is not confirmed; followed as a lead"
+					}
+					add(dom)
+				}
+			}
+		}
 		if !ent.Strong {
 			continue
 		}
 		add(ent)
-		if ent.Type == models.EntEmail {
-			if _, d, ok := strings.Cut(ent.Value, "@"); ok && !intel.IsFreeMail(d) && !intel.IsDisposable(d) {
-				if nd, ok := intel.NormalizeDomain(d); ok {
-					add(models.Entity{Type: models.EntDomain, Value: nd, Strong: true, Source: "e-mail domain of " + ent.Value})
-				}
-			}
-		}
 	}
 
 	var out []pivot
@@ -631,7 +711,7 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 	for _, typ := range []string{models.EntEmail, models.EntDomain, models.EntIP, models.EntUsername} {
 		for _, ent := range byType[typ] {
 			if len(out) >= limit {
-				return out
+				return out, held
 			}
 			var nt models.Target
 			switch typ {
@@ -644,10 +724,10 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 			case models.EntUsername:
 				nt.Username = ent.Value
 			}
-			out = append(out, pivot{target: nt, modules: pivotModules[typ], via: typ + ":" + ent.Value})
+			out = append(out, pivot{target: nt, modules: pivotModules[typ], via: typ + ":" + ent.Value, lead: leadOf[typ+":"+strings.ToLower(ent.Value)]})
 		}
 	}
-	return out
+	return out, held
 }
 
 // collectEntities returns every distinct entity mentioned by the report's
