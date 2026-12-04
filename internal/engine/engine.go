@@ -26,6 +26,7 @@ import (
 	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/leads"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/plan"
 	"github.com/sudosoc/argus/internal/pool"
 	"github.com/sudosoc/argus/internal/scanner"
 )
@@ -278,7 +279,11 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	}
 	e.runTarget(ctx, t, mods, "", rep)
 
-	if e.cfg.Pivot {
+	if e.cfg.Pivot && weakSeed(t) {
+		// A short or common username alone says almost nothing about who is meant: following what its accounts declare
+		// would chase other people's e-mails, sites and handles. The leads stay in the report; they are just not followed.
+		rep.Skipped = append(rep.Skipped, "pivot: not followed, the only input is a short or common username (add a name, e-mail or link to enable following)")
+	} else if e.cfg.Pivot {
 		seen := seedSeen(rep.Target)
 		budget := e.cfg.MaxPivots
 		for depth := 0; depth < e.cfg.PivotDepth && budget > 0 && ctx.Err() == nil; depth++ {
@@ -573,6 +578,23 @@ func seedSeen(t models.Target) map[string]bool {
 		mark(models.EntUsername, u)
 	}
 	return seen
+}
+
+// weakSeed is true when the only identifying input is a short or common username (or alias).
+func weakSeed(t models.Target) bool {
+	if t.FullName != "" || t.Email != "" || t.Phone != "" || t.Domain != "" || t.IP != "" || t.ASN != "" || t.Wallet != "" ||
+		t.Company != "" || t.Location != "" || t.Coords != "" || len(t.Files) > 0 {
+		return false
+	}
+	if t.Username == "" && t.Alias == "" {
+		return false
+	}
+	for _, n := range []string{t.Username, t.Alias} {
+		if n != "" && len(plan.UsernameWarnings(n)) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // pivots picks the strongest not-yet-followed entities found so far and marks

@@ -94,7 +94,7 @@ func builtinTools() []*Tool {
 			// (names, bios, pictures, linked accounts), not just "found" lines.
 			Name: "maigret", Binary: "maigret", Requires: []string{"username"}, Timeout: 30 * time.Minute,
 			ArgsDir: func(in Inputs, dir string) [][]string {
-				return [][]string{{"--no-color", "--no-progressbar", "--timeout", "10", "--retries", "1", "-n", "60",
+				return [][]string{{"--no-color", "--no-progressbar", "--timeout", "10", "--retries", "1", "-n", "60", "--no-recursion",
 					"-a", "--json", "ndjson", "--folderoutput", dir, in.Username}}
 			},
 			ParseDir: parseMaigretDir,

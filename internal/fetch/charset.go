@@ -13,10 +13,10 @@ import (
 
 var metaCharset = regexp.MustCompile(`(?i)<meta[^>]+charset\s*=\s*["']?\s*([A-Za-z0-9_\-]+)`)
 
-// toUTF8 converts a page served in another character set (windows-1251, Shift_JIS, …) to UTF-8, using the charset from
+// ToUTF8 converts a page served in another character set (windows-1251, Shift_JIS, …) to UTF-8, using the charset from
 // the Content-Type header or the first <meta>. Pages that are already valid UTF-8 are returned unchanged, and anything
 // that cannot be converted is left as served.
-func toUTF8(b []byte, contentType string) []byte {
+func ToUTF8(b []byte, contentType string) []byte {
 	if len(b) == 0 || utf8.Valid(b) {
 		return b
 	}
