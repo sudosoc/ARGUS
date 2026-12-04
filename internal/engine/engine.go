@@ -459,7 +459,7 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 				c.errors++
 				if len(failed) < maxFailures {
 					failed = append(failed, models.Failure{Module: f.Module, Source: f.Source, Via: f.Via,
-						Error: f.Details["error"]})
+						Error: f.Details["error"], Cause: models.CauseOf(f.Details["error"])})
 				}
 			}
 			positive := f.Status == models.StatusFound || f.Status == models.StatusUncertain

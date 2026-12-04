@@ -17,7 +17,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -85,6 +87,20 @@ type Client struct {
 	slots    chan struct{} // limits requests in flight; waiting here does not count against a request's timeout
 	follow   *http.Client
 	noFollow *http.Client
+	hosts    sync.Map // host -> chan struct{}: at most perHost requests to one site at once
+}
+
+// perHost bounds simultaneous requests to a single host. Many site definitions share one platform (forums, Discourse
+// communities, wikis); hammering it with dozens of probes at once is what turns a working site into a stream of 429s.
+const perHost = 6
+
+func (c *Client) hostSlot(raw string) chan struct{} {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	v, _ := c.hosts.LoadOrStore(strings.ToLower(u.Host), make(chan struct{}, perHost))
+	return v.(chan struct{})
 }
 
 // New builds a Client. It returns an error for malformed proxy URLs.
@@ -164,7 +180,19 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		return nil, ctx.Err()
 	}
 	for attempt := 0; ; attempt++ {
-		resp, err := c.once(ctx, req)
+		var resp *Response
+		var err error
+		if hs := c.hostSlot(req.URL); hs != nil {
+			select {
+			case hs <- struct{}{}:
+				resp, err = c.once(ctx, req)
+				<-hs
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		} else {
+			resp, err = c.once(ctx, req)
+		}
 
 		retryable := err != nil ||
 			resp.StatusCode == http.StatusTooManyRequests ||
@@ -178,6 +206,14 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 
 		backoff := time.Duration(1<<attempt)*400*time.Millisecond +
 			time.Duration(rand.Int64N(int64(300*time.Millisecond)))
+		if err == nil && resp.StatusCode == http.StatusTooManyRequests {
+			// a site that says how long to wait is obeyed (capped), otherwise a rate limit gets a longer pause than a network blip
+			if w := retryAfter(resp.Header); w > 0 {
+				backoff = w
+			} else {
+				backoff *= 3
+			}
+		}
 		t := time.NewTimer(backoff)
 		select {
 		case <-ctx.Done():
@@ -272,4 +308,16 @@ func limitedDial(d *net.Dialer, max int) func(ctx context.Context, network, addr
 		}
 		return d.DialContext(ctx, network, addr)
 	}
+}
+
+// retryAfter reads a Retry-After header given in seconds; it is capped so one slow site cannot stall a scan.
+func retryAfter(h http.Header) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After")))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	if n > 6 {
+		n = 6
+	}
+	return time.Duration(n) * time.Second
 }

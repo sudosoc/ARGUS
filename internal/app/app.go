@@ -73,8 +73,9 @@ type Options struct {
 	SitesFile  string
 	Categories []string
 	Verify     bool
-	SiteTier   int  // scan strength: 1 quick, 2 core, 3 extended, 4 wide, 5 all (the CLI and UI default); 0 = extended
-	AllSites   bool // ignore the list of sites disabled by -selftest-sites
+	SiteTier   int      // scan strength: 1 quick, 2 core, 3 extended, 4 wide, 5 all (the CLI and UI default); 0 = extended
+	AllSites   bool     // ignore the list of sites disabled by -selftest-sites
+	OnlySites  []string // check just these site names (re-run of the failed checks)
 
 	// dorks / footprint
 	NoWayback   bool // skip the Internet Archive query in the domain module
@@ -128,7 +129,7 @@ func Build(o Options) (*Built, error) {
 
 	socialMod, err := social.New(social.Config{
 		SitesFile: ResolveSites(o.SitesFile), Categories: o.Categories, Verify: o.Verify, Tier: o.SiteTier,
-		DisabledFile: disabledFile(o.AllSites),
+		DisabledFile: disabledFile(o.AllSites), OnlySites: o.OnlySites,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("social module: %w", err)

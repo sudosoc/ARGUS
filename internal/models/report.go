@@ -3,7 +3,10 @@
 
 package models
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Status is the outcome of a single check.
 type Status string
@@ -146,6 +149,65 @@ type Failure struct {
 	Source string `json:"source"`
 	Error  string `json:"error"`
 	Via    string `json:"via,omitempty"`
+	Cause  string `json:"cause,omitempty"` // what stopped the check (see CauseOf), so gaps can be grouped and the transient ones retried
+}
+
+// Causes a check can fail for. Transient ones are worth retrying; the others are the site's answer.
+const (
+	CauseTimeout     = "timeout"
+	CauseDNS         = "dns"
+	CauseTLS         = "tls"
+	CauseConnection  = "connection"
+	CauseRateLimited = "rate_limited"
+	CauseForbidden   = "forbidden"
+	CauseServer      = "server_error"
+	CauseBotCheck    = "bot_check"
+	CauseSignIn      = "sign_in"
+	CauseOther       = "other"
+)
+
+// CauseOf names why a check failed from the error text a module recorded.
+func CauseOf(err string) string {
+	e := strings.ToLower(err)
+	has := func(s ...string) bool {
+		for _, x := range s {
+			if strings.Contains(e, x) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("sign-in", "sign in", "without an account", "login required"):
+		return CauseSignIn
+	case has("bot check", "captcha", "challenge", "cloudflare", "access denied by"):
+		return CauseBotCheck
+	case has("too many requests", "rate limit", "rate-limit", "ratelimit", "429"):
+		return CauseRateLimited
+	case has("no such host", "dns", "lookup "):
+		return CauseDNS
+	case has("x509", "tls handshake", "tls:", "certificate"):
+		return CauseTLS
+	case has("timeout", "timed out", "deadline exceeded", "context deadline"):
+		return CauseTimeout
+	case has("connection refused", "connection reset", "eof", "broken pipe", "unreachable", "could not be reached", "connection"):
+		return CauseConnection
+	case has("http 5", "status 5", "502", "503", "504", "server error"):
+		return CauseServer
+	case has("blocked", "forbidden", "refused", "http 400", "http 401", "http 403", "http 451", "403"):
+		return CauseForbidden
+	}
+	return CauseOther
+}
+
+// Transient reports whether a cause usually passes by itself, so trying again later is reasonable.
+// A bot check or a sign-in wall is never retried: ARGUS does not get past them.
+func Transient(cause string) bool {
+	switch cause {
+	case CauseTimeout, CauseDNS, CauseConnection, CauseRateLimited, CauseServer:
+		return true
+	}
+	return false
 }
 
 // Integrity lets a report be verified later: Digest is the SHA-256 of the

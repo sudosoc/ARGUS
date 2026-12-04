@@ -36,7 +36,8 @@ Default avatars, logos and generated placeholders are filtered. Always open the 
 ## What can make a result missing
 
 - **Rate limits and blocks.** Recorded per check and shown as *coverage gaps*. A failed check is never reported as "not found".
-- **Connection-level failures** on username probes are retried once at low concurrency before being reported.
+- **Transient failures** (timeouts, DNS, dropped connections, HTTP 429 and 5xx) on username probes are retried once after a pause, at low concurrency; a `Retry-After` header is obeyed (up to 6 s) and no more than six requests to one host run at once. A bot check, a login wall or a 403 is the site's answer and is never retried or worked around.
+- **Every gap has a cause** (`timeout`, `dns`, `tls`, `connection`, `rate_limited`, `forbidden`, `server_error`, `bot_check`, `sign_in`, `other`). The Coverage view shows the counts per cause, marks the passing ones, hints that sites whose name does not resolve may be dead definitions, and offers **Retry failed checks only**: a new search that asks just those sites again for the same username (it is a separate case; the first one is not changed).
 - **Stale site signatures.** Run `argus -selftest-sites` periodically.
 - **Services that were offline** during the run (the Internet Archive and crt.sh are intermittently down).
 - **Search engines.** Google and DuckDuckGo usually block scrapers; Brave works best. Engines that block are skipped for the run.

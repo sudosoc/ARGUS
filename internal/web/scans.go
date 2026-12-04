@@ -174,6 +174,8 @@ type ScanRequest struct {
 	Derive     bool     `json:"derive"`
 	NoPivot    bool     `json:"no_pivot"`
 	Proxies    []string `json:"proxies"`
+	// RetrySites re-runs only these username sites (the checks that failed for a transient reason in an earlier run).
+	RetrySites []string `json:"retry_sites"`
 }
 
 var (
@@ -281,6 +283,13 @@ func (m *manager) prepare(req *ScanRequest) (models.Target, *app.Built, error) {
 	opts.NoPivot = req.NoPivot
 	opts.Aggressive = req.Aggressive
 	opts.Browser = req.Browser
+	if len(req.RetrySites) > 0 {
+		if len(req.RetrySites) > 20000 {
+			return probe, nil, errors.New("too many sites to retry")
+		}
+		opts.OnlySites = req.RetrySites
+		opts.AllSites = true // a retry names its sites; none is dropped by the tier or the disabled list
+	}
 	if len(req.Proxies) > 0 {
 		opts.Proxies = req.Proxies
 	}

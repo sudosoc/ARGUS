@@ -12,6 +12,16 @@
   // the site a failed check was reading, without the name of the collector's view of it
   const siteOf = (f) => (f.source || f.module || "unknown").replace(/ (profile card|public posts|posts|channel)$/i, "");
 
+  // what stopped a check: the cause the engine recorded, else read from the text (reports from before causes were recorded)
+  const CAUSE = { timeout: "timed out", dns: "name did not resolve", tls: "certificate / TLS error", connection: "connection failed", rate_limited: "rate limited",
+    forbidden: "refused (403)", server_error: "site error (5xx)", bot_check: "bot check", sign_in: "sign-in wall", other: "other error" };
+  const TRANSIENT = new Set(["timeout", "dns", "connection", "rate_limited", "server_error"]);
+  function causeOf(f) {
+    if (f.cause) return f.cause;
+    const k = kindOf(f.error);
+    return { "sign-in wall": "sign_in", "rate limited": "rate_limited", blocked: "forbidden", unreachable: "connection" }[k] || "other";
+  }
+
   function kindOf(error) {
     const e = (error || "").toLowerCase();
     if (/sign-in|sign in|without an account/.test(e)) return "sign-in wall";
@@ -23,7 +33,7 @@
 
   function tally(list) {
     const n = {};
-    for (const f of list) { const k = kindOf(f.error); n[k] = (n[k] || 0) + 1; }
+    for (const f of list) { const k = CAUSE[causeOf(f)]; n[k] = (n[k] || 0) + 1; }
     return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${UI.tr ? UI.tr(k) : k}: ${c}`).join(" · ");
   }
 
@@ -110,6 +120,30 @@
     // ---- gaps
     const gp = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("alert"), "Coverage gaps", el("span", { class: "count" + (fails.length ? " warn" : ""), text: String(fails.length) })));
     if (!fails.length) gp.append(el("p", { class: "hint", text: "Every check that ran completed." }));
+    if (fails.length) {
+      const byCause = {};
+      for (const f of fails) { const c = causeOf(f); byCause[c] = (byCause[c] || 0) + 1; }
+      const chips = el("div", { class: "chips gap-causes" });
+      for (const [c, n] of Object.entries(byCause).sort((a, b) => b[1] - a[1])) {
+        chips.append(el("span", { class: "tag " + (TRANSIENT.has(c) ? "mod" : "bad"), title: TRANSIENT.has(c) ? "Usually passes by itself: worth trying again" : "The site's answer: trying again will not change it" }, UI.n(n) + " ", el("span", { text: CAUSE[c] })));
+      }
+      gp.append(chips);
+      if (byCause.dns) gp.append(el("p", { class: "hint", text: "Sites whose name did not resolve may no longer exist: their definitions can be dead. Run argus -selftest-sites to switch dead ones off." }));
+      // only username-site checks that failed for a passing reason can be re-run on their own
+      const sites = [...new Set(fails.filter((f) => f.module === "social" && TRANSIENT.has(causeOf(f))).map((f) => f.source))];
+      const t = rep.target || {};
+      if (sites.length && (t.username || t.alias)) {
+        const btn = el("button", { type: "button", class: "btn", text: "Retry failed checks only (" + UI.n(sites.length) + " sites)" });
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify({ username: t.username || "", alias: t.alias || "", modules: ["social"], no_pivot: true, retry_sites: sites }) });
+            UI.openScan(s.id);
+          } catch (e) { UI.toast(e.message); btn.disabled = false; }
+        });
+        gp.append(el("div", { class: "gap-retry" }, btn, el("span", { class: "muted", text: "Starts a new search that asks only these sites again. Sign-in walls and bot checks are not retried." })));
+      }
+    }
     // one line per search (the question itself, then each followed lead); inside it a site that refused is listed once,
     // however many pages or collectors hit the same wall
     const bySearch = {};
@@ -118,7 +152,7 @@
       gp.append(lazyDetails([el("span", { class: "tag mod", text: via ? "followed lead" : "main search" }), via ? el("span", { class: "mono", text: via }) : null,
         el("b", { class: "num", text: UI.n(list.length) }), el("span", { class: "muted gap-why", text: tally(list) })], () => {
         const bySite = {};
-        for (const f of list) { const k = siteOf(f) + "\n" + kindOf(f.error); (bySite[k] = bySite[k] || []).push(f); }
+        for (const f of list) { const k = siteOf(f) + "\n" + CAUSE[causeOf(f)]; (bySite[k] = bySite[k] || []).push(f); }
         return Object.entries(bySite).sort((a, b) => b[1].length - a[1].length).map(([k, rows]) => {
           const [site, kind] = k.split("\n");
           return lazyDetails([el("b", { text: site }), el("span", { class: "tag bad", text: kind }),

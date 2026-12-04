@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/sudosoc/argus/internal/extract"
 	"github.com/sudosoc/argus/internal/fetch"
@@ -38,6 +39,8 @@ type Config struct {
 	DisabledFile string
 	// Tier is the scan strength level (see LevelQuick … LevelAll); 0 means extended.
 	Tier int
+	// OnlySites restricts the scan to these site names (the "retry the failed checks" run); empty = all.
+	OnlySites []string
 }
 
 // Scanner is the social-media username module.
@@ -66,6 +69,9 @@ func New(cfg Config) (*Scanner, error) {
 	maxTier := cfg.Tier
 	if maxTier <= 0 {
 		maxTier = LevelExtended
+	}
+	if len(cfg.OnlySites) > 0 {
+		maxTier = LevelAll // a retry names its sites; the strength level must not drop them
 	}
 	{
 		kept := sites[:0]
@@ -103,6 +109,19 @@ func New(cfg Config) (*Scanner, error) {
 			}
 		}
 		sites = filtered
+	}
+	if len(cfg.OnlySites) > 0 {
+		want := map[string]bool{}
+		for _, n := range cfg.OnlySites {
+			want[n] = true
+		}
+		kept := sites[:0]
+		for _, st := range sites {
+			if want[st.Name] {
+				kept = append(kept, st)
+			}
+		}
+		sites = kept
 	}
 	return &Scanner{cfg: cfg, sites: sites}, nil
 }
@@ -178,6 +197,11 @@ submit:
 	// congested link are usually transient. Retry just those, gently, and only
 	// report an error if they fail again.
 	if len(retry) > 0 && ctx.Err() == nil {
+		// Let rate limits cool down before the second look, then go gently.
+		select {
+		case <-ctx.Done():
+		case <-time.After(retryPause):
+		}
 		sem := make(chan struct{}, 12)
 		for _, j := range retry {
 			wg.Add(1)
@@ -200,6 +224,9 @@ submit:
 	}
 	return ctx.Err()
 }
+
+// retryPause is how long the second pass waits before it re-checks the transient failures.
+var retryPause = 3 * time.Second
 
 type retryJob struct {
 	site *Site
@@ -318,10 +345,15 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		rec(site, user, "found", resp.StatusCode, base.URL)
 		emit(f)
 	case vBlocked:
+		// Rate limits and server trouble pass; a bot check or login wall does not (and is never worked around).
+		why := blockedWhy(resp)
+		if !final && models.Transient(models.CauseOf(why)) {
+			return true
+		}
 		f := base
 		f.Status = models.StatusError
-		f.Details = map[string]string{"error": "blocked or rate-limited", "http_status": strconv.Itoa(resp.StatusCode)}
-		rec(site, user, "blocked or rate-limited", resp.StatusCode, base.URL)
+		f.Details = map[string]string{"error": why, "http_status": strconv.Itoa(resp.StatusCode)}
+		rec(site, user, why, resp.StatusCode, base.URL)
 		emit(f)
 	case vUnknown:
 		f := base
@@ -360,6 +392,21 @@ func probe(ctx context.Context, c *httpx.Client, site *Site, user string) (verdi
 		return vUnknown, nil, err
 	}
 	return classify(site, resp), resp, nil
+}
+
+// blockedWhy words a refused check so the cause can be read back from it (models.CauseOf).
+func blockedWhy(r *httpx.Response) string {
+	switch {
+	case r.StatusCode == 429:
+		return "blocked: too many requests (HTTP 429)"
+	case r.StatusCode >= 500:
+		return "blocked: server error (HTTP " + strconv.Itoa(r.StatusCode) + ")"
+	case isWall(bodyText(r)):
+		return "blocked by a bot check or login page"
+	case r.StatusCode == 403 || r.StatusCode == 401 || r.StatusCode == 451:
+		return "blocked: forbidden (HTTP " + strconv.Itoa(r.StatusCode) + ")"
+	}
+	return "blocked or rate-limited"
 }
 
 // classify applies the site's signatures to a response.

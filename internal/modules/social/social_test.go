@@ -276,6 +276,9 @@ func TestEmbeddedSitesAreWellFormed(t *testing.T) {
 }
 
 func TestScanKeepsTheFullTableOfOutcomes(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/found/"):
@@ -314,7 +317,7 @@ func TestScanKeepsTheFullTableOfOutcomes(t *testing.T) {
 			table = f.Details["output"]
 		}
 	}
-	for _, want := range []string{"Found\tbob\tfound\t200", "Absent\tbob\tnot found\t404", "Limited\tbob\tblocked or rate-limited\t429", "Odd\tbob\tinconclusive: the response matched no signature\t418"} {
+	for _, want := range []string{"Found\tbob\tfound\t200", "Absent\tbob\tnot found\t404", "Limited\tbob\tblocked: too many requests (HTTP 429)\t429", "Odd\tbob\tinconclusive: the response matched no signature\t418"} {
 		if !strings.Contains(table, want) {
 			t.Errorf("table lacks %q:\n%s", want, table)
 		}
@@ -477,5 +480,96 @@ func TestOneSiteWithSeveralDefinitionsIsReportedOnce(t *testing.T) {
 	}
 	if strings.Count(table, "the same profile as") != 3 {
 		t.Errorf("the other definitions stay visible in the table of checks:\n%s", table)
+	}
+}
+
+// scanSites runs the module over a one-off site list and returns every finding.
+func scanSites(t *testing.T, defs []string, cfg Config) []models.Finding {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join(defs, ",")+"]"), 0o600)
+	cfg.SitesFile = path
+	sm, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	var out []models.Finding
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) {
+		mu.Lock()
+		out = append(out, f)
+		mu.Unlock()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestRateLimitedChecksAreRetriedAndBotChecksAreNot(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		n := hits[r.URL.Path]
+		mu.Unlock()
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/flaky/"): // limited once, fine afterwards
+			if n == 1 {
+				w.WriteHeader(429)
+				return
+			}
+			w.WriteHeader(404)
+		case strings.HasPrefix(r.URL.Path, "/limited/"): // limited every time
+			w.WriteHeader(429)
+		case strings.HasPrefix(r.URL.Path, "/botcheck/"):
+			_, _ = w.Write([]byte(`<html><title>Just a moment...</title>Checking your browser</html>`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	def := func(n string) string {
+		return `{"name":"` + n + `","uri_check":"` + srv.URL + `/` + n + `/{account}","e_code":200,"e_string":"x","m_code":404}`
+	}
+	fs := scanSites(t, []string{def("flaky"), def("limited"), def("botcheck")}, Config{})
+	got := map[string]models.Finding{}
+	for _, f := range fs {
+		got[f.Source] = f
+	}
+	if f := got["flaky"]; f.Status != models.StatusNotFound {
+		t.Errorf("a rate limit that clears must end as a normal answer, got %s %v", f.Status, f.Details)
+	}
+	if f := got["limited"]; f.Status != models.StatusError || models.CauseOf(f.Details["error"]) != models.CauseRateLimited {
+		t.Errorf("a site that keeps limiting is a rate_limited gap, got %s %v", f.Status, f.Details)
+	}
+	if hits["/limited/bob"] != 2 {
+		t.Errorf("limited site: first pass plus one retry, got %d requests", hits["/limited/bob"])
+	}
+	if hits["/botcheck/bob"] != 1 {
+		t.Errorf("a bot check is never retried or worked around, got %d requests", hits["/botcheck/bob"])
+	}
+	if f := got["botcheck"]; models.CauseOf(f.Details["error"]) != models.CauseBotCheck {
+		t.Errorf("bot check cause: %v", f.Details)
+	}
+}
+
+func TestOnlySitesKeepsJustTheNamedSites(t *testing.T) {
+	defs := []string{`{"name":"A","uri_check":"http://a.invalid/{account}","e_code":200,"m_code":404}`,
+		`{"name":"B","uri_check":"http://b.invalid/{account}","e_code":200,"m_code":404}`}
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join(defs, ",")+"]"), 0o600)
+	sm, err := New(Config{SitesFile: path, OnlySites: []string{"B"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sm.SiteCount() != 1 || sm.sites[0].Name != "B" {
+		t.Errorf("only B expected, got %d", sm.SiteCount())
 	}
 }
