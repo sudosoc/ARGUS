@@ -49,7 +49,7 @@
   let cache = { key: "", list: [] };
   function filtered() {
     const S = UI.S;
-    const key = [S.id, S.rev, F.q, [...F.mods].join(), [...F.cats].join(), [...F.stats].join(), F.conf, F.sort, F.dir, F.group].join("|");
+    const key = [S.id, S.rev, F.q, [...F.mods].join(), [...F.cats].join(), [...F.stats].join(), F.conf, F.sort, F.dir, F.group, UI.unverified.shown() ? 1 : 0].join("|");
     if (cache.key === key) return cache.list;
     const q = F.q.trim().toLowerCase();
     const list = S.findings.filter((f) => {
@@ -57,6 +57,7 @@
       if (F.cats.size && !F.cats.has(f.category || "other")) return false;
       if (F.stats.size && !F.stats.has(f.status)) return false;
       if (f.confidence < F.conf) return false;
+      if (!UI.unverified.shown() && UI.unverified.is(f)) return false;
       return !q || haystack(f).includes(q);
     });
     const cmp = SORTS[F.sort];
@@ -223,11 +224,20 @@
       s.addEventListener("change", () => { onchange(s.value); F.page = 0; paint(); });
       return s;
     };
+    const unvToggle = () => {
+      const cb = el("input", { type: "checkbox", id: "fUnv" });
+      cb.checked = UI.unverified.shown();
+      cb.addEventListener("change", () => { UI.unverified.set(cb.checked); F.page = 0; UI.render(); });
+      const lab = el("label", { class: "inline", id: "fUnvLab", hidden: true, title: "Hits that could not be told apart from a page shown for any name, or that only matched a site search" },
+        cb, el("span", { text: "Show unverified hits" }), el("span", { class: "num", id: "fUnvN" }));
+      return lab;
+    };
     const tool = el("div", { class: "ftool" },
       el("div", { class: "searchbox grow" }, UI.icon("search"), q),
       facet("mods", "Collector", "layers"), facet("cats", "Category", "tag"), facet("stats", "Status", "check"),
       sel("fConf", "Minimum confidence", [["0", "Any confidence"], ["0.5", "≥ 50%"], ["0.7", "≥ 70%"], ["0.8", "≥ 80%"], ["0.9", "≥ 90%"]], (v) => (F.conf = parseFloat(v))),
       sel("fGroup", "Group by", [["none", "No grouping"], ["module", "Group by collector"], ["category", "Group by category"]], (v) => (F.group = v)),
+      unvToggle(),
       UI.btn("Export", { icon: "download", cls: "", title: "Export selected or filtered findings", on: (e) => exportMenu(e.currentTarget) }));
     const chips = el("div", { class: "fchips", id: "fChips", "aria-live": "polite" });
     const selbar = el("div", { class: "selbar", id: "fSelbar", hidden: true }, el("span", { id: "fSelText" }),
@@ -301,6 +311,12 @@
     // header controls reflect state
     $("fq").value = F.q;
     $("fConf").value = String(F.conf);
+    {
+      const n = UI.S.findings.filter((f) => UI.unverified.is(f) && (f.status === "found" || f.status === "uncertain")).length;
+      $("fUnvLab").hidden = n === 0;
+      $("fUnvN").textContent = " (" + UI.n(n) + ")";
+      $("fUnv").checked = UI.unverified.shown();
+    }
     $("fGroup").value = F.group;
     for (const b of document.querySelectorAll(".facet-btn")) {
       const n = F[b.dataset.kind].size;

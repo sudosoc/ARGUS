@@ -68,6 +68,13 @@ window.UI = window.UI || {};
     get(k, d) { try { const v = localStorage.getItem("argus_" + k); return v === null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem("argus_" + k, v); } catch (e) { /* private mode */ } },
   };
+  // Hits the collector itself marks as unverified (a status-code-only match whose control check failed, a site search,
+  // a page that matched neither signature). They are kept in the case, but hidden from the lists until asked for.
+  UI.unverified = {
+    is: (f) => !!(f && f.details && f.details.unverified === "yes"),
+    shown: () => UI.store.get("show_unverified", "0") === "1",
+    set: (v) => UI.store.set("show_unverified", v ? "1" : "0"),
+  };
   // sessionStorage remembers the open case across a reload of this tab only.
   UI.session = {
     get(k) { try { return sessionStorage.getItem("argus_" + k); } catch (e) { return null; } },

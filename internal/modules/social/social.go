@@ -132,6 +132,19 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		table = append(table, site.Name+"\t"+user+"\t"+outcome+"\t"+strconv.Itoa(code)+"\t"+link)
 		tblMu.Unlock()
 	}
+	// Several definitions can describe one site (Peoople has one per profile kind): the same profile is reported once.
+	var famMu sync.Mutex
+	famSeen := map[string]string{}
+	claim := func(site *Site, user string) string {
+		k := familyKey(site, user)
+		famMu.Lock()
+		defer famMu.Unlock()
+		if first, dup := famSeen[k]; dup {
+			return first
+		}
+		famSeen[k] = site.Name
+		return ""
+	}
 	report := func() {
 		n := int(done.Add(1))
 		if d.Progress != nil {
@@ -147,7 +160,7 @@ submit:
 			err := d.Pool.Submit(ctx, func() {
 				defer wg.Done()
 				defer report()
-				if s.check(ctx, d.HTTP, site, user, emit, false, rec) {
+				if s.check(ctx, d.HTTP, site, user, emit, false, rec, claim) {
 					retryMu.Lock()
 					retry = append(retry, retryJob{site, user})
 					retryMu.Unlock()
@@ -171,7 +184,7 @@ submit:
 			sem <- struct{}{}
 			go func() {
 				defer func() { <-sem; wg.Done() }()
-				s.check(ctx, d.HTTP, j.site, j.user, emit, true, rec)
+				s.check(ctx, d.HTTP, j.site, j.user, emit, true, rec, claim)
 			}()
 		}
 		wg.Wait()
@@ -205,7 +218,7 @@ const (
 // check probes one site for one username and emits the outcome. When final is
 // false, a connection-level failure is not reported: check returns true so the
 // caller can retry it later.
-func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string)) (retry bool) {
+func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string), claim func(*Site, string) string) (retry bool) {
 	if ctx.Err() != nil || !site.applicable(user) {
 		return false
 	}
@@ -230,10 +243,15 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 	switch v {
 	case vPresent:
 		conf := 0.6 // status code alone
+		state := "status code only"
 		if site.hasMarker() {
 			conf = 0.9 // positive content marker as well
+			state = "content marker"
 		}
-		if s.cfg.Verify {
+		// A signature that is only a status code cannot tell a profile from a site that answers 200 for any name (forum
+		// templates, soft 404s). Those hits are always checked with a random username: if the site also "finds" that,
+		// the hit is rejected. Sites with their own content marker are checked only when the operator asked (-verify).
+		if s.cfg.Verify || !site.hasMarker() {
 			canary := randomCanary()
 			cv, _, cerr := probe(ctx, c, site, canary)
 			switch {
@@ -249,6 +267,13 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 				return false
 			case cerr == nil && cv == vAbsent:
 				conf = minF(conf+0.05, 0.95)
+				state = "confirmed: a random username is absent on this site"
+			default:
+				// the control request failed or was inconclusive: keep the hit, but say it is unverified
+				if !site.hasMarker() {
+					conf = minF(conf, 0.4)
+					state = "unverified: status code only, the control check was inconclusive"
+				}
 			}
 		}
 		// A 200 page that is really a sign-up, log-in, landing, parked or "no such account" page is not a profile,
@@ -261,10 +286,17 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 			emit(f)
 			return false
 		}
+		if first := claim(site, user); first != "" {
+			rec(site, user, "found (the same profile as "+first+", reported once)", resp.StatusCode, base.URL)
+			return false
+		}
 		f := base
 		f.Status = models.StatusFound
 		f.Confidence = conf
-		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode)}
+		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "verification": state}
+		if strings.HasPrefix(state, "unverified") {
+			f.Details["unverified"] = "yes"
+		}
 		if isSearchURL(f.URL) {
 			// a search endpoint lists names that contain the term, so a hit may be someone else with a similar name
 			f.Confidence = minF(conf, 0.45)
@@ -295,7 +327,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		f := base
 		f.Status = models.StatusUncertain
 		f.Confidence = 0.3
-		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "note": "response matched no known signature"}
+		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "note": "response matched no known signature", "unverified": "yes", "verification": "unverified: the page matched neither the found nor the missing signature"}
 		// Only surfaced when the status is a success code; other statuses are noise.
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			emit(f)
@@ -472,3 +504,34 @@ var searchURL = regexp.MustCompile(`(?i)(/search\b|search\.php|searchpage|advanc
 
 // isSearchURL reports whether a check address is a site search rather than a profile page.
 func isSearchURL(u string) bool { return searchURL.MatchString(u) }
+
+// baseName drops a trailing "(kind)" from a site's name: "Peoople (Star)" and "Peoople (Creator)" are one site.
+func baseName(n string) string {
+	if i := strings.Index(n, " ("); i > 0 && strings.HasSuffix(n, ")") {
+		return strings.TrimSpace(n[:i])
+	}
+	return strings.TrimSpace(n)
+}
+
+// registrableHost reduces an address to the last two host labels (three for co.uk style endings).
+func registrableHost(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	h := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	parts := strings.Split(h, ".")
+	n := len(parts)
+	switch {
+	case n <= 2:
+		return h
+	case len(parts[n-1]) == 2 && len(parts[n-2]) <= 3:
+		return strings.Join(parts[n-3:], ".")
+	}
+	return strings.Join(parts[n-2:], ".")
+}
+
+// familyKey identifies "the same account on the same site" across the several definitions one site may have.
+func familyKey(site *Site, user string) string {
+	return strings.ToLower(baseName(site.Name)) + "|" + registrableHost(site.prettyURL(user)) + "|" + strings.ToLower(user)
+}

@@ -24,7 +24,7 @@
 
   const potentialList = (M) => M.hits.filter((f) => f.status === "uncertain" || (f.status === "found" && f.confidence < 0.6));
   const potential = { id: "potential", label: "Potential findings", icon: "uncertain", count: (M) => potentialList(M).length,
-    render(page, M) { page.append(K.hint("Leads that might belong to someone else: a handle match without a content marker, a name match, a search-engine hit. Verify each before relying on it."), K.findings("Potential findings", "uncertain", potentialList(M), { empty: "No tentative findings." })); } };
+    render(page, M) { page.append(K.unverifiedBar(M), K.hint("Leads that might belong to someone else: a handle match without a content marker, a name match, a search-engine hit. Verify each before relying on it."), K.findings("Potential findings", "uncertain", potentialList(M), { empty: "No tentative findings." })); } };
 
   const corrList = (M) => {
     const strong = new Map();

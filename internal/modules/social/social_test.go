@@ -361,7 +361,7 @@ func TestGenericPagesAreNotFoundAccounts(t *testing.T) {
 			_, _ = w.Write([]byte(read("replit_signup.html")))
 		case strings.HasPrefix(r.URL.Path, "/landing/"):
 			_, _ = w.Write([]byte(read("taplink_landing.html")))
-		case strings.HasPrefix(r.URL.Path, "/real/"):
+		case r.URL.Path == "/real/sudosoc": // only the real name has a page; a random one is a 404
 			_, _ = w.Write([]byte(read("profile_ok.html")))
 		default:
 			w.WriteHeader(404)
@@ -392,5 +392,90 @@ func TestGenericPagesAreNotFoundAccounts(t *testing.T) {
 	}
 	if got["Real"].Status != models.StatusFound {
 		t.Errorf("a real profile must still be found: %+v", got["Real"])
+	}
+}
+
+// P2: a status-only signature on a site that answers 200 for any name (typical forum template) is rejected by the
+// automatic control check; the same site with a real answer is kept and marked as confirmed.
+func TestStatusOnlyHitsAreCheckedWithARandomName(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/anything/"):
+			_, _ = w.Write([]byte("<html><title>Member list</title>welcome</html>")) // 200 for every name
+		case r.URL.Path == "/strict/bob":
+			_, _ = w.Write([]byte("<html><title>bob</title>bob's page</html>"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	list := `[{"name":"Forum Template","uri_check":"` + srv.URL + `/anything/{account}","e_code":200,"m_code":404,"tags":["forum"]},
+	 {"name":"Strict","uri_check":"` + srv.URL + `/strict/{account}","e_code":200,"m_code":404}]`
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte(list), 0o600)
+	sm, err := New(Config{SitesFile: path, Tier: LevelAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	got := map[string]models.Finding{}
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { mu.Lock(); got[f.Source] = f; mu.Unlock() }); err != nil {
+		t.Fatal(err)
+	}
+	if f := got["Forum Template"]; f.Status != models.StatusNotFound {
+		t.Errorf("a site that answers 200 for any name must not give a hit: %+v", f)
+	}
+	f := got["Strict"]
+	if f.Status != models.StatusFound || !strings.HasPrefix(f.Details["verification"], "confirmed") || f.Details["unverified"] != "" {
+		t.Errorf("a confirmed hit: %+v", f)
+	}
+}
+
+// P2: one site described several times (Peoople: Star, Unicorn, Influencer, Creator) is one finding for one profile.
+func TestOneSiteWithSeveralDefinitionsIsReportedOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/bob/") {
+			_, _ = w.Write([]byte(`<html><title>bob</title>"@type":"BreadcrumbList"</html>`))
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer srv.Close()
+	var defs []string
+	for _, k := range []string{"star", "unicorn", "influencer", "creator"} {
+		defs = append(defs, `{"name":"Peoople (`+k+`)","uri_check":"`+srv.URL+`/en/`+k+`/{account}/","e_code":200,"e_string":"BreadcrumbList","m_code":404}`)
+	}
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join(defs, ",")+"]"), 0o600)
+	sm, err := New(Config{SitesFile: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	var found []models.Finding
+	var table string
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) {
+		mu.Lock()
+		defer mu.Unlock()
+		if f.Status == models.StatusFound && f.Category != "toolrun" {
+			found = append(found, f)
+		}
+		if f.Source == "social: every check" {
+			table = f.Details["output"]
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 {
+		t.Fatalf("the same site must be reported once, got %d: %+v", len(found), found)
+	}
+	if strings.Count(table, "the same profile as") != 3 {
+		t.Errorf("the other definitions stay visible in the table of checks:\n%s", table)
 	}
 }

@@ -25,6 +25,19 @@
 
   K.hint = (t) => el("p", { class: "hint", text: t });
 
+  /** "N unverified hits are hidden" with a switch; shown on the lists that would otherwise contain them. */
+  K.unverifiedBar = (M) => {
+    const n = (M.unverifiedAll || []).length;
+    if (!n) return null;
+    const cb = el("input", { type: "checkbox", id: "unvToggle" });
+    cb.checked = UI.unverified.shown();
+    cb.addEventListener("change", () => { UI.unverified.set(cb.checked); UI.render(); });
+    return el("div", { class: "callout" }, UI.icon("alert"), el("span", {},
+      el("b", { text: UI.n(n) + " unverified hits" }), document.createTextNode(" "),
+      document.createTextNode("A site answered, but the answer cannot be told apart from the page it shows for any name, or only a site search matched. They are kept in the case and hidden here. "),
+      el("label", { class: "inline" }, cb, document.createTextNode(" Show unverified hits"))));
+  };
+
   /** KPI strip: [[n, label, {warn, icon}], ...] */
   K.stats = (items) => el("div", { class: "kpis" }, ...items.filter(Boolean).map(([n, label, o = {}]) =>
     el("div", { class: "kpi static" + (o.warn ? " warn" : "") + (o.lead ? " lead" : "") }, el("span", { class: "n num", text: typeof n === "number" ? UI.n(n) : String(n) }), el("span", { class: "l" }, o.icon ? UI.icon(o.icon) : null, label))));

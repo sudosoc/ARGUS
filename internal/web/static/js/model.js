@@ -13,7 +13,7 @@
   UI.M = function M() {
     const S = UI.S;
     if (!S) return null;
-    const key = [S.id, S.rev, S.report ? 1 : 0, (S.identities || []).length, S.state].join("|");
+    const key = [S.id, S.rev, S.report ? 1 : 0, (S.identities || []).length, S.state, UI.unverified.shown() ? 1 : 0].join("|");
     if (cache.key !== key) { cache.key = key; cache.m = build(S); }
     return cache.m;
   };
@@ -60,7 +60,8 @@
     const rep = S.report || {};
     const target = Object.assign({}, S.target || {}, rep.target || {});
     const findings = S.findings;
-    const hits = findings.filter((f) => FOUND.has(f.status));
+    const unverifiedAll = findings.filter((f) => FOUND.has(f.status) && UI.unverified.is(f));
+    const hits = findings.filter((f) => FOUND.has(f.status) && (UI.unverified.shown() || !UI.unverified.is(f)));
     const ents = [...S.entities.values()];
     const byType = {};
     for (const e of ents) (byType[e.type] = byType[e.type] || []).push(e);
@@ -68,7 +69,7 @@
     const primary = ids.find((i) => !i.weak && i.primary) || ids.find((i) => !i.weak) || null;
 
     const M = {
-      S, rep, target, findings, hits, ents, byType, ids, primary,
+      S, rep, target, findings, hits, unverifiedAll, ents, byType, ids, primary,
       photos: UI.photoList(),
       notes: rep.notes || {},
       timeline: rep.timeline || [],

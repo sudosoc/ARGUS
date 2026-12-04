@@ -39,6 +39,16 @@ Default avatars, logos and generated placeholders are filtered. Always open the 
 - **Services that were offline** during the run (the Internet Archive and crt.sh are intermittently down).
 - **Search engines.** Google and DuckDuckGo usually block scrapers; Brave works best. Engines that block are skipped for the run.
 
+## Username hits: how a hit is verified
+
+A site answers a profile address with 200 whether or not the account exists more often than one would think (forum templates, sign-up pages, soft 404s). Three rules keep those out:
+
+- **Status-only signatures are always checked with a random username.** About 4,000 of the 10,700 site definitions have no positive content marker, only a status code (about 2,000 of them are forum-tagged, largely Discourse-hosted communities). A hit on one of them is kept only if a random name on the same site is *absent*; if the site also "finds" the random name the hit is rejected, and if the control request fails the hit is kept as *unverified* at 40 %. Sites with a content marker are controlled only with `-verify`.
+- **Generic pages are rejected.** A sign-up, log-in, landing, parked or "no such account" page (judged by its title, description and headline) is never an account, a name or a picture, whatever the signature says (`internal/pagecheck`).
+- **One site, one hit.** Several definitions of one site (Peoople has Star, Unicorn, Influencer and Creator) report the same profile once; the others stay visible in the table of checks as "the same profile as …".
+
+Hits that are still doubtful (a site search matched, the page matched neither signature, the control check failed) carry `unverified: yes`. The interface keeps them out of the lists by default and offers "Show unverified hits"; the report keeps them all.
+
 ## How confident to be
 
 Each finding carries a confidence. Rules of thumb: ≥ 80 % is official/cross-checked data; 40–60 % is a handle or name match that might be someone else; unverified profile matches are explicitly labelled and never followed automatically. Treat the output as leads to verify, not as conclusions about a person.
