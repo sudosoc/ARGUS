@@ -34,6 +34,9 @@
     const S = UI.S, root = $("tab-photos");
     root.replaceChildren();
     const all = UI.photoList();
+    // a picture source that refused (unavatar.io rate limit) is said out loud: "no photos" would read as "none exist"
+    const unavailable = ((S.report && S.report.failures) || []).filter((f) => f.module === "images" && /photos unavailable/.test(f.error || ""));
+    if (unavailable.length) root.append(el("div", { class: "callout warn" }, UI.icon("alert"), el("span", {}, el("b", { text: "Photos unavailable. " }), unavailable[0].error)));
     if (!all.length) {
       root.append(UI.emptyState("image", S.state === "running" ? "No pictures yet…" : "No profile pictures were found",
         S.state === "running" ? "Pictures appear as profiles are read." : "Platforms that need a login (Instagram, Facebook, X, LinkedIn) are listed under Coverage → manual leads."));

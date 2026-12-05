@@ -603,6 +603,8 @@
 "Country": "الدولة",
 "Coverage & integrity": "التغطية والسلامة",
 "Coverage gaps": "فجوات التغطية",
+"Photos unavailable. ": "الصور مش متاحة. ",
+
 "real failures": "فشل حقيقي",
 "not readable by design": "مش مقروء بالتصميم",
 "dead definitions": "تعريفات ميتة",

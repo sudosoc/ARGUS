@@ -18,17 +18,22 @@ package images
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/sudosoc/argus/internal/extract"
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/identity"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/scanner"
 )
 
@@ -61,10 +66,11 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	}
 	type job func()
 	var jobs []job
+	run := &avatarRun{}
 	for _, h := range handles {
 		for _, svc := range avatarServices {
 			h, svc := h, svc
-			jobs = append(jobs, func() { avatar(ctx, d.HTTP, svc, h, emit) })
+			jobs = append(jobs, func() { avatar(ctx, d.HTTP, svc, h, emit, run) })
 		}
 	}
 	if len(strings.Fields(t.FullName)) >= 2 {
@@ -89,6 +95,16 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		}
 	}
 	wg.Wait()
+	// Never end silently: when the resolver refused, say that pictures are missing because of it, and how many were found another way.
+	if run.limited.Load() && ctx.Err() == nil {
+		msg := "photos unavailable: unavatar.io answered HTTP 429 (too many requests)"
+		if n := run.own.Load(); n > 0 {
+			msg += "; " + strconv.Itoa(int(n)) + " avatar(s) were read from the platforms' own public addresses instead, the rest could not be fetched this time"
+		} else {
+			msg += ", and the platforms' own public addresses gave no picture; run again later"
+		}
+		emit(models.Finding{Source: "Avatars (unavatar.io)", Category: "photo", Status: models.StatusError, Details: map[string]string{"error": msg}})
+	}
 	return ctx.Err()
 }
 
@@ -103,18 +119,81 @@ func contains(s []string, v string) bool {
 
 // avatar asks the resolver for a handle's picture. fallback=false makes it
 // answer 404 instead of a generic placeholder.
-func avatar(ctx context.Context, c *httpx.Client, svc, handle string, emit func(models.Finding)) {
-	u := "https://unavatar.io/" + svc + "/" + url.PathEscape(handle) + "?fallback=false"
-	resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second})
-	if err != nil || resp.StatusCode != 200 {
-		return
+func avatar(ctx context.Context, c *httpx.Client, svc, handle string, emit func(models.Finding), run *avatarRun) {
+	if !run.limited.Load() { // once the resolver has said "too many requests", asking again only makes it worse
+		u := unavatarBase + "/" + svc + "/" + url.PathEscape(handle) + "?fallback=false"
+		resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second, NoRetry: true})
+		switch {
+		case err == nil && resp.StatusCode == 200 && strings.HasPrefix(resp.Header.Get("Content-Type"), "image/"):
+			emitAvatar(emit, svc, handle, u, "resolved by unavatar.io")
+			return
+		case err == nil && resp.StatusCode == 404:
+			return // the resolver says there is no such avatar
+		case err == nil && resp.StatusCode == 429:
+			run.limited.Store(true)
+		}
 	}
-	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "image/") {
-		return
+	// The resolver is rate-limited or failed: ask the platform itself for the address it publishes.
+	if u := ownAvatar(ctx, c, svc, handle); u != "" {
+		run.own.Add(1)
+		emitAvatar(emit, svc, handle, u, "the address "+svc+" itself publishes")
 	}
+}
+
+// unavatarBase is the resolver's address (a variable so tests can point it at a local server).
+var unavatarBase = "https://unavatar.io"
+
+// avatarRun is the state shared by one scan's avatar lookups.
+type avatarRun struct {
+	limited atomic.Bool  // unavatar.io answered 429
+	own     atomic.Int64 // avatars found from the platforms' own addresses
+}
+
+// directAvatar are platforms that serve a handle's picture from a fixed public address (it redirects to the image).
+var directAvatar = map[string]string{
+	"github": "https://github.com/%s.png?size=256",
+	"gitlab": "https://gitlab.com/%s.png",
+}
+
+// profilePage are platforms whose public profile page names the picture in its Open Graph metadata.
+var profilePage = map[string]string{
+	"telegram": "https://t.me/%s", "soundcloud": "https://soundcloud.com/%s", "medium": "https://medium.com/@%s",
+	"youtube": "https://www.youtube.com/@%s", "dribbble": "https://dribbble.com/%s", "behance": "https://www.behance.net/%s",
+	"deviantart": "https://www.deviantart.com/%s", "pinterest": "https://www.pinterest.com/%s/", "patreon": "https://www.patreon.com/%s",
+	"linktree": "https://linktr.ee/%s", "substack": "https://%s.substack.com/", "twitch": "https://www.twitch.tv/%s", "tiktok": "https://www.tiktok.com/@%s",
+}
+
+// ownAvatar returns the picture address a platform itself publishes for a handle, or "". Pages are read the way a visitor sees them
+// (no sign-in); a sign-up, landing or "no such account" page and a site logo are never a person's picture.
+func ownAvatar(ctx context.Context, c *httpx.Client, svc, handle string) string {
+	if f, ok := directAvatar[svc]; ok {
+		u := fmt.Sprintf(f, url.PathEscape(handle))
+		pg := fetch.For(c).Get(ctx, u, fetch.Options{Timeout: 15 * time.Second, Module: "images", MaxBody: 2 << 20})
+		if pg.Access == fetch.OK && len(pg.Body) > 0 {
+			return u
+		}
+		return ""
+	}
+	tpl, ok := profilePage[svc]
+	if !ok {
+		return ""
+	}
+	page := fmt.Sprintf(tpl, url.PathEscape(handle))
+	pg := fetch.For(c).Get(ctx, page, fetch.Options{Timeout: 15 * time.Second, Module: "images"})
+	if pg.Access != fetch.OK || pagecheck.Page(string(pg.Body), svc) != pagecheck.OK {
+		return ""
+	}
+	img := strings.TrimSpace(html.UnescapeString(extract.ParseMeta(string(pg.Body)).OGImage))
+	if img == "" || !strings.HasPrefix(img, "http") || pagecheck.Brand(img, page) {
+		return ""
+	}
+	return img
+}
+
+func emitAvatar(emit func(models.Finding), svc, handle, u, how string) {
 	emit(models.Finding{Source: "Avatar: " + svc, Category: "photo", URL: u, Status: models.StatusUncertain, Confidence: 0.4,
 		Details: map[string]string{"handle": handle, "service": svc,
-			"note": "avatar of this handle on " + svc + " (resolved by unavatar.io); the handle may belong to someone else"},
+			"note": "avatar of this handle on " + svc + " (" + how + "); the handle may belong to someone else"},
 		Entities: []models.Entity{{Type: models.EntImage, Value: u}}})
 }
 
