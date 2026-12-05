@@ -460,3 +460,39 @@ func TestPageTitlesNeverBecomeNames(t *testing.T) {
 		}
 	}
 }
+
+// A shared handle plus a partly matching name is what every account under that handle looks like: it must not read as "likely".
+func TestHandleAndNameAloneAreNeverLikely(t *testing.T) {
+	a := models.Identity{ID: 1, Label: "Seif Alsayed", Names: []models.Fact{fact("Seif Alsayed")}, Usernames: []models.Fact{fact("github:sudosoc")}}
+	b := models.Identity{ID: 2, Label: "Seif", Names: []models.Fact{fact("Seif")}, Usernames: []models.Fact{fact("x:sudosoc")}}
+	c := Compare(a, b, nil)
+	if c.Verdict == "likely" || c.Verdict == "same" {
+		t.Errorf("handle + partial name is not strong evidence: %s %.2f", c.Verdict, c.Score)
+	}
+	if len(c.Missing) < 3 {
+		t.Errorf("it must say which evidence is missing: %v", c.Missing)
+	}
+	// the same pair with a shared e-mail is a different matter
+	a.Emails, b.Emails = []models.Fact{fact("s@example.org")}, []models.Fact{fact("s@example.org")}
+	if c := Compare(a, b, nil); c.Verdict != "likely" && c.Verdict != "same" {
+		t.Errorf("a shared e-mail with the handle is real evidence: %s %.2f", c.Verdict, c.Score)
+	}
+}
+
+func TestHandleShownAsNameIsNotAContradiction(t *testing.T) {
+	id := &models.Identity{Names: []models.Fact{fact("Seif Alsayed"), fact("sudosoc")}, Usernames: []models.Fact{fact("github:sudosoc")}}
+	for _, c := range conflicts(id) {
+		if strings.Contains(c, "names differ") {
+			t.Errorf("a handle is not a different name: %s", c)
+		}
+	}
+	// two real, different names still conflict
+	id.Names = []models.Fact{fact("Seif Alsayed"), fact("Maria Lopez")}
+	var found bool
+	for _, c := range conflicts(id) {
+		found = found || strings.Contains(c, "names differ")
+	}
+	if !found {
+		t.Error("different full names must still be reported")
+	}
+}

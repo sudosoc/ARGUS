@@ -102,6 +102,7 @@ type Related struct {
 	Verdict string   `json:"verdict"` // same | likely | possible
 	Score   float64  `json:"score"`
 	Why     []string `json:"why,omitempty"`
+	Missing []string `json:"missing,omitempty"` // the strong evidence that would settle it and is not there
 }
 
 // Comparison is the evidence for and against two resolved people being the same individual.
@@ -114,6 +115,7 @@ type Comparison struct {
 	Score    float64       `json:"score"`   // 0-1, how likely they are one person, from the signals below
 	Signals  []Signal      `json:"signals"`
 	Photos   []PhotoPair   `json:"photos,omitempty"`
+	Missing  []string      `json:"missing,omitempty"`  // the strong evidence that is not there (no link between the profiles, no shared identifier…)
 	Advice   []string      `json:"advice,omitempty"`   // what would settle it
 	Accounts []Correlation `json:"accounts,omitempty"` // account-to-account correlations between the two people (see Report.Correlations)
 }

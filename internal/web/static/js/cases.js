@@ -108,6 +108,11 @@
         out.push(el("div", { class: "cmp-pics" }, pic(pp.a), pic(pp.b),
           el("p", { class: "hint", text: pp.kind === "identical" ? "The same picture." : pp.kind === "near" ? "Almost the same picture (a crop, resize or recolour)." : "Pictures that look alike." + " " + pp.distance + " of 64 fingerprint bits differ." })));
       }
+      if ((cmp.missing || []).length) {
+        const ul = el("ul", { class: "plain" });
+        cmp.missing.forEach((m) => ul.append(el("li", { text: m })));
+        out.push(el("div", { class: "callout" }, el("b", { text: "Evidence that is missing" }), ul));
+      }
       const rows = (cmp.signals || []).map((s) => el("tr", {}, el("td", { class: "nowrap" }, el("span", { class: "tag " + (s.effect === "against" ? "bad" : ""), text: s.effect === "for" ? "for" : s.effect === "against" ? "against" : "note" })), el("td", { text: s.name }), el("td", { class: "num", text: s.weight ? Math.round(s.weight * 100) + "%" : "" }), el("td", { text: s.detail })));
       if (rows.length) out.push(el("div", { class: "tablewrap" }, el("table", { class: "ctable" }, el("thead", {}, el("tr", {}, ...["", "Signal", "Weight", "What was seen"].map((h) => el("th", { scope: "col", text: h })))), el("tbody", {}, ...rows))));
       else out.push(el("p", { class: "hint", text: "Nothing in common was found." }));

@@ -181,7 +181,7 @@
     const wrap = el("div", { class: "related" }, el("span", { class: "muted", text: "May be the same person as" }));
     for (const r of list) {
       const other = UI.S.identities.find((x) => x.id === r.id);
-      const b = el("button", { type: "button", class: "chip " + (r.verdict === "same" || r.verdict === "likely" ? "strong" : "weak"), title: (r.why || []).join(" · ") },
+      const b = el("button", { type: "button", class: "chip " + (r.verdict === "same" || r.verdict === "likely" ? "strong" : "weak"), title: (r.why || []).join(" · ") + ((r.missing || []).length ? " — missing: " + r.missing.join("; ") : "") },
         UI.icon("link"), el("span", { class: "k", text: r.verdict }), el("span", { class: "chip-v", text: r.label }));
       b.addEventListener("click", () => UI.compareIdentities(id, other));
       wrap.append(b);

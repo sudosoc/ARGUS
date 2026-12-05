@@ -246,15 +246,38 @@ func conflicts(id *models.Identity) []string {
 			out = append(out, "sources place this person in different locations: "+strings.Join(v, " | ")+" (they may have moved, or these may be different people)")
 		}
 	}
-	if len(id.Names) > 1 {
-		for i := 1; i < len(id.Names); i++ {
-			if MatchNames(id.Names[0].Value, id.Names[i].Value) == NameNone {
-				out = append(out, "names differ across sources: "+id.Names[0].Value+" vs "+id.Names[i].Value)
-				break
-			}
+	// a handle shown as a "name" ("sudosoc" next to "Seif Alsayed") is not a different name, so it is not compared
+	var people []string
+	for _, n := range id.Names {
+		if !handleLike(n.Value, id) {
+			people = append(people, n.Value)
+		}
+	}
+	for i := 1; i < len(people); i++ {
+		if MatchNames(people[0], people[i]) == NameNone {
+			out = append(out, "names differ across sources: "+people[0]+" vs "+people[i])
+			break
 		}
 	}
 	return out
+}
+
+// handleLike reports whether a "name" is really one of the identity's handles: a single word that equals a username it uses.
+func handleLike(n string, id *models.Identity) bool {
+	n = strings.ToLower(strings.TrimSpace(n))
+	if n == "" || strings.ContainsAny(n, " \t") {
+		return false
+	}
+	for _, u := range id.Usernames {
+		h := strings.ToLower(u.Value)
+		if _, rest, ok := strings.Cut(h, ":"); ok {
+			h = rest
+		}
+		if h == n {
+			return true
+		}
+	}
+	return false
 }
 
 // scoreIdentity rates how well an identity matches the supplied anchors.
@@ -412,8 +435,13 @@ func scoreIdentity(id *models.Identity, a Anchors, platformCount int) (float64, 
 	}
 
 	// contradictions with what the operator said
-	if a.Name != "" && len(id.Names) > 0 && !containsPrefix(matched, "name") {
-		score *= 0.5
+	if a.Name != "" && !containsPrefix(matched, "name") {
+		for _, n := range id.Names {
+			if !handleLike(n.Value, id) { // only a handle stated as a name says nothing against the name the operator typed
+				score *= 0.5
+				break
+			}
+		}
 	}
 	if a.Location != "" && len(id.Locations) > 0 && !contains(matched, "location") {
 		score *= 0.8

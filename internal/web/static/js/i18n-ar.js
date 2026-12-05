@@ -603,6 +603,8 @@
 "Country": "الدولة",
 "Coverage & integrity": "التغطية والسلامة",
 "Coverage gaps": "فجوات التغطية",
+"Evidence that is missing": "الدليل الناقص",
+
 "Leads found but not followed": "خيوط اتلاقت ومااتتابعتش",
 "These were found while looking, but nothing was sent to them. Each button shows what would be collected first, and starts a separate search only when you agree.": "الخيوط دي اتلاقت وإحنا بندوّر، بس ماتبعتش ليها حاجة. كل زرار بيعرض الأول إيه اللي هيتجمع، وبيبدأ بحث منفصل لما توافق بس.",
 "Check this domain": "افحص الدومين ده",
