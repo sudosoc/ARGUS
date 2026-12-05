@@ -42,8 +42,11 @@ func ResolveFindingsWith(findings []models.Finding, t models.Target, photos []mo
 			continue
 		}
 		// backstop: whatever a collector read, a generic page's title is not a name and a site logo is not a face
-		if rec.Name != "" && !pagecheck.PersonName(rec.Name, rec.Platform) {
-			rec.Name = ""
+		if rec.Name != "" {
+			rec.Name = pagecheck.NameFor(rec.Name, rec.Platform, handlesOf(rec)...)
+		}
+		for i, n := range rec.AltNames {
+			rec.AltNames[i] = pagecheck.NameFor(n, rec.Platform, handlesOf(rec)...)
 		}
 		if rec.Photo != "" && pagecheck.Brand(rec.Photo, rec.URL) {
 			rec.Photo = ""
@@ -294,4 +297,15 @@ func profileRecord(f models.Finding) models.Record {
 		r.URL = ""
 	}
 	return r
+}
+
+// handlesOf lists the handles a record carries, so a handle is never read as a person's name.
+func handlesOf(r models.Record) []string {
+	var out []string
+	for _, u := range r.Usernames {
+		if _, h, ok := strings.Cut(u, ":"); ok {
+			out = append(out, h)
+		}
+	}
+	return out
 }

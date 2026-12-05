@@ -71,3 +71,37 @@ func TestBrand(t *testing.T) {
 		}
 	}
 }
+
+// Titles seen in a real run that were recorded as people's names.
+func TestNameFromTitleTemplates(t *testing.T) {
+	cases := []struct{ name, site, want string }{
+		{"About - Linktree", "Linktree", ""},
+		{"About - The Internet i...", "Internet Archive", ""},
+		{"Instagram at Taplink", "Taplink", ""},
+		{"telegram on DeviantArt", "DeviantArt", ""},
+		{"Instagram's profile", "Instagram", ""},
+		{"@instagram | Make a pa...", "Linktree", ""},
+		{"linktree's Campsite.bio", "Campsite.bio", ""},
+		{"The Best Linktree Alte...", "Linktree", ""},
+		{"Support Telegram Blog", "Telegram", ""},
+		{"sudosoc", "GitHub", ""},
+		// real names, with or without the site's template
+		{"Jane Roe", "Medium", "Jane Roe"},
+		{"Jane Roe | Medium", "Medium", "Jane Roe"},
+		{"Jane Roe on DeviantArt", "DeviantArt", "Jane Roe"},
+		{"Jane Roe at Taplink", "Taplink", "Jane Roe"},
+		{"Jane Roe's profile", "Instagram", "Jane Roe"},
+		{"Jane Roe (@jane) • Instagram", "Instagram", "Jane Roe"},
+		{"Profile of Jane Roe", "GitHub", "Jane Roe"},
+		{"Seif Alsayed", "GitHub", "Seif Alsayed"},
+		{"Seif", "GitHub", "Seif"},
+	}
+	for _, c := range cases {
+		if got := NameFor(c.name, c.site); got != c.want {
+			t.Errorf("NameFor(%q, %q) = %q, want %q", c.name, c.site, got, c.want)
+		}
+	}
+	if NameFor("Sudosoc", "GitHub", "sudosoc") != "" {
+		t.Error("the handle itself is never a name")
+	}
+}

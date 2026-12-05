@@ -141,20 +141,86 @@ func firstHeading(doc string) string {
 	return ""
 }
 
-// PersonName reports whether a string can be somebody's display name. It rejects action labels, error text, marketing
-// lines and the site's own name, which a careless reader would otherwise record as a person.
-func PersonName(name, site string) bool {
+// PersonName reports whether a string can be somebody's display name (see NameFor).
+func PersonName(name, site string) bool { return NameFor(name, site) != "" }
+
+var (
+	// templates sites wrap a name in: "Jane Roe on DeviantArt", "Jane at Taplink", "Jane's profile", "Profile of Jane", "Jane (@jane) • Site"
+	onSite      = regexp.MustCompile(`(?i)^(.+?)\s+(on|at|@|via|from|\|)\s+(.+)$`)
+	possessive  = regexp.MustCompile(`(?i)^(.+?)['’]s\s+(profile|page|account|channel|space|bio|link ?page|linktree|campsite\.bio|[a-z0-9.]+)$`)
+	profileOf   = regexp.MustCompile(`(?i)^(profile|page|account) (of|for)\s+(.+)$`)
+	atHandle    = regexp.MustCompile(`\s*[(\[]@[^)\]]*[)\]]`)
+	truncated   = regexp.MustCompile(`(\.\.\.|…)\s*$`)
+	genericName = regexp.MustCompile(`(?i)^(about( us)?|support|the best|best|top \d*|how to|why|what|make an?|create|alternatives?|blog|pricing|features|help( center)?|contact( us)?|terms|privacy|careers|jobs|download|welcome|explore|discover|news|press|team|company|products?|solutions?|resources?|community|forum|documentation|docs|api|status|store|shop|app|official|home|search|results?|error|page|profile|user|member|account|dashboard|settings)\b`)
+)
+
+// NameFor turns a page title or profile heading into a person's name, or returns "": no name is better than a title.
+// It strips the site's own template ("X on DeviantArt", "X at Taplink", "X's profile", "X - Linktree"), and rejects
+// handles, marketing and navigation titles ("About - Linktree", "Support Telegram Blog"), truncated titles ("The Internet i...")
+// and anything that still contains the site's name. A handle given in handles is never a name.
+func NameFor(name, site string, handles ...string) string {
 	n := clean(name)
-	if n == "" || len([]rune(n)) > 80 {
-		return false
+	if n == "" || len([]rune(n)) > 80 || truncated.MatchString(n) || strings.HasPrefix(n, "@") {
+		return ""
 	}
 	if Title(n, "", site) != OK {
-		return false
+		return ""
 	}
-	if strings.EqualFold(n, strings.TrimSpace(site)) {
-		return false
+	n = strings.TrimSpace(atHandle.ReplaceAllString(stripSite(n, site), ""))
+	if m := profileOf.FindStringSubmatch(n); m != nil {
+		n = strings.TrimSpace(m[3])
+	}
+	if m := possessive.FindStringSubmatch(n); m != nil {
+		n = strings.TrimSpace(m[1])
+	}
+	if m := onSite.FindStringSubmatch(n); m != nil && siteWord(m[3], site) {
+		n = strings.TrimSpace(m[1])
+	}
+	n = strings.Trim(n, " |-–—·•:")
+	if n == "" || strings.HasPrefix(n, "@") || genericName.MatchString(n) || truncated.MatchString(n) {
+		return ""
+	}
+	low := strings.ToLower(n)
+	if site = strings.ToLower(strings.TrimSpace(site)); len(site) >= 4 && strings.Contains(low, site) {
+		return "" // still names the site: a title, not a person
+	}
+	if platformWord.MatchString(n) && platformOnly(n) {
+		return ""
+	}
+	for _, h := range handles {
+		if h != "" && strings.EqualFold(n, strings.TrimPrefix(h, "@")) {
+			return ""
+		}
+	}
+	// a single all-lowercase word is a handle, not a name ("telegram", "linktree")
+	if !strings.ContainsAny(n, " ") && n == strings.ToLower(n) {
+		return ""
+	}
+	return n
+}
+
+// platformWord names services whose own name turns a title into marketing copy ("Support Telegram Blog").
+var platformWord = regexp.MustCompile(`(?i)\b(linktree|taplink|instagram|telegram|deviantart|campsite|facebook|twitter|tiktok|youtube|github|reddit|medium|substack|patreon|twitch|discord|snapchat|pinterest|linkedin|whatsapp|beacons|carrd|bio\.link|gravatar|internet archive|wikipedia)\b`)
+
+// platformOnly reports whether a name is made of a platform name and generic words only ("Support Telegram Blog").
+func platformOnly(n string) bool {
+	rest := strings.TrimSpace(platformWord.ReplaceAllString(n, ""))
+	if rest == "" {
+		return true
+	}
+	for _, w := range strings.Fields(rest) {
+		if !genericName.MatchString(w) && !genericWord[strings.ToLower(w)] {
+			return false
+		}
 	}
 	return true
+}
+
+var genericWord = map[string]bool{"the": true, "a": true, "an": true, "and": true, "for": true, "of": true, "on": true, "at": true, "in": true, "to": true, "blog": true, "support": true, "help": true, "news": true, "official": true}
+
+func siteWord(tail, site string) bool {
+	t := strings.ToLower(clean(tail))
+	return platformWord.MatchString(t) || (site != "" && strings.Contains(t, strings.ToLower(strings.TrimSpace(site))))
 }
 
 // ---------------------------------------------------------------- pictures

@@ -447,3 +447,16 @@ func TestFootprintCommitNamesNeedNoOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestPageTitlesNeverBecomeNames(t *testing.T) {
+	for _, title := range []string{"About - Linktree", "Instagram at Taplink", "telegram on DeviantArt", "Instagram's profile", "Support Telegram Blog"} {
+		f := models.Finding{Module: "profiles", Source: "Linktree profile", Category: "profile", URL: "https://linktr.ee/x", Status: models.StatusFound,
+			Details: map[string]string{"display name": title, "handle": "x"}}
+		res := ResolveFindings([]models.Finding{f}, models.Target{Username: "x"}, nil)
+		for _, id := range res.Identities {
+			for _, n := range id.Names {
+				t.Errorf("%q became the name %q", title, n.Value)
+			}
+		}
+	}
+}

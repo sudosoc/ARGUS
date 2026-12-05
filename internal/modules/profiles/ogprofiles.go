@@ -153,8 +153,8 @@ func ogProfile(ctx context.Context, c *httpx.Client, s ogSite, user string, emit
 	if img := meta.OGImage; img != "" && !pagecheck.Brand(img, final) {
 		util.Put(d, "avatar", img)
 	}
-	if strings.Contains(name, " ") && !strings.EqualFold(name, user) && len(name) < 60 && pagecheck.PersonName(name, s.name) {
-		util.Put(d, "name", name)
+	if n := pagecheck.NameFor(name, s.name, user); n != "" && strings.Contains(n, " ") && len(n) < 60 {
+		util.Put(d, "name", n)
 	}
 	var ents []models.Entity
 	if n := d["name"]; n != "" {
@@ -202,8 +202,8 @@ func linkHubs(ctx context.Context, c *httpx.Client, user string, emit func(model
 		d := map[string]string{"hub": h.name, "area": "link hub"}
 		name := cleanTitle(util.FirstNonEmpty(meta.OGTitle, meta.Title), h.name)
 		util.Put(d, "display name", name)
-		if strings.Contains(name, " ") && len(name) < 60 && pagecheck.PersonName(name, h.name) {
-			util.Put(d, "name", name)
+		if n := pagecheck.NameFor(name, h.name); n != "" && strings.Contains(n, " ") && len(n) < 60 {
+			util.Put(d, "name", n)
 		}
 		util.Put(d, "about", html.UnescapeString(util.FirstNonEmpty(meta.Description)))
 		if img := meta.OGImage; img != "" && !pagecheck.Brand(img, final) {

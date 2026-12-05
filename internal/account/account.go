@@ -7,6 +7,7 @@
 package account
 
 import (
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"net/url"
 	"sort"
 	"strconv"
@@ -100,6 +101,7 @@ func Build(rep *models.Report, hist *history.Store, now time.Time) []models.Acco
 	var out []models.Account
 	for _, k := range order {
 		a := accts[k]
+		a.Name = pagecheck.NameFor(a.Name, a.Platform, a.Handle) // whatever a collector read, a page title is not a name
 		classify(a)
 		activity(a, byAccount[Platform(a.Platform)+":"+baseHandle(a.Handle)])
 		if hist != nil {

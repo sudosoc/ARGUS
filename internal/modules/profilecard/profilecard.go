@@ -286,8 +286,9 @@ func tidy(cd card, sp spec) card {
 	if cd.Photo != "" && (!strings.HasPrefix(cd.Photo, "http") || pagecheck.Brand(cd.Photo, "")) {
 		cd.Photo = "" // the site's own logo or default artwork is not the person's picture
 	}
-	if cd.Name != "" && !pagecheck.PersonName(cd.Name, sp.name) {
-		cd.Name = "" // "Sign Up", "Login", the site's name … are not a person's name
+	if cd.Name != "" {
+		// "Sign Up", "About - Site", "X on Site", "X's profile": the site's template is stripped, and a title that is no name leaves none
+		cd.Name = pagecheck.NameFor(cd.Name, sp.name, cd.Handle)
 	}
 	if cd.Handle == "" {
 		cd.Handle = ""
