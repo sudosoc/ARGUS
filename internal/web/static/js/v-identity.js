@@ -263,8 +263,11 @@
       if (f.module === "social") area = f.category || "other";
       else if (f.details && f.details.area) area = f.details.area;
       else continue;
-      if (seen.has(f.url)) continue;
-      seen.add(f.url);
+      // one account per site: "Peoople (Star)" and "Peoople (Creator)" are one profile (cases saved before the engine merged them too)
+      let host = ""; try { host = new URL(f.url).hostname.replace(/^www\./, ""); } catch (e) { host = f.url; }
+      const fam = f.module === "social" ? String(f.source).replace(/ \(.*\)$/, "").toLowerCase() + "|" + host.split(".").slice(-2).join(".") + "|" + String((f.details || {}).username || "").toLowerCase() : f.url;
+      if (seen.has(f.url) || seen.has(fam)) continue;
+      seen.add(f.url); seen.add(fam);
       if (!groups.has(area)) groups.set(area, []);
       groups.get(area).push(f);
     }

@@ -338,6 +338,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 		flushHeld()
 	}
 
+	dedupeSiteFamilies(rep)
 	e.enrichStage(ctx, rep)
 	rep.Entities = collectEntities(rep)
 	collectPosts(rep)

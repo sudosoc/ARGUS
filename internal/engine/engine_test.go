@@ -862,3 +862,26 @@ func TestLongActivityWindowGivesTheRightOffsetAndAHonestSchedule(t *testing.T) {
 		t.Fatalf("70 days is enough for a weekday pattern: %+v", s)
 	}
 }
+
+func TestOneAccountOnOneSiteIsCountedOnce(t *testing.T) {
+	mk := func(name string, st models.Status, conf float64) models.Finding {
+		return models.Finding{Module: "social", Source: name, Category: "social", Status: st, Confidence: conf,
+			URL: "https://peoople.app/en/" + strings.ToLower(strings.Trim(name[strings.Index(name, "(")+1:], ")")) + "/sudosoc/", Details: map[string]string{"username": "sudosoc"}}
+	}
+	rep := &models.Report{Findings: []models.Finding{
+		mk("Peoople (Star)", models.StatusUncertain, 0.3), mk("Peoople (Unicorn)", models.StatusFound, 0.6),
+		mk("Peoople (Influencer)", models.StatusUncertain, 0.3), mk("Peoople (Creator)", models.StatusUncertain, 0.3),
+		{Module: "social", Source: "GitHub", Status: models.StatusFound, URL: "https://github.com/sudosoc", Details: map[string]string{"username": "sudosoc"}},
+	}}
+	dedupeSiteFamilies(rep)
+	if len(rep.Findings) != 2 {
+		t.Fatalf("one Peoople profile and GitHub expected, got %d: %+v", len(rep.Findings), rep.Findings)
+	}
+	p := rep.Findings[0]
+	if p.Source != "Peoople (Unicorn)" || !strings.Contains(p.Details["same profile as"], "Peoople (Star)") {
+		t.Errorf("the best definition stays and names the others: %+v", p)
+	}
+	if len(rep.Hits()) != 2 {
+		t.Errorf("every count sees the profile once: %d", len(rep.Hits()))
+	}
+}

@@ -26,6 +26,7 @@ import (
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/scanner"
+	"github.com/sudosoc/argus/internal/siteid"
 	"github.com/sudosoc/argus/internal/util"
 )
 
@@ -552,33 +553,7 @@ var searchURL = regexp.MustCompile(`(?i)(/search\b|search\.php|searchpage|advanc
 // isSearchURL reports whether a check address is a site search rather than a profile page.
 func isSearchURL(u string) bool { return searchURL.MatchString(u) }
 
-// baseName drops a trailing "(kind)" from a site's name: "Peoople (Star)" and "Peoople (Creator)" are one site.
-func baseName(n string) string {
-	if i := strings.Index(n, " ("); i > 0 && strings.HasSuffix(n, ")") {
-		return strings.TrimSpace(n[:i])
-	}
-	return strings.TrimSpace(n)
-}
-
-// registrableHost reduces an address to the last two host labels (three for co.uk style endings).
-func registrableHost(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	h := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-	parts := strings.Split(h, ".")
-	n := len(parts)
-	switch {
-	case n <= 2:
-		return h
-	case len(parts[n-1]) == 2 && len(parts[n-2]) <= 3:
-		return strings.Join(parts[n-3:], ".")
-	}
-	return strings.Join(parts[n-2:], ".")
-}
-
 // familyKey identifies "the same account on the same site" across the several definitions one site may have.
 func familyKey(site *Site, user string) string {
-	return strings.ToLower(baseName(site.Name)) + "|" + registrableHost(site.prettyURL(user)) + "|" + strings.ToLower(user)
+	return siteid.Family(site.Name, site.prettyURL(user), user)
 }
