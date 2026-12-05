@@ -99,6 +99,7 @@ type Report struct {
 	Geo          *GeoSummary       `json:"geo,omitempty"`   // where the subject probably is, with evidence
 	ManualLeads  []Lead            `json:"manual_leads,omitempty"`
 	Failures     []Failure         `json:"failures,omitempty"`
+	Coverage     *Coverage         `json:"coverage,omitempty"`  // how many checks gave no answer, split into by-design walls, dead definitions and real failures
 	ToolRuns     []ToolRun         `json:"tool_runs,omitempty"` // the complete, unparsed output of every external tool and raw check list
 	Settings     map[string]string `json:"settings,omitempty"`  // how the run was configured, for reproducibility
 	Integrity    *Integrity        `json:"integrity,omitempty"`
@@ -160,7 +161,62 @@ type Failure struct {
 	Source string `json:"source"`
 	Error  string `json:"error"`
 	Via    string `json:"via,omitempty"`
-	Cause  string `json:"cause,omitempty"` // what stopped the check (see CauseOf), so gaps can be grouped and the transient ones retried
+	Cause  string `json:"cause,omitempty"`  // what stopped the check (see CauseOf), so gaps can be grouped and the transient ones retried
+	Detail string `json:"detail,omitempty"` // a finer reason where one is known (for a TLS error: expired, wrong name, untrusted chain…)
+}
+
+// Coverage counts how many checks ended without an answer, and why, so a wall the site put up on purpose is not mixed with a failure.
+type Coverage struct {
+	Checks   int            `json:"checks"`
+	Failed   int            `json:"failed"`    // every check that gave no answer
+	ByDesign int            `json:"by_design"` // the site refuses automated readers (bot check, sign-in wall, 403): not readable without evading it
+	Dead     int            `json:"dead"`      // definitions whose site no longer exists
+	Real     int            `json:"real"`      // timeouts, DNS trouble, certificate errors, 429/5xx, dropped connections: worth another try or a look
+	Causes   map[string]int `json:"causes,omitempty"`
+}
+
+// ByDesign reports whether a cause is the site refusing automated readers. ARGUS never gets past these.
+func ByDesign(cause string) bool {
+	return cause == CauseBotCheck || cause == CauseSignIn || cause == CauseForbidden
+}
+
+// CoverageOf summarises a report's failures against the number of checks made.
+func CoverageOf(checks int, fails []Failure) Coverage {
+	c := Coverage{Checks: checks, Failed: len(fails), Causes: map[string]int{}}
+	for _, f := range fails {
+		cause := f.Cause
+		if cause == "" {
+			cause = CauseOf(f.Error)
+		}
+		c.Causes[cause]++
+		switch {
+		case cause == CauseDead:
+			c.Dead++
+		case ByDesign(cause):
+			c.ByDesign++
+		default:
+			c.Real++
+		}
+	}
+	return c
+}
+
+// TLSDetail names what is wrong with a certificate error, from Go's error text. ARGUS never turns verification off to get past it.
+func TLSDetail(err string) string {
+	e := strings.ToLower(err)
+	switch {
+	case strings.Contains(e, "certificate has expired") || strings.Contains(e, "not yet valid"):
+		return "the certificate has expired"
+	case strings.Contains(e, "certificate is valid for") || strings.Contains(e, "doesn't match") || strings.Contains(e, "not valid for"):
+		return "the certificate is for another name"
+	case strings.Contains(e, "unknown authority") || strings.Contains(e, "unable to get local issuer"):
+		return "the certificate chain is not trusted (often a server that does not send its intermediate certificate, which browsers repair and Go does not)"
+	case strings.Contains(e, "self-signed") || strings.Contains(e, "self signed"):
+		return "the certificate is self-signed"
+	case strings.Contains(e, "protocol version") || strings.Contains(e, "handshake failure") || strings.Contains(e, "no cipher") || strings.Contains(e, "alert"):
+		return "the server only speaks an old or unusual TLS version"
+	}
+	return ""
 }
 
 // Causes a check can fail for. Transient ones are worth retrying; the others are the site's answer.
@@ -174,6 +230,7 @@ const (
 	CauseServer      = "server_error"
 	CauseBotCheck    = "bot_check"
 	CauseSignIn      = "sign_in"
+	CauseDead        = "dead_definition" // the site's domain no longer exists (confirmed by repeated DNS answers)
 	CauseOther       = "other"
 )
 
@@ -189,6 +246,8 @@ func CauseOf(err string) string {
 		return false
 	}
 	switch {
+	case has("dead definition"):
+		return CauseDead
 	case has("sign-in", "sign in", "without an account", "login required"):
 		return CauseSignIn
 	case has("bot check", "captcha", "challenge", "cloudflare", "access denied by"):

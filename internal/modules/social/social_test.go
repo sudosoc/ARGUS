@@ -5,6 +5,7 @@ package social
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
@@ -571,5 +573,76 @@ func TestOnlySitesKeepsJustTheNamedSites(t *testing.T) {
 	}
 	if sm.SiteCount() != 1 || sm.sites[0].Name != "B" {
 		t.Errorf("only B expected, got %d", sm.SiteCount())
+	}
+}
+
+type fakeDNS struct {
+	mu    sync.Mutex
+	calls map[string]int
+	gone  map[string]bool
+	down  bool // the resolver itself fails
+}
+
+func (f *fakeDNS) LookupHost(_ context.Context, host string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	f.calls[host]++
+	if f.down {
+		return nil, &net.DNSError{Err: "server misbehaving", Name: host}
+	}
+	if f.gone[host] {
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	return []string{"192.0.2.1"}, nil
+}
+
+func TestADefinitionIsDeadOnlyWhenDNSSaysSoTwiceAndTheResolverWorks(t *testing.T) {
+	oldPause, oldRes := deadPause, dnsResolver
+	deadPause = 0
+	defer func() { deadPause, dnsResolver = oldPause, oldRes }()
+	ctx := context.Background()
+	if !confirmGone(ctx, &fakeDNS{gone: map[string]bool{"dead.example": true}}, "dead.example") {
+		t.Error("two NXDOMAIN answers and a working control mean the name is gone")
+	}
+	if confirmGone(ctx, &fakeDNS{gone: map[string]bool{}}, "alive.example") {
+		t.Error("a name that resolves is not gone")
+	}
+	if confirmGone(ctx, &fakeDNS{gone: map[string]bool{"dead.example": true}, down: true}, "dead.example") {
+		t.Error("a broken resolver proves nothing")
+	}
+}
+
+func TestDeadDefinitionsAreSwitchedOffOnlyAfterTwoSeparateRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dead.json")
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if off := noteDead(path, []string{"Gone"}, t0); len(off) != 0 {
+		t.Fatalf("one run is not enough: %v", off)
+	}
+	if off := noteDead(path, []string{"Gone"}, t0.Add(10*time.Minute)); len(off) != 0 {
+		t.Fatalf("the same hour is the same run: %v", off)
+	}
+	if off := noteDead(path, []string{"Gone"}, t0.Add(3*time.Hour)); len(off) != 1 || off[0] != "Gone" {
+		t.Fatalf("a second run confirms it: %v", off)
+	}
+}
+
+func TestDeadHostIsReportedAsADeadDefinition(t *testing.T) {
+	oldPause, oldRes := deadPause, dnsResolver
+	deadPause, dnsResolver = 0, &fakeDNS{gone: map[string]bool{"gone.invalid": true}}
+	oldRetry := retryPause
+	retryPause = 0
+	defer func() { deadPause, dnsResolver, retryPause = oldPause, oldRes, oldRetry }()
+	fs := scanSites(t, []string{`{"name":"Gone","uri_check":"http://gone.invalid/{account}","e_code":200,"m_code":404}`}, Config{})
+	var got models.Finding
+	for _, f := range fs {
+		if f.Source == "Gone" {
+			got = f
+		}
+	}
+	if got.Status != models.StatusError || models.CauseOf(got.Details["error"]) != models.CauseDead {
+		t.Errorf("a gone host is a dead definition, not a plain DNS gap: %v", got.Details)
 	}
 }

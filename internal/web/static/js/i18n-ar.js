@@ -603,6 +603,17 @@
 "Country": "الدولة",
 "Coverage & integrity": "التغطية والسلامة",
 "Coverage gaps": "فجوات التغطية",
+"real failures": "فشل حقيقي",
+"not readable by design": "مش مقروء بالتصميم",
+"dead definitions": "تعريفات ميتة",
+"dead definition": "تعريف ميت",
+"Real failures": "فشل حقيقي",
+"Not readable by design": "مش مقروء بالتصميم",
+"Dead definitions": "تعريفات ميتة",
+"The site refuses automated readers. ARGUS does not get past bot checks, sign-in walls or 403 pages: open these by hand.": "الموقع بيرفض القراءة الآلية. ARGUS مابيتخطاش فحوص الروبوتات ولا حواجز تسجيل الدخول ولا صفحات 403: افتحها بإيدك.",
+"The site's domain no longer exists; after two confirmed runs the definition is switched off.": "دومين الموقع ما بقاش موجود؛ بعد تأكيدين في تشغيلين بيتوقف التعريف.",
+"Certificate errors are shown with their reason below. ARGUS never turns certificate checking off to get past them: the site's certificate is wrong, expired or not trusted.": "أخطاء الشهادات معروضة بسببها تحت. ARGUS عمره ما بيقفل فحص الشهادة عشان يعدّيها: شهادة الموقع غلط أو منتهية أو مش موثوقة.",
+
 "Quietest days": "أهدى أيام",
 "Compared with the location evidence: ": "مقارنة بدليل المكان: ",
 

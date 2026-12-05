@@ -14,7 +14,8 @@
 
   // what stopped a check: the cause the engine recorded, else read from the text (reports from before causes were recorded)
   const CAUSE = { timeout: "timed out", dns: "name did not resolve", tls: "certificate / TLS error", connection: "connection failed", rate_limited: "rate limited",
-    forbidden: "refused (403)", server_error: "site error (5xx)", bot_check: "bot check", sign_in: "sign-in wall", other: "other error" };
+    forbidden: "refused (403)", server_error: "site error (5xx)", bot_check: "bot check", sign_in: "sign-in wall", dead_definition: "dead definition", other: "other error" };
+  const BY_DESIGN = new Set(["bot_check", "sign_in", "forbidden"]); // the site refuses automated readers: not a failure, and never worked around
   const TRANSIENT = new Set(["timeout", "dns", "connection", "rate_limited", "server_error"]);
   function causeOf(f) {
     if (f.cause) return f.cause;
@@ -90,7 +91,9 @@
     const tot = mods.reduce((a, m) => ({ checked: a.checked + (m.checked || 0), found: a.found + (m.found || 0), errors: a.errors + (m.errors || 0), ms: a.ms + (m.duration_ms || 0) }), { checked: 0, found: 0, errors: 0, ms: 0 });
     const fails = rep.failures || [];
     root.append(el("div", { class: "kpis" },
-      stat(mods.length, "collector runs"), stat(tot.checked, "checks made"), stat(tot.found, "hits"), stat(tot.errors, "errors", tot.errors > 0), stat(fails.length, "coverage gaps", fails.length > 0), stat((rep.skipped || []).length, "not run")));
+      stat(mods.length, "collector runs"), stat(tot.checked, "checks made"), stat(tot.found, "hits"), stat(rep.coverage ? rep.coverage.real : tot.errors, "real failures", (rep.coverage ? rep.coverage.real : tot.errors) > 0),
+      rep.coverage ? stat(rep.coverage.by_design, "not readable by design") : null, rep.coverage && rep.coverage.dead ? stat(rep.coverage.dead, "dead definitions") : null,
+      stat((rep.skipped || []).length, "not run")));
 
     // ---- collectors
     const table = el("table", { class: "ctable" }, el("thead", {}, el("tr", {}, ...[["Collector", ""], ["Followed lead", ""], ["Checked", "r"], ["Found", "r"], ["Errors", "r"], ["Time", "r"]].map(([h, c]) => el("th", { class: c, scope: "col", text: h })))));
@@ -151,11 +154,17 @@
     if (fails.length) {
       const byCause = {};
       for (const f of fails) { const c = causeOf(f); byCause[c] = (byCause[c] || 0) + 1; }
-      const chips = el("div", { class: "chips gap-causes" });
-      for (const [c, n] of Object.entries(byCause).sort((a, b) => b[1] - a[1])) {
-        chips.append(el("span", { class: "tag " + (TRANSIENT.has(c) ? "mod" : "bad"), title: TRANSIENT.has(c) ? "Usually passes by itself: worth trying again" : "The site's answer: trying again will not change it" }, UI.n(n) + " ", el("span", { text: CAUSE[c] })));
-      }
-      gp.append(chips);
+      const row = (title, keys, hint) => {
+        const items = Object.entries(byCause).filter(([c]) => keys(c)).sort((a, b) => b[1] - a[1]);
+        if (!items.length) return;
+        const chips = el("div", { class: "chips gap-causes" }, el("b", { text: title + " (" + UI.n(items.reduce((s, [, n]) => s + n, 0)) + ")" }));
+        for (const [c, n] of items) chips.append(el("span", { class: "tag " + (TRANSIENT.has(c) ? "mod" : "bad"), title: TRANSIENT.has(c) ? "Usually passes by itself: worth trying again" : hint }, UI.n(n) + " ", el("span", { text: CAUSE[c] })));
+        gp.append(chips);
+      };
+      row("Real failures", (c) => !BY_DESIGN.has(c) && c !== "dead_definition", "The site's answer: trying again will not change it");
+      row("Not readable by design", (c) => BY_DESIGN.has(c), "The site refuses automated readers. ARGUS does not get past bot checks, sign-in walls or 403 pages: open these by hand.");
+      row("Dead definitions", (c) => c === "dead_definition", "The site's domain no longer exists; after two confirmed runs the definition is switched off.");
+      if (byCause.tls) gp.append(el("p", { class: "hint", text: "Certificate errors are shown with their reason below. ARGUS never turns certificate checking off to get past them: the site's certificate is wrong, expired or not trusted." }));
       if (byCause.dns) gp.append(el("p", { class: "hint", text: "Sites whose name did not resolve may no longer exist: their definitions can be dead. Run argus -selftest-sites to switch dead ones off." }));
       // only username-site checks that failed for a passing reason can be re-run on their own
       const sites = [...new Set(fails.filter((f) => f.module === "social" && TRANSIENT.has(causeOf(f))).map((f) => f.source))];
@@ -186,7 +195,7 @@
           return lazyDetails([el("b", { text: site }), el("span", { class: "tag bad", text: kind }),
             el("span", { class: "num", text: UI.n(rows.length) }), el("span", { class: "muted gap-why", text: UI.clip(rows[0].error || "unknown", 90) })], () => {
             const kv = el("dl", { class: "kv" });
-            for (const f of rows) kv.append(el("dt", { text: f.source }), el("dd", { text: f.module + ": " + (f.error || "") }));
+            for (const f of rows) kv.append(el("dt", { text: f.source }), el("dd", { text: f.module + ": " + (f.error || "") + (f.detail ? " — " + f.detail : "") }));
             return [kv];
           });
         });

@@ -371,6 +371,13 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	rep.Entities = collectEntities(rep) // the accounts and links found since the first pass
 	rep.Insights = insights.Build(rep)
 	rep.ManualLeads = leads.Build(rep.Target)
+	checks := 0
+	for _, m := range rep.Modules {
+		checks += m.Checked
+	}
+	if cov := models.CoverageOf(checks, rep.Failures); cov.Failed > 0 {
+		rep.Coverage = &cov
+	}
 	rep.Interrupted = ctx.Err() != nil
 	rep.FinishedAt = time.Now().UTC()
 	rep.Settings = e.settings()
@@ -475,6 +482,9 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 				if len(failed) < maxFailures {
 					failed = append(failed, models.Failure{Module: f.Module, Source: f.Source, Via: f.Via,
 						Error: f.Details["error"], Cause: models.CauseOf(f.Details["error"])})
+					if l := &failed[len(failed)-1]; l.Cause == models.CauseTLS {
+						l.Detail = models.TLSDetail(l.Error)
+					}
 				}
 			}
 			positive := f.Status == models.StatusFound || f.Status == models.StatusUncertain

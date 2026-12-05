@@ -38,6 +38,8 @@ type Config struct {
 	// DisabledFile lists sites a self-test found unreliable; they are skipped.
 	// Empty means use every site.
 	DisabledFile string
+	// DeadFile remembers definitions whose domain no longer exists (see dead.go); two confirmations in separate runs switch one off.
+	DeadFile string
 	// Tier is the scan strength level (see LevelQuick … LevelAll); 0 means extended.
 	Tier int
 	// OnlySites restricts the scan to these site names (the "retry the failed checks" run); empty = all.
@@ -48,6 +50,7 @@ type Config struct {
 type Scanner struct {
 	cfg   Config
 	sites []Site
+	gone  goneHosts
 }
 
 var _ scanner.Scanner = (*Scanner)(nil)
@@ -215,6 +218,27 @@ submit:
 		wg.Wait()
 	}
 
+	// Definitions whose site is gone: remembered, and switched off once two runs have confirmed it.
+	if names := s.deadSites(); len(names) > 0 {
+		if off := noteDead(s.cfg.DeadFile, names, time.Now()); len(off) > 0 && s.cfg.DisabledFile != "" {
+			cur := LoadDisabled(s.cfg.DisabledFile)
+			var all []string
+			for n := range cur {
+				all = append(all, n)
+			}
+			add := 0
+			for _, n := range off {
+				if !cur[n] {
+					all = append(all, n)
+					add++
+				}
+			}
+			if add > 0 {
+				_ = SaveDisabled(s.cfg.DisabledFile, all)
+			}
+		}
+	}
+
 	// The full table of what was checked and what came back (found, not found,
 	// blocked, inconclusive, failed), kept whole in the report.
 	if len(table) > 0 {
@@ -262,8 +286,14 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		}
 		f := base
 		f.Status = models.StatusError
-		f.Details = map[string]string{"error": err.Error()}
-		rec(site, user, "failed: "+err.Error(), 0, base.URL)
+		msg := err.Error()
+		if models.CauseOf(msg) == models.CauseDNS {
+			if host := hostOf(base.URL); s.gone.check(ctx, host, site.Name) {
+				msg = "dead definition: " + host + " no longer exists (DNS said so twice and a control lookup worked)"
+			}
+		}
+		f.Details = map[string]string{"error": msg}
+		rec(site, user, "failed: "+msg, 0, base.URL)
 		emit(f)
 		return false
 	}
@@ -556,4 +586,17 @@ func isSearchURL(u string) bool { return searchURL.MatchString(u) }
 // familyKey identifies "the same account on the same site" across the several definitions one site may have.
 func familyKey(site *Site, user string) string {
 	return siteid.Family(site.Name, site.prettyURL(user), user)
+}
+
+// deadSites lists the definitions whose host was confirmed gone in this run.
+func (s *Scanner) deadSites() []string {
+	s.gone.mu.Lock()
+	defer s.gone.mu.Unlock()
+	var out []string
+	for i := range s.sites {
+		if h := hostOf(s.sites[i].prettyURL("x")); h != "" && s.gone.seen[h] {
+			out = append(out, s.sites[i].Name)
+		}
+	}
+	return out
 }

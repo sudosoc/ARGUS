@@ -9,6 +9,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -129,7 +130,7 @@ func Build(o Options) (*Built, error) {
 
 	socialMod, err := social.New(social.Config{
 		SitesFile: ResolveSites(o.SitesFile), Categories: o.Categories, Verify: o.Verify, Tier: o.SiteTier,
-		DisabledFile: disabledFile(o.AllSites), OnlySites: o.OnlySites,
+		DisabledFile: disabledFile(o.AllSites), DeadFile: deadFile(o.AllSites), OnlySites: o.OnlySites,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("social module: %w", err)
@@ -283,4 +284,12 @@ func disabledFile(all bool) string {
 		return ""
 	}
 	return DisabledSitesPath()
+}
+
+// deadFile is where definitions found gone are counted (next to the disabled list); empty when every site is wanted.
+func deadFile(all bool) string {
+	if all || DisabledSitesPath() == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(DisabledSitesPath()), "dead-sites.json")
 }

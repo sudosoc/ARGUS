@@ -168,7 +168,8 @@
   UI.gapCount = () => {
     const S = UI.S;
     if (!S) return 0;
-    return S.report ? (S.report.failures || []).length : S.errs;
+    if (S.report) return S.report.coverage ? S.report.coverage.real : (S.report.failures || []).length; // walls put up on purpose are not gaps of the run
+    return S.errs;
   };
 
   // ------------------------------------------------------- live collector rows
