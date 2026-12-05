@@ -5,6 +5,7 @@ package activity
 
 import (
 	"strings"
+	"strings"
 	"testing"
 	"time"
 )
@@ -105,7 +106,7 @@ func TestTwoMonthsOfActivityGivesAnEstimateWithItsSample(t *testing.T) {
 		}
 	}
 	f, _ := finding("GitHub", "bob", ts)
-	if f.Details["estimated offset"] != "UTC+02:00" {
+	if !strings.HasPrefix(f.Details["estimated offset"], "UTC+02:00 if asleep around 03:30 local; range ") {
 		t.Errorf("UTC+2 expected, got %q", f.Details["estimated offset"])
 	}
 	if f.Details["span days"] == "" || f.Details["active days"] != "60" {

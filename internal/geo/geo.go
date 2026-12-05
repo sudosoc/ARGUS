@@ -340,6 +340,69 @@ func InferOffset(hours [24]int) (offset float64, confidence float64, ok bool) {
 	return off, conf, true
 }
 
+// OffsetRange is a time zone estimate as a range: the offset if the person sleeps around 03:30 local, and the offsets that fit a
+// later or earlier sleeper. One quiet window in UTC fits many time zones, because nobody can tell from the hours alone whether the
+// person sleeps at 23:00 or at 05:00 (programmers and shift workers often sleep from 04:00 to 12:00).
+type OffsetRange struct {
+	Offset     float64 // whole hours, assuming the quiet window is centred on 03:30 local
+	Lo, Hi     float64 // whole hours: offsets that fit a sleep centred anywhere from 02:00 to 08:00 local
+	Confidence float64 // in the central offset only; never above 0.5 because the sleep time is an assumption
+	QuietFrom  int     // UTC hour the quietest window starts
+	QuietTo    int     // UTC hour it ends
+}
+
+// Sleep centres (local hour) between which the range is computed.
+const (
+	sleepCentreEarly = 2.0
+	sleepCentreLate  = 8.0
+)
+
+// InferRange is InferOffset with the uncertainty of the sleep assumption made visible.
+func InferRange(hours [24]int) (OffsetRange, bool) {
+	off, conf, ok := InferOffset(hours)
+	if !ok {
+		return OffsetRange{}, false
+	}
+	centre := 3.5 - off // UTC hour at the middle of the quiet window (before rounding the offset)
+	norm := func(x float64) float64 {
+		for x < -12 {
+			x += 24
+		}
+		for x > 14 {
+			x -= 24
+		}
+		return x
+	}
+	lo := math.Floor(norm(sleepCentreEarly - centre))
+	hi := math.Ceil(norm(sleepCentreLate - centre))
+	if lo > hi { // the range wraps the date line: keep the central estimate alone
+		lo, hi = off, off
+	}
+	start := int(math.Round(centre-3.5+24)) % 24
+	return OffsetRange{Offset: off, Lo: math.Min(lo, off), Hi: math.Max(hi, off), Confidence: math.Min(conf, 0.5),
+		QuietFrom: start, QuietTo: (start + 7) % 24}, true
+}
+
+// Label formats the range: "UTC+02:00" when it is a single offset, else "UTC-03:00 to UTC+02:00".
+func (r OffsetRange) Label() string {
+	if r.Lo == r.Hi {
+		return OffsetLabel(r.Lo)
+	}
+	return OffsetLabel(r.Lo) + " to " + OffsetLabel(r.Hi)
+}
+
+// Contains reports whether an offset (hours, may be fractional) is inside the range, give or take half an hour.
+func (r OffsetRange) Contains(off float64) bool { return off >= r.Lo-0.5 && off <= r.Hi+0.5 }
+
+// Regions lists the places whose offset lies in the range.
+func (r OffsetRange) Regions() []string {
+	var out []string
+	for o := int(r.Lo); o <= int(r.Hi); o++ {
+		out = append(out, offsetRegions[o]...)
+	}
+	return out
+}
+
 // Sample says how much activity an estimate rests on. A dense week is not a pattern: people sleep, work and rest in cycles
 // that need weeks to show, so every claim about hours or weekdays is made only from a sample that spans enough time.
 type Sample struct{ Events, ActiveDays, SpanDays int }

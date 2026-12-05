@@ -54,7 +54,7 @@ Hits that are still doubtful (a site search matched, the page matched neither si
 
 ## Time zone from activity hours
 
-A time zone is estimated from when an account is active, assuming a normal sleep pattern, and only from a sample long enough to show a daily rhythm: 80 events on 10 days over 21 days. A dense week (a hundred events in seven days) is *not enough*: the report says "not enough data" with the sample it had, and no time zone or "office hours" claim is made. The estimate is good to about an hour or two; shift work, automation and travel weaken it, and a sample under two months has its confidence reduced.
+A time zone is estimated from when an account is active, assuming a normal sleep pattern, and only from a sample long enough to show a daily rhythm: 80 events on 10 days over 21 days. A dense week (a hundred events in seven days) is *not enough*: the report says "not enough data" with the sample it had, and no time zone or "office hours" claim is made. The estimate is shown as a **range**: the quietest seven hours are assumed to be centred on 03:30 local for the central value, but the hours alone cannot tell a 23:00 sleeper from a 05:00 one, so the range covers a sleep centred anywhere from 02:00 to 08:00 local (a night owl in UTC+2 reads as UTC−2 under the usual assumption, and UTC+2 is inside the range). The confidence belongs to the central value only and never exceeds 50 %; the location evidence is compared with the whole range. No Saturday/Sunday weekend is assumed: the two quietest adjacent local days are read from the data. The estimate is good to about an hour or two; shift work, automation and travel weaken it, and a sample under two months has its confidence reduced.
 
 ## How confident to be
 

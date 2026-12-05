@@ -603,6 +603,9 @@
 "Country": "الدولة",
 "Coverage & integrity": "التغطية والسلامة",
 "Coverage gaps": "فجوات التغطية",
+"Quietest days": "أهدى أيام",
+"Compared with the location evidence: ": "مقارنة بدليل المكان: ",
+
 "Evidence that is missing": "الدليل الناقص",
 
 "Leads found but not followed": "خيوط اتلاقت ومااتتابعتش",

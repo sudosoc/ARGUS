@@ -220,23 +220,28 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		// A dense week or two is not a daily rhythm: no timezone and no "office hours" claim is made from it.
 		sum.TZNote = why
 		sum.Notes = append(sum.Notes, "Activity hours were not used: "+why+".")
-	} else if off, conf, ok := geo.InferOffset(hours); ok {
-		conf *= sample.Scale()
-		tz := &models.TZEstimate{Offset: off, Label: geo.OffsetLabel(off), Confidence: math.Round(conf*100) / 100, Events: events,
-			ActiveDays: sample.ActiveDays, SpanDays: sample.SpanDays, Hours: hours, Grid: grid, Regions: geo.OffsetRegions(off), Sources: tzSources}
+	} else if rng, ok := geo.InferRange(hours); ok {
+		off := rng.Offset
+		conf := rng.Confidence * sample.Scale()
+		tz := &models.TZEstimate{Offset: off, Label: geo.OffsetLabel(off), Lo: rng.Lo, Hi: rng.Hi, Range: rng.Label(),
+			QuietUTC: fmt.Sprintf("%02d:00-%02d:00", rng.QuietFrom, rng.QuietTo), Confidence: math.Round(conf*100) / 100, Events: events,
+			ActiveDays: sample.ActiveDays, SpanDays: sample.SpanDays, Hours: hours, Grid: grid, Regions: rng.Regions(), Sources: tzSources}
 		sum.TZ = tz
+		sum.Notes = append(sum.Notes, fmt.Sprintf("The quietest hours are %s UTC. That fits %s depending on when the person sleeps (%s if asleep around 03:30 local); activity hours alone cannot tell them apart.", tz.QuietUTC, tz.Range, tz.Label))
 		if len(sum.Clusters) > 0 {
 			top := sum.Clusters[0]
 			expected := top.Lon / 15
-			if math.Abs(expected-off) <= 2.5 {
-				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours (%s) are consistent with %s.", tz.Label, top.Label))
+			if rng.Contains(expected) {
+				tz.Fit = "consistent with " + top.Label
+				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours (%s) are consistent with %s.", tz.Range, top.Label))
 				points = append(points, models.GeoPoint{Label: "activity pattern " + tz.Label, Kind: "activity", Sources: tzSources,
 					Lat: top.Lat, Lon: top.Lon, Country: top.Country, CountryCode: top.CountryCode, Precision: "country", Weight: geo.Weight("activity") * conf / 0.5})
 				g2 := geo.Analyse(points, rep.Target.Location, givenPlace)
 				g2.Notes, g2.TZ = sum.Notes, tz
 				sum = g2
 			} else {
-				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours suggest %s, which does not fit %s; the person may be elsewhere, travelling, or the handles may belong to someone else.", tz.Label, top.Label))
+				tz.Fit = "does not fit " + top.Label
+				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours suggest %s, which does not fit %s; the person may be elsewhere, travelling, or the handles may belong to someone else.", tz.Range, top.Label))
 			}
 		}
 	} else if events > 0 {

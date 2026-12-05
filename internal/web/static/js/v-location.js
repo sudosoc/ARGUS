@@ -198,7 +198,9 @@
     if (geo.timezone) {
       const tz = geo.timezone;
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
-        el("p", {}, el("b", { text: tz.label }), ` · confidence ${Math.round(tz.confidence * 100)}% · ${UI.n(tz.events)} public events (${(tz.sources || []).join(", ")})`),
+        el("p", {}, el("b", { text: tz.range && tz.range !== tz.label ? tz.range : tz.label }), ` · confidence ${Math.round(tz.confidence * 100)}% · ${UI.n(tz.events)} public events (${(tz.sources || []).join(", ")})`),
+        tz.range && tz.range !== tz.label ? el("p", { class: "muted", text: `${tz.label} if the person sleeps around 03:30 local; the quietest hours are ${tz.quiet_utc} UTC, which fit every offset in the range, depending on when they sleep.` }) : null,
+        tz.fit ? el("p", { class: "muted", text: "Compared with the location evidence: " + tz.fit }) : null,
         tz.span_days ? el("p", { class: "muted", text: `${UI.n(tz.events)} events on ${tz.active_days} days over ${tz.span_days} days` }) : null,
         el("p", { class: "muted", text: "Typical places: " + ((tz.regions || []).join("; ") || "—") }),
         UI.hoursChart(tz), UI.heatmap(tz) || document.createTextNode(""),

@@ -341,25 +341,35 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 		}
 	}
 	// Weekdays are counted in the subject's own days: shifting by the offset can move an event to the next or previous day.
-	weekend, all := 0, 0
+	// No Saturday/Sunday weekend is assumed (it is Friday and Saturday in much of the Middle East, Sunday alone elsewhere): the
+	// two adjacent local days with the least activity are found from the data.
+	var perDay [7]int
+	all := 0
 	for d := 0; d < 7; d++ {
 		for h := 0; h < 24; h++ {
 			n := tz.Grid[d][h]
 			all += n
-			ld := ((d+floorDiv(h+off, 24))%7 + 7) % 7
-			if ld >= 5 {
-				weekend += n
-			}
+			perDay[((d+floorDiv(h+off, 24))%7+7)%7] += n
 		}
 	}
 	weekSample := geo.Sample{Events: tz.Events, ActiveDays: tz.ActiveDays, SpanDays: tz.SpanDays}
 	weekOK := weekSample.WeekReason() == ""
-	s := &models.Schedule{UTCOffset: tz.Offset, Zone: tz.Label, SleepFrom: best, SleepTo: (best + 6) % 24, PeakHour: peak, Events: tz.Events}
+	s := &models.Schedule{UTCOffset: tz.Offset, Zone: tz.Label, ZoneRange: tz.Range, SleepFrom: best, SleepTo: (best + 6) % 24, PeakHour: peak, Events: tz.Events}
 	if tz.Events > 0 {
 		s.NightShare = float64(int(float64(night)/float64(tz.Events)*100)) / 100
 	}
+	var quiet float64
 	if all > 0 && weekOK {
-		s.WeekendShare = float64(int(float64(weekend)/float64(all)*100)) / 100
+		days := [7]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+		qi, qn := 0, 1<<30
+		for d := 0; d < 7; d++ {
+			if n := perDay[d] + perDay[(d+1)%7]; n < qn {
+				qi, qn = d, n
+			}
+		}
+		quiet = float64(qn) / float64(all)
+		s.QuietDays = days[qi] + " and " + days[(qi+1)%7]
+		s.QuietShare = float64(int(quiet*100)) / 100
 	}
 	var pat []string
 	switch {
@@ -373,10 +383,13 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 	switch {
 	case !weekOK:
 		pat = append(pat, "weekday pattern not judged ("+weekSample.WeekReason()+")")
-	case all > 0 && s.WeekendShare >= 0.40:
-		pat = append(pat, "more active at weekends than on weekdays")
-	case all > 0 && s.WeekendShare <= 0.12:
-		pat = append(pat, "almost silent at weekends")
+	case quiet <= 0.12: // two even days would be 0.29 of the week
+		pat = append(pat, "almost silent on "+s.QuietDays+" (the days off are read from the data, not assumed)")
+	case quiet <= 0.20:
+		pat = append(pat, "quieter on "+s.QuietDays)
+	}
+	if tz.Range != "" && tz.Lo != tz.Hi {
+		pat = append(pat, "time zone uncertain ("+tz.Range+"): hours are shown for "+tz.Label)
 	}
 	if len(pat) == 0 {
 		pat = append(pat, "no strong daily pattern")

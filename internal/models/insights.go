@@ -72,8 +72,11 @@ type Schedule struct {
 	SleepFrom    int     `json:"sleep_from"` // local hour the quietest window starts
 	SleepTo      int     `json:"sleep_to"`
 	PeakHour     int     `json:"peak_hour"`
-	NightShare   float64 `json:"night_share"`   // share of activity between 22:00 and 05:00 local
-	WeekendShare float64 `json:"weekend_share"` // share on Saturday and Sunday (UTC days)
+	NightShare   float64 `json:"night_share"`           // share of activity between 22:00 and 05:00 local
+	WeekendShare float64 `json:"weekend_share"`         // share on Saturday and Sunday (local days); kept for old reports, no longer used to judge
+	QuietDays    string  `json:"quiet_days,omitempty"`  // the two adjacent local days with the least activity, e.g. "Friday and Saturday"
+	QuietShare   float64 `json:"quiet_share,omitempty"` // their share of all activity (two even days would be 0.29)
+	ZoneRange    string  `json:"zone_range,omitempty"`  // the offsets the quiet hours fit, because the sleep time is an assumption
 	Events       int     `json:"events"`
 	Pattern      string  `json:"pattern"`
 }

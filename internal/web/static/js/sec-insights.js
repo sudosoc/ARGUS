@@ -60,8 +60,8 @@
     if ((p.expertise || []).length) page.append(K.panel("Skills and interests", "code", K.bars(p.expertise.map((x) => [x.label, x.n, x.note || ""]))));
     if (p.schedule) {
       const s = p.schedule;
-      const rows = [["Time zone", s.zone], ["Quietest hours (probably asleep)", String(s.sleep_from).padStart(2, "0") + ":00 – " + String(s.sleep_to).padStart(2, "0") + ":00 local"], ["Most active hour", String(s.peak_hour).padStart(2, "0") + ":00 local"],
-        ["Night activity (22:00–05:00)", pct(s.night_share) + "%"], ["Weekend share", pct(s.weekend_share) + "%"], ["Based on", UI.n(s.events) + " public events"]];
+      const rows = [["Time zone", s.zone_range && s.zone_range !== s.zone ? s.zone + " (range " + s.zone_range + ")" : s.zone], ["Quietest hours (probably asleep)", String(s.sleep_from).padStart(2, "0") + ":00 – " + String(s.sleep_to).padStart(2, "0") + ":00 local"], ["Most active hour", String(s.peak_hour).padStart(2, "0") + ":00 local"],
+        ["Night activity (22:00–05:00)", pct(s.night_share) + "%"], ...(s.quiet_days ? [["Quietest days", s.quiet_days + " (" + pct(s.quiet_share) + "% of activity)"]] : []), ["Based on", UI.n(s.events) + " public events"]];
       page.append(K.panel("Daily rhythm", "clock", K.kv(Object.fromEntries(rows)), K.hint("The person is " + s.pattern + ".")));
     }
     if ((p.habits || []).length) page.append(K.panel("Habits seen", "check", list(p.habits)));

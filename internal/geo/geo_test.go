@@ -117,3 +117,42 @@ func TestSampleGates(t *testing.T) {
 		t.Errorf("scale: %v %v %v", ok.Scale(), (Sample{SpanDays: 30}).Scale(), (Sample{SpanDays: 1}).Scale())
 	}
 }
+
+// A night owl in UTC+2 who sleeps from 04:00 to 11:00 local is quiet from 02:00 to 09:00 UTC. A fixed "asleep at 03:30" assumption
+// reads that as UTC-2; the range must still contain the real offset, and the confidence must say it is an assumption.
+func TestInferRangeContainsTheOffsetOfALateSleeper(t *testing.T) {
+	var hours [24]int
+	for h := 0; h < 24; h++ {
+		hours[h] = 12
+		if h >= 2 && h < 9 { // quiet 02:00-09:00 UTC = 04:00-11:00 in UTC+2
+			hours[h] = 1
+		}
+	}
+	r, ok := InferRange(hours)
+	if !ok {
+		t.Fatal("a clear quiet window must give an estimate")
+	}
+	if r.Offset != -2 {
+		t.Errorf("the typical-sleeper reading of this window is UTC-2, got %v", r.Offset)
+	}
+	if !r.Contains(2) {
+		t.Errorf("the range %s must contain the real UTC+2", r.Label())
+	}
+	if r.Confidence > 0.5 {
+		t.Errorf("confidence is capped, got %.2f", r.Confidence)
+	}
+	if got := r.Regions(); len(got) == 0 {
+		t.Error("regions are listed for the whole range")
+	}
+	// a typical sleeper in UTC+2 (03:30 local centre) lands on +2 inside a range that is not centred on a wrong guess
+	for h := range hours {
+		hours[h] = 12
+	}
+	for _, h := range []int{22, 23, 0, 1, 2, 3} { // 00:00-06:00 in UTC+2
+		hours[h] = 1
+	}
+	r, _ = InferRange(hours)
+	if !r.Contains(2) {
+		t.Errorf("range %s must contain UTC+2", r.Label())
+	}
+}

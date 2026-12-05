@@ -301,7 +301,12 @@ type GeoCluster struct {
 // TZEstimate is a timezone guessed from when the subject is active online.
 type TZEstimate struct {
 	Offset     float64    `json:"utc_offset"`
-	Label      string     `json:"label"` // "UTC+02:00"
+	Label      string     `json:"label"`              // "UTC+02:00": the offset if the person sleeps around 03:30 local
+	Lo         float64    `json:"range_lo,omitempty"` // offsets that fit a sleep centred between 02:00 and 08:00 local
+	Hi         float64    `json:"range_hi,omitempty"`
+	Range      string     `json:"range,omitempty"`     // "UTC-03:00 to UTC+02:00"
+	QuietUTC   string     `json:"quiet_utc,omitempty"` // the quietest 7 hours in UTC, e.g. "02:00-09:00"
+	Fit        string     `json:"fit,omitempty"`       // how the range compares with the location evidence
 	Confidence float64    `json:"confidence"`
 	Events     int        `json:"events"`
 	ActiveDays int        `json:"active_days,omitempty"` // distinct days with activity behind the estimate

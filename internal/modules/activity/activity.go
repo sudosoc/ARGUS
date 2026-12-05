@@ -103,10 +103,10 @@ func finding(source, handle string, ts []time.Time) (models.Finding, bool) {
 	d["active days"], d["span days"] = strconv.Itoa(sample.ActiveDays), strconv.Itoa(sample.SpanDays)
 	if why := sample.TZReason(); why != "" {
 		d["estimated offset"] = why // no estimate from a sample this short: say so instead of guessing
-	} else if off, c, ok := geo.InferOffset(hours); ok {
-		c *= sample.Scale()
-		d["estimated offset"] = geo.OffsetLabel(off)
-		d["likely regions"] = strings.Join(geo.OffsetRegions(off), "; ")
+	} else if rng, ok := geo.InferRange(hours); ok {
+		c := rng.Confidence * sample.Scale()
+		d["estimated offset"] = geo.OffsetLabel(rng.Offset) + " if asleep around 03:30 local; range " + rng.Label()
+		d["likely regions"] = strings.Join(rng.Regions(), "; ")
 		d["offset confidence"] = strconv.FormatFloat(c, 'f', 2, 64)
 		conf = c
 	} else {
