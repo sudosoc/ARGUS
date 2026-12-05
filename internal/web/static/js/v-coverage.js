@@ -48,6 +48,31 @@
     return det;
   }
 
+  // Leads the run found and did not follow, each with the reason and a one-click "check this" that shows the plan first.
+  const OFFER_GOAL = { domain: "infrastructure", ip: "infrastructure", email: "exposure", username: "identify" };
+  const OFFER_VERB = { domain: "Check this domain", ip: "Check this address", email: "Check this e-mail", username: "Check this username" };
+  UI.offersPanel = function offersPanel(rep) {
+    const offers = (rep && rep.offers) || [];
+    if (!offers.length) return null;
+    const list = el("div", { class: "leadlist" });
+    for (const o of offers) {
+      const btn = el("button", { type: "button", class: "btn sm", text: OFFER_VERB[o.type] || "Check this" });
+      btn.addEventListener("click", async () => {
+        const body = { [o.type === "email" ? "email" : o.type]: o.value, modules: [], goal: OFFER_GOAL[o.type] || "everything", no_pivot: true };
+        btn.disabled = true;
+        try {
+          const ok = await UI.confirmPlan(body, null); // the operator sees what would be collected, and where it goes, before anything is sent
+          if (!ok) { btn.disabled = false; return; }
+          const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify({ ...body, modules: ok.modules }) });
+          UI.openScan(s.id);
+        } catch (e) { UI.toast(e.message); btn.disabled = false; }
+      });
+      list.append(el("div", { class: "lead" }, el("b", { class: "mono", text: o.value }), el("span", { class: "why", text: o.why }), btn));
+    }
+    return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("external"), "Leads found but not followed", el("span", { class: "count", text: String(offers.length) })),
+      el("p", { class: "hint", text: "These were found while looking, but nothing was sent to them. Each button shows what would be collected first, and starts a separate search only when you agree." }), list);
+  };
+
   function coverage() {
     const S = UI.S, root = $("tab-coverage");
     root.replaceChildren();
@@ -116,6 +141,9 @@
       }
       root.append(rp);
     }
+
+    const offersP = UI.offersPanel(rep);
+    if (offersP) root.append(offersP);
 
     // ---- gaps
     const gp = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("alert"), "Coverage gaps", el("span", { class: "count" + (fails.length ? " warn" : ""), text: String(fails.length) })));

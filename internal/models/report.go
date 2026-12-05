@@ -110,6 +110,17 @@ type Report struct {
 	Evidence     []Evidence        `json:"evidence,omitempty"`     // every page fetched: when, status, access result, hash
 	PostSources  []PostSource      `json:"post_sources,omitempty"`
 	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
+	Offers       []Offer           `json:"offers,omitempty"`     // leads found but not followed, each with a reason and the collector that would follow it
+}
+
+// Offer is a lead the run found and did not follow: the collector that would follow it was not chosen, or several people
+// plausibly match. The operator can follow it with one click; nothing is sent before they agree.
+type Offer struct {
+	Type      string `json:"type"`      // entity type: domain, email, ip, username
+	Value     string `json:"value"`     // the lead itself
+	Why       string `json:"why"`       // why it was not followed
+	Collector string `json:"collector"` // the collector that would follow it
+	Source    string `json:"source,omitempty"`
 }
 
 // Hypothesis is a claim the analyst is testing ("these two accounts are one person"). ARGUS never scores it: the board only keeps the

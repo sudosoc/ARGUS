@@ -304,6 +304,10 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 			ps, held := e.pivots(rep, seen, budget, e.pivotFilter(rep))
 			for _, h := range held {
 				heldBack[h.Type+":"+h.Value] = true
+				if m := pivotModules[h.Type]; len(m) > 0 {
+					addOffer(rep, models.Offer{Type: h.Type, Value: h.Value, Collector: strings.Join(m, ", "), Source: h.Source,
+						Why: "several people plausibly match, or it belongs to another candidate"})
+				}
 			}
 			if len(ps) == 0 {
 				break
@@ -316,8 +320,18 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				if len(e.cfg.Modules) > 0 { // honour an explicit -modules restriction
 					allowed = intersect(p.modules, e.cfg.Modules)
 				}
+				if len(allowed) == 0 {
+					// The collector that follows this lead was not chosen: say so, and let the operator follow it with one click.
+					typ, val, _ := strings.Cut(p.via, ":")
+					why := "the collector that follows it (" + strings.Join(p.modules, ", ") + ") was not chosen for this question"
+					if p.lead != "" {
+						why = p.lead + "; " + why
+					}
+					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(p.modules, ", ")})
+					continue
+				}
 				pm, _, perr := e.plan(p.target, allowed)
-				if perr != nil || len(pm) == 0 || len(allowed) == 0 {
+				if perr != nil || len(pm) == 0 {
 					continue
 				}
 				budget--

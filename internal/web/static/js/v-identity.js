@@ -359,6 +359,8 @@
 
     const tp = tipsPanel(top, S);
     if (tp) root.append(tp);
+    const offers = UI.offersPanel && UI.offersPanel(S.report);
+    if (offers) root.append(offers);
     const ap = areasPanel(S);
     if (ap) root.append(ap);
     if (weak.length) {

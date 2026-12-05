@@ -885,3 +885,34 @@ func TestOneAccountOnOneSiteIsCountedOnce(t *testing.T) {
 		t.Errorf("every count sees the profile once: %d", len(rep.Hits()))
 	}
 }
+
+// A domain lead whose collector was not chosen (goal "identify" has no domain collector, and the web UI always sends an
+// explicit list) used to vanish without a trace. It is now offered, with the reason and the collector that would follow it.
+func TestLeadWithAnUnchosenCollectorIsOfferedNotLost(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	dom := &fake{name: "domain", can: func(t models.Target) bool { return t.Domain != "" }}
+	e := New(Config{Pivot: true, Modules: []string{"profiles"}}, c)
+	e.Register(&fake{name: "profiles", can: func(t models.Target) bool { return t.Username != "" },
+		run: func(_ models.Target, emit func(models.Finding)) {
+			emit(models.Finding{Source: "GitHub profile", Category: "profile", Status: models.StatusFound, Confidence: 0.9,
+				Details:  map[string]string{"handle": "sudosoc", "public email": "ceo@sudosoc.com", "name": "Seif Alsayed"},
+				Entities: []models.Entity{{Type: models.EntEmail, Value: "ceo@sudosoc.com", Strong: false}}})
+		}})
+	e.Register(dom)
+	rep, err := e.Run(context.Background(), models.Target{Username: "sudosoc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dom.seen) != 0 {
+		t.Fatal("a collector the operator did not choose must not run")
+	}
+	var found bool
+	for _, o := range rep.Offers {
+		if o.Type == "domain" && o.Value == "sudosoc.com" && o.Collector == "domain" && strings.Contains(o.Why, "not chosen") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the handle-named domain must be offered with its reason: %+v", rep.Offers)
+	}
+}

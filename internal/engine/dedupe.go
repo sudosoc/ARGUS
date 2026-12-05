@@ -72,3 +72,13 @@ func dedupeSiteFamilies(rep *models.Report) {
 	}
 	rep.Findings = kept
 }
+
+// addOffer records a lead that was not followed, once.
+func addOffer(rep *models.Report, o models.Offer) {
+	for _, x := range rep.Offers {
+		if x.Type == o.Type && strings.EqualFold(x.Value, o.Value) {
+			return
+		}
+	}
+	rep.Offers = append(rep.Offers, o)
+}
