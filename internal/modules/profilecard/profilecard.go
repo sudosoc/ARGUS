@@ -209,6 +209,9 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 		return f
 	case fetch.RateLimited, fetch.Blocked, fetch.Challenge:
 		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s refused the request (%s, HTTP %d): not read", sp.name, accessWords(pg.Access), pg.Status)
+		if pg.Status >= 600 {
+			f.Details["error"] += " — " + pg.Evidence.Note
+		}
 		return f
 	case fetch.SignIn:
 		f.Status, f.Details["error"] = models.StatusError, sp.name+" sent a sign-in page: nothing can be read without an account (the account may exist)"
