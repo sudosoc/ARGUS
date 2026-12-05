@@ -5,7 +5,6 @@ package activity
 
 import (
 	"strings"
-	"strings"
 	"testing"
 	"time"
 )
