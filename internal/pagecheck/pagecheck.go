@@ -199,6 +199,37 @@ func NameFor(name, site string, handles ...string) string {
 	return n
 }
 
+// StructuredName judges a name a collector read from a structured profile field (an API's "name", a registry entry), not from a page title.
+// Short and single-word names, lower case included ("seif"), are real names there; only an empty value, a handle, a site name or an
+// obvious placeholder is refused. Title templates are still stripped in case a collector passed one through.
+func StructuredName(name, site string, handles ...string) string {
+	n := clean(name)
+	if n == "" || len([]rune(n)) > 80 || strings.HasPrefix(n, "@") || truncated.MatchString(n) {
+		return ""
+	}
+	if t := NameFor(n, site, handles...); t != "" {
+		return t
+	}
+	if Title(n, "", site) != OK || genericName.MatchString(n) {
+		return ""
+	}
+	if platformWord.MatchString(n) && platformOnly(n) {
+		return ""
+	}
+	if s := strings.ToLower(strings.TrimSpace(site)); len(s) >= 4 && strings.Contains(strings.ToLower(n), s) {
+		return ""
+	}
+	for _, h := range handles {
+		if h != "" && strings.EqualFold(n, strings.TrimPrefix(h, "@")) {
+			return ""
+		}
+	}
+	if strings.ContainsAny(n, "|•") || onSite.MatchString(n) || possessive.MatchString(n) || profileOf.MatchString(n) {
+		return "" // still looks like a title template that NameFor could not reduce to a name
+	}
+	return n
+}
+
 // platformWord names services whose own name turns a title into marketing copy ("Support Telegram Blog").
 var platformWord = regexp.MustCompile(`(?i)\b(linktree|taplink|instagram|telegram|deviantart|campsite|facebook|twitter|tiktok|youtube|github|reddit|medium|substack|patreon|twitch|discord|snapchat|pinterest|linkedin|whatsapp|beacons|carrd|bio\.link|gravatar|internet archive|wikipedia)\b`)
 

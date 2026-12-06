@@ -101,7 +101,7 @@ func Build(rep *models.Report, hist *history.Store, now time.Time) []models.Acco
 	var out []models.Account
 	for _, k := range order {
 		a := accts[k]
-		a.Name = pagecheck.NameFor(a.Name, a.Platform, a.Handle) // whatever a collector read, a page title is not a name
+		a.Name = pagecheck.StructuredName(a.Name, a.Platform, a.Handle) // a page-title template is not a name; a short API display name is
 		classify(a)
 		activity(a, byAccount[Platform(a.Platform)+":"+baseHandle(a.Handle)])
 		if hist != nil {

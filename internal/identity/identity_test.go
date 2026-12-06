@@ -496,3 +496,31 @@ func TestHandleShownAsNameIsNotAContradiction(t *testing.T) {
 		t.Error("different full names must still be reported")
 	}
 }
+
+// A short or lower-case display name read from a structured profile field (an API) is a real name; the same word taken from a page title is not.
+func TestStructuredDisplayNameSurvivesTheBackstop(t *testing.T) {
+	api := models.Finding{Module: "profiles", Source: "GitHub", Status: models.StatusFound, URL: "https://github.com/sudosoc",
+		Record: &models.Record{Platform: "GitHub", Name: "seif", Self: true, Usernames: []string{"github:sudosoc"}}}
+	res := ResolveFindings([]models.Finding{api}, models.Target{Username: "sudosoc"}, nil)
+	got := false
+	for _, id := range res.Identities {
+		for _, n := range id.Names {
+			if n.Value == "seif" {
+				got = true
+			}
+		}
+	}
+	if !got {
+		t.Errorf("an API display name was dropped: %+v", res.Identities)
+	}
+	page := api
+	page.Module = "profilecard"
+	res = ResolveFindings([]models.Finding{page}, models.Target{Username: "sudosoc"}, nil)
+	for _, id := range res.Identities {
+		for _, n := range id.Names {
+			if n.Value == "seif" {
+				t.Errorf("a lower-case single word from a page title became a name: %+v", id.Names)
+			}
+		}
+	}
+}

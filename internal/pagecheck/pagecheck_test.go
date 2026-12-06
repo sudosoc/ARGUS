@@ -105,3 +105,25 @@ func TestNameFromTitleTemplates(t *testing.T) {
 		t.Error("the handle itself is never a name")
 	}
 }
+
+func TestStructuredNameKeepsShortAndLowercaseNames(t *testing.T) {
+	keep := []string{"Seif", "seif", "Ali", "Layla Hassan", "Jo", "O'Neil"}
+	for _, n := range keep {
+		if got := StructuredName(n, "GitHub", "sudosoc"); got != n {
+			t.Errorf("StructuredName(%q) = %q, want it kept", n, got)
+		}
+	}
+	drop := []string{"", "sudosoc", "@sudosoc", "GitHub", "Sign Up"}
+	for _, n := range drop {
+		if got := StructuredName(n, "GitHub", "sudosoc"); got != "" {
+			t.Errorf("StructuredName(%q) = %q, want none", n, got)
+		}
+	}
+	if got := StructuredName("Seif - GitHub", "GitHub", "sudosoc"); got != "Seif" {
+		t.Errorf("a passed-through title template should reduce to the name, got %q", got)
+	}
+	// the strict gate for page titles is unchanged
+	if got := NameFor("seif", "GitHub", "sudosoc"); got != "" {
+		t.Errorf("NameFor on a lower-case single word = %q, want none", got)
+	}
+}

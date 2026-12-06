@@ -42,11 +42,15 @@ func ResolveFindingsWith(findings []models.Finding, t models.Target, photos []mo
 			continue
 		}
 		// backstop: whatever a collector read, a generic page's title is not a name and a site logo is not a face
+		judge := pagecheck.StructuredName
+		if f.Module == "profilecard" {
+			judge = pagecheck.NameFor // read from a page title: the strict gate
+		}
 		if rec.Name != "" {
-			rec.Name = pagecheck.NameFor(rec.Name, rec.Platform, handlesOf(rec)...)
+			rec.Name = judge(rec.Name, rec.Platform, handlesOf(rec)...)
 		}
 		for i, n := range rec.AltNames {
-			rec.AltNames[i] = pagecheck.NameFor(n, rec.Platform, handlesOf(rec)...)
+			rec.AltNames[i] = judge(n, rec.Platform, handlesOf(rec)...)
 		}
 		if rec.Photo != "" && pagecheck.Brand(rec.Photo, rec.URL) {
 			rec.Photo = ""
