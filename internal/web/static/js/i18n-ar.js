@@ -93,6 +93,8 @@
   "The summary fills in as results arrive.": "يمتلئ الملخص كلما وصلت النتائج.",
   "This investigation produced no findings. Check Evidence & report for checks that could not run.": "لم ينتج هذا التحقيق أي نتائج. راجع «الأدلة والتقرير» لمعرفة الفحوصات التي لم تعمل.",
   "matches what you gave: {}": "يطابق ما أدخلته: {}",
+  "Name from: ": "الاسم من: ",
+  "No public source of this person states a name.": "مفيش مصدر عام للشخص ده بيذكر اسم.",
   "Unnamed profile": "ملف بلا اسم",
   "{}% match to what you gave": "تطابق {}% مع ما أدخلته",
   "This is how well the person fits your input. It is not proof of identity, and each account below has its own score.": "هذا مدى توافق الشخص مع مدخلاتك. هو ليس إثباتًا للهوية، ولكل حساب أدناه درجته الخاصة.",

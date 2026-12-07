@@ -49,6 +49,7 @@
       page.append(K.panel("Best match", "id",
         el("div", { class: "sum-hero" }, el("b", { class: "sum-name", text: best.label || "Unnamed profile" }),
           el("span", { class: "tag" + (level && level !== "strong" ? " bad" : ""), text: `${pct(best.score)}% match to what you gave` })),
+        (best.names || [])[0] ? el("p", { class: "hint", text: "Name from: " + ((best.names[0].sources || []).join(", ") || "unknown") }) : el("p", { class: "hint", text: "No public source of this person states a name." }),
         why.length ? el("ul", { class: "difflist" }, ...why.map((w) => el("li", { text: w }))) : null,
         (M.rep && M.rep.ambiguity) ? K.hint(M.rep.ambiguity) : null,
         el("p", { class: "hint", text: "This is how well the person fits your input. It is not proof of identity, and each account below has its own score." }),

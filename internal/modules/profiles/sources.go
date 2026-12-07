@@ -31,7 +31,7 @@ func githubProfile(ctx context.Context, c *httpx.Client, user string, emit func(
 		AvatarURL                                        string `json:"avatar_url"`
 		Type                                             string `json:"type"`
 	}
-	if !util.GetJSON(ctx, c, "https://api.github.com/users/"+esc(user), &r) || r.Login == "" {
+	if !util.GetJSON(ctx, c, ghAPI+"/users/"+esc(user), &r) || r.Login == "" {
 		return
 	}
 	d := map[string]string{}
@@ -64,6 +64,9 @@ func githubProfile(ctx context.Context, c *httpx.Client, user string, emit func(
 		ents = append(ents, models.Entity{Type: models.EntName, Value: r.Name})
 	}
 	emit(profile("GitHub profile", r.HTMLURL, 0.95, d, ents...))
+	if strings.TrimSpace(r.Name) == "" {
+		githubNameFallbacks(ctx, c, user, emit)
+	}
 
 	// SSH public keys are public and unique to a person's machines.
 	if resp, err := c.Do(ctx, httpx.Request{URL: "https://github.com/" + esc(user) + ".keys", Timeout: 10 * time.Second}); err == nil && resp.StatusCode == 200 {
