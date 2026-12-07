@@ -51,7 +51,7 @@ var catalog = map[string]Entry{
 	"contextual":  {Group: "Images & places", Label: "Nearby places and news"},
 	"context":     {Group: "Images & places", Label: "Nearby places and news"},
 	"uploads":     {Group: "Images & places", Label: "Files you add", Tools: []string{"exiftool", "tesseract", "ffmpeg"}},
-	"syswrap":     {Group: "Tools", Label: "Installed OSINT tools", Tools: []string{"maigret", "sherlock", "holehe", "theHarvester", "subfinder", "whatweb", "amass", "dnsx", "httpx", "katana", "spiderfoot", "h8mail"}},
+	"syswrap":     {Group: "Tools", Label: "Installed OSINT tools", Tools: []string{"maigret", "sherlock", "holehe", "theHarvester", "subfinder", "whatweb", "amass", "dnsx", "httpx", "katana", "spiderfoot", "h8mail", "blackbird", "social-analyzer"}},
 	"syswrapopt":  {Group: "Tools", Label: "Optional page-copying tools", Tools: []string{"socialscan", "linkook", "xtf", "yt-dlp", "gallery-dl"}},
 }
 

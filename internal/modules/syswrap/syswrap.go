@@ -52,7 +52,7 @@ func New(cfg Config) (*Scanner, error) {
 	if cfg.MaxOutput <= 0 {
 		cfg.MaxOutput = 64 << 20
 	}
-	tools := append(append(append(builtinTools(), extraTools()...), socialTools()...), discoveryTools()...)
+	tools := append(append(append(append(builtinTools(), extraTools()...), socialTools()...), discoveryTools()...), usernameTools()...)
 	if cfg.Optional {
 		tools = optionalTools()
 	} else if cfg.ToolsFile != "" {
@@ -267,8 +267,9 @@ func (s *Scanner) run(ctx context.Context, in Inputs, j job, emit func(models.Fi
 	} else {
 		findings = j.tool.Parse(in, args, out)
 	}
+	cmd := j.bin + " " + strings.Join(redactDir(args, dir), " ")
 	for _, f := range findings {
-		emit(f)
+		emit(withProvenance(f, j.tool.Name, cmd))
 	}
 	// A failed run that still produced parseable output counts as success;
 	// one that produced nothing is reported so the operator knows why.
@@ -319,4 +320,21 @@ func readReportFiles(dir string) string {
 		fmt.Fprintf(&b, "\n\n===== file written by the tool: %s =====\n%s", e.Name(), data)
 	}
 	return b.String()
+}
+
+// withProvenance records on every parsed finding which tool produced it and with which command line, so a result can be traced
+// to the raw output kept in the tool-run finding. Details a parser already set are not overwritten.
+func withProvenance(f models.Finding, tool, cmd string) models.Finding {
+	d := make(map[string]string, len(f.Details)+2)
+	for k, v := range f.Details {
+		d[k] = v
+	}
+	if d["tool"] == "" {
+		d["tool"] = tool
+	}
+	if d["command"] == "" {
+		d["command"] = cmd
+	}
+	f.Details = d
+	return f
 }

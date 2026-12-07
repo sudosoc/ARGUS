@@ -95,7 +95,9 @@ func parseSpiderFoot(in Inputs, args []string, out string) []models.Finding {
 		}
 		sort.Strings(m)
 		d := map[string]string{"count": strconv.Itoa(len(items)), "values": strings.Join(items, "\n"), "spiderfoot modules": strings.Join(m, ", "), "target": target}
-		res = append(res, finding("spiderfoot "+target+": "+t, "osint-framework", "", 0.6, d))
+		f := finding("spiderfoot "+target+": "+t, "osint-framework", "", 0.6, d)
+		f.Entities = spiderFootEntities(t, items)
+		res = append(res, f)
 	}
 	return res
 }
@@ -158,4 +160,40 @@ func parseH8mail(in Inputs, dir, _ string) []models.Finding {
 		res = append(res, finding("h8mail: "+t.Target+" appears in leaked data", "breach", "", 0.7, d))
 	}
 	return res
+}
+
+// spiderFootEntities types the values of the event kinds whose meaning is unambiguous, so they join the entity list (and the
+// graph) instead of staying text. Other kinds stay text. Values are what the module reported; ARGUS has not checked them.
+func spiderFootEntities(eventType string, items []string) []models.Entity {
+	typ := map[string]string{
+		"EMAILADDR": models.EntEmail, "EMAILADDR_GENERIC": models.EntEmail, "INTERNET_NAME": models.EntDomain, "DOMAIN_NAME": models.EntDomain,
+		"IP_ADDRESS": models.EntIP, "PHONE_NUMBER": models.EntPhone, "HUMAN_NAME": models.EntName, "USERNAME": models.EntUsername,
+		"LINKED_URL_EXTERNAL": models.EntURL, "SOCIAL_MEDIA": models.EntURL, "ACCOUNT_EXTERNAL_OWNED": models.EntURL,
+	}[strings.ToUpper(eventType)]
+	if typ == "" {
+		return nil
+	}
+	var out []models.Entity
+	for i, v := range items {
+		if i >= 100 {
+			break
+		}
+		v = strings.TrimSpace(v)
+		if typ == models.EntURL {
+			// SpiderFoot prints "<SFURL>https://…</SFURL>" or "Platform (Category: x)<SFURL>…</SFURL>"
+			if a := strings.Index(v, "<SFURL>"); a >= 0 {
+				v = v[a+7:]
+				if b := strings.Index(v, "</SFURL>"); b >= 0 {
+					v = v[:b]
+				}
+			}
+			if !strings.HasPrefix(v, "http") {
+				continue
+			}
+		}
+		if v != "" {
+			out = append(out, models.Entity{Type: typ, Value: v})
+		}
+	}
+	return out
 }
