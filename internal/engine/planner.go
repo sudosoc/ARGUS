@@ -37,7 +37,7 @@ func Enrich(t *models.Target, deriveFromName bool, maxAliases int) error {
 	t.Alias = strings.Join(strings.Fields(t.Alias), " ")
 	t.Notes = strings.TrimSpace(t.Notes)
 	if len(t.Notes) > 30000 {
-		t.Notes = t.Notes[:30000]
+		t.Notes = strings.ToValidUTF8(t.Notes[:30000], "") // never cut a character in half
 	}
 	if t.Domain != "" {
 		// A pasted profile link (twitter.com/x, github.com/x, …) is a username,
@@ -152,6 +152,10 @@ func normalisePhone(p string) string {
 	var b strings.Builder
 	for i, r := range p {
 		switch {
+		case r >= '\u0660' && r <= '\u0669': // Arabic-Indic digits, as typed on an Arabic keyboard
+			b.WriteRune('0' + (r - '\u0660'))
+		case r >= '\u06F0' && r <= '\u06F9': // Persian / Urdu digits
+			b.WriteRune('0' + (r - '\u06F0'))
 		case unicode.IsDigit(r):
 			b.WriteRune(r)
 		case r == '+' && i == 0:
@@ -270,7 +274,8 @@ func nameFromSlug(slug string) string {
 		if strings.IndexFunc(w, unicode.IsDigit) >= 0 {
 			continue
 		}
-		parts = append(parts, strings.ToUpper(w[:1])+w[1:])
+		rs := []rune(w)
+		parts = append(parts, strings.ToUpper(string(rs[0]))+string(rs[1:]))
 	}
 	if len(parts) < 2 {
 		return ""

@@ -145,3 +145,32 @@ func TestOrganisationAccountIsFlagged(t *testing.T) {
 		t.Errorf("org flags: %v", got)
 	}
 }
+
+// Claims from several "site X links to" fields come out in the same order on every run, and two accounts on one platform stay two accounts.
+func TestBuildIsDeterministicAndKeepsSamePlatformAccountsApart(t *testing.T) {
+	rep := &models.Report{Findings: []models.Finding{
+		{Module: "profilecard", Source: "GitHub profile card", Status: models.StatusFound,
+			Record:  &models.Record{Platform: "GitHub", Usernames: []string{"github:alice"}},
+			Details: map[string]string{"site a.example links to": "mastodon: one", "site b.example links to": "mastodon: two", "site c.example links to": "mastodon: three"}},
+		{Module: "profilecard", Source: "GitHub profile card", Status: models.StatusFound, Record: &models.Record{Platform: "GitHub", Usernames: []string{"github:alice2"}}},
+	}}
+	var first string
+	for i := 0; i < 30; i++ {
+		accts := Build(rep, nil, time.Now())
+		if len(accts) != 2 {
+			t.Fatalf("two GitHub handles are two accounts: %+v", accts)
+		}
+		var got string
+		for _, c := range accts[0].Claimed {
+			got += c.Handle + ","
+		}
+		if i == 0 {
+			first = got
+		} else if got != first {
+			t.Fatalf("claim order changed: %q vs %q", got, first)
+		}
+	}
+	if first != "one,two,three," {
+		t.Fatalf("claims should follow the sorted site names: %q", first)
+	}
+}

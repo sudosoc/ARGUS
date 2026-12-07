@@ -8,27 +8,125 @@
   const { $, el } = UI;
 
   // ------------------------------------------------------------------ drawer
+  // Items opened one after another are kept (as live nodes, so notes and pictures are exactly as they were) and the arrows
+  // in the header step back and forward through them. The drawer can be dragged wider, widened with one click, and pinned
+  // beside the page instead of covering it; width and pin are remembered in this browser.
   let opener = null;
+  const hist = { back: [], fwd: [] };
+  const MIN_W = 340, DEFAULT_W = 500;
+  // pinned, the drawer leaves at least ~560 px for the page (and the case panel, when open)
+  const maxW = () => {
+    const room = document.documentElement.getAttribute("data-panel") === "closed" ? 0 : 344;
+    const free = pinned && window.innerWidth > 1100 ? window.innerWidth - room - 560 : 1100;
+    return Math.max(MIN_W, Math.min(1100, free, Math.round(window.innerWidth * 0.9)));
+  };
+  const snap = () => ({ title: $("drawerTitle").textContent, kicker: $("drawerKicker").textContent, nodes: [...$("drawerBody").childNodes], scroll: $("drawerBody").scrollTop });
+  let width = parseInt(UI.store.get("drawer_w", ""), 10) || DEFAULT_W;
+  let pinned = UI.store.get("drawer_pin", "0") === "1";
+
+  function applyWidth(w, save) {
+    width = Math.max(MIN_W, Math.min(maxW(), Math.round(w)));
+    document.documentElement.style.setProperty("--drawer-w", width + "px");
+    if (save) UI.store.set("drawer_w", String(width));
+    const wide = $("drawerWide");
+    if (wide) wide.setAttribute("aria-pressed", String(width > DEFAULT_W + 40));
+  }
+  function applyPin() {
+    document.body.classList.toggle("drawer-pinned", pinned);
+    const p = $("drawerPin");
+    if (p) { p.setAttribute("aria-pressed", String(pinned)); p.title = pinned ? "Unpin: let the drawer cover the page again" : "Pin: keep the drawer beside the page"; p.setAttribute("aria-label", p.title); }
+  }
+  function updateNav() {
+    const back = $("drawerBack"), fwd = $("drawerFwd");
+    if (!back) return;
+    back.disabled = !hist.back.length;
+    fwd.disabled = !hist.fwd.length;
+    const last = hist.back[hist.back.length - 1], next = hist.fwd[hist.fwd.length - 1];
+    back.title = last ? "Back to “" + UI.clip(last.title, 40) + "” (Alt+←)" : "Nothing earlier";
+    fwd.title = next ? "Forward to “" + UI.clip(next.title, 40) + "” (Alt+→)" : "Nothing later";
+    back.setAttribute("aria-label", back.title);
+    fwd.setAttribute("aria-label", fwd.title);
+  }
+  (function buildChrome() {
+    const head = $("drawer").querySelector("header");
+    const mk = (id, icon, title, cls) => { const b = UI.btn("", { icon, cls: "icon-btn " + (cls || ""), title }); b.id = id; return b; };
+    const nav = el("div", { class: "dnav" }, mk("drawerBack", "chevron-l", "Back (Alt+←)"), mk("drawerFwd", "chevron", "Forward (Alt+→)"));
+    const tools = el("div", { class: "dtools" }, mk("drawerWide", "expand", "Wider / narrower"), mk("drawerPin", "panel", "Pin"));
+    head.insertBefore(nav, head.firstChild);
+    head.insertBefore(tools, $("drawerClose"));
+    nav.querySelector("#drawerFwd").classList.add("flip-rtl");
+    nav.querySelector("#drawerBack").classList.add("flip-rtl");
+    $("drawerBack").addEventListener("click", () => UI.drawerStep(-1));
+    $("drawerFwd").addEventListener("click", () => UI.drawerStep(1));
+    $("drawerWide").addEventListener("click", () => applyWidth(width > DEFAULT_W + 40 ? DEFAULT_W : Math.min(maxW(), 860), true));
+    $("drawerPin").addEventListener("click", () => { pinned = !pinned; UI.store.set("drawer_pin", pinned ? "1" : "0"); applyPin(); applyWidth(width, false); });
+    // drag the left edge
+    const grip = el("div", { class: "drawer-grip", role: "separator", "aria-orientation": "vertical", tabindex: "0", title: "Drag to resize (double-click resets)", "aria-label": "Resize the details drawer" });
+    $("drawer").append(grip);
+    grip.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      document.body.classList.add("resizing");
+      const move = (ev) => applyWidth(window.innerWidth - ev.clientX, false);
+      const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); document.body.classList.remove("resizing"); UI.store.set("drawer_w", String(width)); };
+      grip.addEventListener("pointermove", move);
+      grip.addEventListener("pointerup", up);
+    });
+    grip.addEventListener("dblclick", () => applyWidth(DEFAULT_W, true));
+    grip.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      applyWidth(width + d * 40, true) // the drawer sits at the right edge in both directions;
+    });
+    window.addEventListener("resize", () => applyWidth(width, false));
+    applyWidth(width, false);
+    applyPin();
+    updateNav();
+  })();
+
   UI.openDrawer = function openDrawer(title, kicker) {
-    if ($("drawer").hidden) opener = document.activeElement;
+    const dr = $("drawer"), body = $("drawerBody");
+    if (dr.hidden) { opener = document.activeElement; hist.back = []; hist.fwd = []; }
+    else if (body.childNodes.length && !($("drawerTitle").textContent === title && $("drawerKicker").textContent === (kicker || ""))) {
+      hist.back.push(snap());
+      if (hist.back.length > 20) hist.back.shift();
+      hist.fwd = [];
+    }
     $("drawerTitle").textContent = title;
     $("drawerKicker").textContent = kicker || "";
-    const body = $("drawerBody");
     body.replaceChildren();
     body.scrollTop = 0;
-    $("drawer").hidden = false;
+    dr.hidden = false;
     document.body.classList.add("has-drawer");
+    updateNav();
     return body;
+  };
+  /** dir -1 = back to the previous item, +1 = forward again. */
+  UI.drawerStep = function drawerStep(dir) {
+    const from = dir < 0 ? hist.back : hist.fwd, to = dir < 0 ? hist.fwd : hist.back;
+    if (!from.length || $("drawer").hidden) return;
+    to.push(snap());
+    const e = from.pop();
+    $("drawerTitle").textContent = e.title;
+    $("drawerKicker").textContent = e.kicker;
+    $("drawerBody").replaceChildren(...e.nodes);
+    $("drawerBody").scrollTop = e.scroll;
+    updateNav();
+    const b = dir < 0 ? $("drawerBack") : $("drawerFwd");
+    (b.disabled ? $("drawerClose") : b).focus();
   };
   UI.closeDrawer = function closeDrawer() {
     if ($("drawer").hidden) return;
     $("drawer").hidden = true;
     document.body.classList.remove("has-drawer");
+    hist.back = []; hist.fwd = [];
+    updateNav();
     if (opener && document.contains(opener)) opener.focus();
     opener = null;
   };
   $("drawerClose").addEventListener("click", UI.closeDrawer);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("drawer").hidden && !document.querySelector(".overlay, .popover")) UI.closeDrawer(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pinned && !$("drawer").hidden && !document.querySelector(".overlay, .popover")) UI.closeDrawer(); });
 
   const section = (title, ...kids) => el("section", { class: "dsec" }, el("h4", { text: title }), ...kids);
   UI.section = section;
@@ -108,38 +206,7 @@
     if (UI.graphNeighbours) UI.graphNeighbours(e, body);
   };
 
-  // ------------------------------------------------------------------ photo
-  UI.showPhoto = function showPhoto(p) {
-    const body = UI.openDrawer("Photo", p.group ? "Same picture · group " + p.group : "");
-    const img = UI.queueImg(el("img", { class: "bigimg", alt: "profile picture" }), p.url, true);
-    img.addEventListener("error", () => img.replaceWith(el("div", { class: "empty-line", text: "The image could not be loaded (the host may have removed it or blocked the download)." })));
-    body.append(img);
-    const meta = { "found at": (p.sources || []).join("  ·  ") || "—" };
-    if (p.width) meta.size = p.width + " × " + p.height + " px, " + Math.round((p.bytes || 0) / 1024) + " KB";
-    if (p.group) meta["same picture"] = "group " + p.group + ": identical or near-identical picture used by several sources";
-    if (p.camera) meta.camera = p.camera;
-    if (p.taken) meta["taken"] = p.taken;
-    if (p.gps) meta.gps = p.gps;
-    for (const [k, v] of Object.entries(p.meta || {})) meta[k === "OCRText" ? "text read in the picture (OCR)" : k] = v; // exiftool / OCR: Software, Artist, SerialNumber, Make, Model…
-    if (p.sha256) meta.sha256 = p.sha256;
-    if (p.dhash) meta["perceptual hash"] = p.dhash;
-    body.append(section("Details", UI.kvTable(meta)));
-    const u = encodeURIComponent(p.url);
-    const links = [
-      ["Google Lens", "https://lens.google.com/uploadbyurl?url=" + u],
-      ["Yandex Images", "https://yandex.com/images/search?rpt=imageview&url=" + u],
-      ["TinEye", "https://tineye.com/search?url=" + u],
-      ["SauceNAO", "https://saucenao.com/search.php?url=" + u],
-      ["Bing Visual Search", "https://www.bing.com/images/search?view=detailv2&iss=sbi&q=imgurl:" + u],
-    ];
-    const row = el("div", { class: "chips" });
-    for (const [label, href] of links) row.append(el("a", { class: "btn sm", href, target: "_blank", rel: "noopener noreferrer" }, UI.icon("external"), el("span", { text: label })));
-    body.append(section("Reverse image search (opens an external site)", row,
-      el("p", { class: "hint", text: "Sends this picture's address to that service. Reverse search finds other places the same photo appears: the strongest way to tie accounts together or spot a stolen photo." })));
-    const href = UI.safeHref(p.url);
-    if (href) body.append(section("Original", el("a", { href, target: "_blank", rel: "noopener noreferrer", class: "wrap", text: p.url })));
-    $("drawerClose").focus();
-  };
+  // UI.showPhoto and UI.showPost live in detail.js.
 
   // ------------------------------------------------------------------ notes
   // Analyst notes are saved with the case on the server (and appear in reports).

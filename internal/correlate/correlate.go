@@ -287,7 +287,13 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	if v := shared(a.Phones, b.Phones); v != "" {
 		add("identifier", 0.85, "the same phone number, "+v+", is on both")
 	}
-	for k, v := range a.IDs {
+	idKinds := make([]string, 0, len(a.IDs))
+	for k := range a.IDs {
+		idKinds = append(idKinds, k)
+	}
+	sort.Strings(idKinds) // signals come out in the same order on every run
+	for _, k := range idKinds {
+		v := a.IDs[k]
 		if w, ok := b.IDs[k]; ok && strings.EqualFold(v, w) && v != "" {
 			add("identifier", 0.9, "the same "+k+" ("+v+") is on both")
 		}

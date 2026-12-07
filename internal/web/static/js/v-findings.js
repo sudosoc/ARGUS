@@ -144,7 +144,7 @@
   function evidenceCell(f) {
     const td = el("td", { class: "c-evid" });
     const entries = Object.entries(f.details || {}).sort((a, b) => MINOR.has(a[0]) - MINOR.has(b[0]));
-    for (const [k, v] of entries.slice(0, 2)) td.append(el("div", { class: "ev-line" }, el("span", { class: "ev-k", text: k }), el("span", { text: UI.clip(String(v), 120) })));
+    for (const [k, v] of entries.slice(0, 2)) td.append(el("div", { class: "ev-line" }, el("span", { class: "ev-k", text: k }), el("span", {}, UI.kit.mark(UI.clip(String(v), 120), F.q))));
     if (entries.length > 2) td.append(el("div", { class: "hint", text: `+${entries.length - 2} more` }));
     return td;
   }
@@ -188,7 +188,7 @@
     cb.addEventListener("click", (e) => e.stopPropagation());
     const title = el("div", { class: "ftitle" },
       el("span", { class: "expander" + (F.open.has(f) ? " on" : "") }, UI.icon("chevron")),
-      href ? el("a", { href, target: "_blank", rel: "noopener noreferrer", text: UI.clip(f.source, 120), title: f.url }) : el("span", { text: UI.clip(f.source, 120) }));
+      href ? el("a", { href, target: "_blank", rel: "noopener noreferrer", title: f.url }, UI.kit.mark(UI.clip(f.source, 120), F.q)) : el("span", {}, UI.kit.mark(UI.clip(f.source, 120), F.q)));
     const cat = UI.cat(f.category);
     const sub = el("div", { class: "fsub" }, el("span", { class: "tag" }, UI.icon(cat.icon), cat.label));
     if (f.via) sub.append(el("span", { class: "tag via", text: "via " + UI.clip(f.via, 40) }));

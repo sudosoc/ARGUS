@@ -524,3 +524,65 @@ func TestStructuredDisplayNameSurvivesTheBackstop(t *testing.T) {
 		}
 	}
 }
+
+// A picture counts only while it is rare on BOTH sides: a record whose picture is close to a stock image used by many
+// other accounts is not tied to that image's owner just because its own neighbourhood is small.
+func TestStockPictureOnOneSideDoesNotMerge(t *testing.T) {
+	mid := uint64(0x0123456789abcdef)
+	flip := func(from, to int) uint64 { // flips bits from..to-1
+		v := mid
+		for b := from; b < to; b++ {
+			v ^= 1 << uint(b)
+		}
+		return v
+	}
+	// hashes[0..4] are all within 6 bits of each other (the stock image); hashes[5] is 6 bits from mid but 11-12 from the rest
+	hashes := []uint64{mid, mid ^ 0b11111, mid ^ 0b11110, mid ^ 0b11101, mid ^ 0b11011, flip(6, 12)}
+	var ins []Input
+	for i, p := range []string{"GitHub", "Reddit", "Medium", "DEV", "npm", "Steam"} {
+		x := in(p, string(rune('a'+i)), models.Record{URL: "https://" + strings.ToLower(p) + ".example/u" + string(rune('a'+i)), Usernames: []string{strings.ToLower(p) + ":u" + string(rune('a'+i))}})
+		x.PhotoHash, x.HasHash = hashes[i], true
+		ins = append(ins, x)
+	}
+	if res := Resolve(ins, Anchors{}); len(res.Identities) != len(ins) {
+		t.Errorf("a stock picture must not tie a neighbour to its owner: %d identities for %d accounts", len(res.Identities), len(ins))
+	}
+}
+
+// Equal scores must not be ordered by map iteration: the same input always gives the same identities in the same order.
+func TestResolveIsDeterministic(t *testing.T) {
+	mk := func() []Input {
+		var ins []Input
+		for _, p := range []string{"GitHub", "Reddit", "Medium", "DEV", "npm", "Steam", "GitLab", "Keybase"} {
+			ins = append(ins, in(p, p, models.Record{URL: "https://" + strings.ToLower(p) + ".example/same", Usernames: []string{strings.ToLower(p) + ":same"},
+				IDs: map[string]string{"zeta": "1", "alpha": "2", "mid": "3"}}))
+		}
+		return ins
+	}
+	first := Resolve(mk(), Anchors{Username: "same"})
+	for i := 0; i < 30; i++ {
+		got := Resolve(mk(), Anchors{Username: "same"})
+		if len(got.Identities) != len(first.Identities) {
+			t.Fatalf("run %d: %d vs %d identities", i, len(got.Identities), len(first.Identities))
+		}
+		for k := range got.Identities {
+			if got.Identities[k].Records[0].URL != first.Identities[k].Records[0].URL || strings.Join(got.Identities[k].Matched, ",") != strings.Join(first.Identities[k].Matched, ",") {
+				t.Fatalf("run %d: identity %d differs", i, k)
+			}
+		}
+	}
+}
+
+func TestCompareSignalsOrderIsStable(t *testing.T) {
+	a := models.Identity{ID: 1, IDs: map[string]string{"orcid": "1", "wikidata": "Q1", "openalex": "A1"}}
+	b := models.Identity{ID: 2, IDs: map[string]string{"orcid": "1", "wikidata": "Q1", "openalex": "A1"}}
+	first := Compare(a, b, nil)
+	for i := 0; i < 30; i++ {
+		got := Compare(a, b, nil)
+		for k := range got.Signals {
+			if got.Signals[k].Name != first.Signals[k].Name {
+				t.Fatalf("run %d: signal %d is %q, was %q", i, k, got.Signals[k].Name, first.Signals[k].Name)
+			}
+		}
+	}
+}

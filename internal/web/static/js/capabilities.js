@@ -15,9 +15,36 @@
     body.append(el("p", { class: "hint", text: "Generated from the collectors this build runs. Nothing here needs an account or a key; a key you add yourself in Settings only widens a collector and is off by default. Request counts are rough." }));
     let data;
     try { data = await UI.api("/api/capabilities"); } catch (e) { body.append(el("p", { class: "hint", text: e.message })); return; }
-    for (const g of data.groups) {
-      const list = data.collectors.filter((c) => c.group === g);
-      if (!list.length) continue;
+    const FILTERS = [["all", "All", () => true], ["key", "Needs a key", (c) => !!c.key || (c.keyed || []).length > 0], ["optin", "Opt-in", (c) => !!c.optional],
+      ["installed", "Installed and ready", (c) => c.status === "ready"], ["missing", "Needs an installed tool", (c) => c.status === "missing" || c.status === "partial"]];
+    let cur = "all", q = "";
+    const bar = el("div", { class: "cap-filters", role: "group", "aria-label": "Filter collectors" });
+    const find = el("input", { type: "search", class: "input", placeholder: "Search collectors…", "aria-label": "Search collectors" });
+    const out = el("div");
+    const count = el("span", { class: "hint", role: "status" });
+    const chips = FILTERS.map(([id, label, fn]) => {
+      const n = data.collectors.filter(fn).length;
+      const b = el("button", { type: "button", class: "chip-btn", "aria-pressed": id === cur ? "true" : "false" }, el("span", { text: label }), el("span", { class: "num", text: String(n) }));
+      b.addEventListener("click", () => { cur = id; chips.forEach(([i, x]) => x.setAttribute("aria-pressed", String(i === cur))); draw(); });
+      return [id, b];
+    });
+    chips.forEach(([, b]) => bar.append(b));
+    body.append(bar, find, count, out);
+    find.addEventListener("input", UI.debounce(() => { q = find.value.trim().toLowerCase(); draw(); }, 120));
+    function draw() {
+      const fn = FILTERS.find((f) => f[0] === cur)[2];
+      out.replaceChildren();
+      let shown = 0;
+      for (const g of data.groups) {
+        const list = data.collectors.filter((c) => c.group === g && fn(c) && (!q || (c.label + " " + c.name + " " + c.question).toLowerCase().includes(q)));
+        if (!list.length) continue;
+        shown += list.length;
+        out.append(el("h4", { text: g }), table(list));
+      }
+      if (!shown) out.append(el("p", { class: "hint", text: "No collector matches." }));
+      count.textContent = shown + " of " + data.collectors.length + " collectors";
+    }
+    function table(list) {
       const tbl = el("table", { class: "ctable" }, el("thead", {}, el("tr", {}, ...["Collector", "Needs", "Returns", "Requests", "Status"].map((h) => el("th", { scope: "col", text: h })))));
       const tb = el("tbody");
       for (const c of list) {
@@ -32,7 +59,8 @@
             ...(c.keyed || []).map((k) => el("div", {}, el("span", { class: "tag " + (k.state === "on" ? "ok" : "mod"), text: k.state === "on" ? "key on" : k.state === "saved, off" ? "key saved, off" : "needs key" }), " " + k.label)))));
       }
       tbl.append(tb);
-      body.append(el("h4", { text: g }), el("div", { class: "tablewrap" }, tbl));
+      return el("div", { class: "tablewrap" }, tbl);
     }
+    draw();
   };
 })();

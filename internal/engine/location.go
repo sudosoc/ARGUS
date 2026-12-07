@@ -190,11 +190,12 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 
 	gc := geo.NewGeocoder(e.http)
 	var points []models.GeoPoint
-	lookups := 0
+	lookups, skippedGeo := 0, 0
 	for _, r := range raws {
 		p := r.place
 		if p == nil {
 			if lookups >= maxGeocodes || ctx.Err() != nil {
+				skippedGeo++
 				continue
 			}
 			lookups++
@@ -224,6 +225,9 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	}
 	sum := geo.Analyse(points, rep.Target.Location, givenPlace)
 	sum.Notes = notes
+	if skippedGeo > 0 {
+		sum.Notes = append(sum.Notes, fmt.Sprintf("%d place clue(s) were not looked up (the limit is %d lookups per run or the run was stopped), so the places above may be incomplete.", skippedGeo, maxGeocodes))
+	}
 
 	// timezone from activity hours, checked against the leading place
 	sample := geo.Sample{Events: events, ActiveDays: activeDays}

@@ -41,6 +41,7 @@
   // ------------------------------------------------------------ scan lifecycle
   UI.openScan = function openScan(id) {
     if (UI.S && UI.S.es) UI.S.es.close();
+    UI.clearBanner("stream");
     const S = (UI.S = UI.newState(id));
     UI.session.set("last", id);
     UI.closeDrawer();
@@ -52,13 +53,14 @@
     $("targetChips").replaceChildren();
     UI.setState("running");
     UI.resetViews();
-    UI.selectTab(UI.tab || "identity", true);
+    UI.restorePos(id);
     UI.paintRun();
 
     UI.api("/api/scans/" + id).then((s) => {
       S.target = s.target;
       S.created = Date.parse(s.created) || S.created;
       renderTargetChips();
+      UI.restoreSaved();
       UI.scheduleRender();
     }).catch(() => {});
 
@@ -69,9 +71,11 @@
     es.addEventListener("modules", (e) => { S.live = JSON.parse(e.data) || {}; UI.paintRun(); });
     es.addEventListener("identities", (e) => UI.onIdentities(JSON.parse(e.data)));
     es.addEventListener("done", (e) => { UI.onDone(JSON.parse(e.data)); es.close(); });
+    es.addEventListener("open", () => UI.clearBanner("stream"));
     es.addEventListener("error", (e) => {
-      if (e.data) { UI.onFailed(JSON.parse(e.data).error); es.close(); }
-      // otherwise a transient network error: EventSource reconnects with Last-Event-ID
+      if (e.data) { UI.clearBanner("stream"); UI.onFailed(JSON.parse(e.data).error); es.close(); return; }
+      // otherwise a transient network error: EventSource reconnects with Last-Event-ID; say so while it does
+      if (S.state === "running" && UI.S === S) UI.banner("stream", es.readyState === 2 ? "The live stream stopped. The investigation may still be running on the server." : "Live updates paused. Reconnecting…", { label: "Reconnect now", run: () => { UI.clearBanner("stream"); UI.openScan(S.id); } });
     });
     UI.refreshHistory();
   };
@@ -145,6 +149,7 @@
 
   UI.onDone = function onDone(rep) {
     const S = UI.S;
+    UI.clearBanner("stream");
     S.report = rep;
     S.target = rep.target || S.target;
     if (rep.identities) { S.identities = UI.normIdentities(rep.identities); S.ambiguity = rep.ambiguity || ""; }

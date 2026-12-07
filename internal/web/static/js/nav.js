@@ -83,7 +83,8 @@
     photos: ["media", "collection"], findings: ["findings", "all"], coverage: ["evidence", "coverage"],
   };
 
-  const state = { tab: null, sec: {}, key: "" };
+  const state = { tab: null, sec: {}, key: "", push: false };
+  let moved = false; // the person has moved since this case was opened: a remembered position no longer applies
   const tabDef = (id) => pages().find((t) => t.id === id);
   const sectionsOf = (t) => t.sections;
 
@@ -117,6 +118,7 @@
     state.anchor = anchor;
     if (sec) { state.sec[tab] = sec; UI.session.set("sec_" + tab, sec); }
     UI.session.set("tab", tab);
+    if (!silent) { state.push = true; moved = true; }
     if (!silent && $("workspace")) $("workspace").scrollTop = 0;
     UI.scheduleRender(true);
   };
@@ -252,6 +254,7 @@
     drawTabs(M);
     drawPages(M);
     drawSubnav(t, cur, M);
+    syncLocation(t, cur);
 
     const host = $("subhost");
     const key = t.id + ":" + cur.id + ":" + UI.S.id;
@@ -274,6 +277,7 @@
     const keep = host.scrollTop;
     const page = el("div", { class: "secpage" });
     host.replaceChildren(page); // attach first: composed pages borrow views that look their root up by id
+    if (collecting()) { page.append(skeleton()); host.scrollTop = 0; return; }
     try { cur.render(page, M); }
     catch (e) { page.replaceChildren(UI.kit.panel("This section could not be drawn", "alert", UI.kit.hint(String(e && e.message || e)))); console.error(e); }
     host.scrollTop = keep;
@@ -284,7 +288,107 @@
     }
   };
 
-  UI.navReset = function navReset() { const h = $("subhost"); if (h) { unmountLegacy(); h.replaceChildren(); h.dataset.key = ""; } const n = $("subnav"); if (n) n.dataset.sig = ""; const r = $("pages"); if (r) r.dataset.sig = ""; };
+
+  // ------------------------------------------------- skeleton while nothing has arrived
+  /** True while a scan is running and has produced nothing yet: the sections would be empty frames. */
+  function collecting() {
+    const S = UI.S;
+    return !!S && S.state === "running" && S.findings.length === 0 && !(S.identities && S.identities.length);
+  }
+  function skeleton() {
+    const bar = (w) => el("span", { class: "sk-line", style: "width:" + w });
+    const card = () => el("div", { class: "sk-card" }, bar("38%"), bar("92%"), bar("76%"), bar("60%"));
+    return el("div", { class: "skeleton", role: "status", "aria-busy": "true" },
+      el("p", { class: "sk-note" }, UI.icon("pulse"), el("span", { text: "Collecting… results appear here as soon as the first source answers." })),
+      el("div", { class: "sk-grid" }, card(), card(), card()), card());
+  }
+
+  // ------------------------------------------- address, breadcrumb, window title, remembered place
+  // The address holds the case, the page and the section (#/<case>/<page>/<section>): a reload, a bookmark or the browser's
+  // back button lands where the person was. The last place in each case is also kept in this browser.
+  let pending = null, posReady = false;
+  const decode = (x) => { try { return decodeURIComponent(x); } catch (e) { return ""; } };
+  function parseHash() {
+    const m = /^#\/([^/]*)\/([^/]*)\/?(.*)$/.exec(location.hash || "");
+    return m ? { id: decode(m[1]), tab: decode(m[2]), sec: decode(m[3]) } : null;
+  }
+  const hashFor = (id, tab, sec) => "#/" + encodeURIComponent(id) + "/" + encodeURIComponent(tab) + "/" + encodeURIComponent(sec || "");
+  pending = parseHash();
+  if (pending && pending.id) UI.session.set("last", pending.id); // boot.js reopens it
+  if (pending && pending.tab) UI.session.set("tab", pending.tab);
+
+  const posKey = () => (UI.S && UI.S.created ? "pos_" + UI.S.created : null);
+  /** Called once a case is open: the place in the address, else the place last used in this case. */
+  UI.restorePos = function restorePos(id) {
+    const p = pending && (!pending.id || pending.id === id) ? pending : null;
+    pending = null;
+    if (p && p.tab) { posReady = true; UI.go(p.tab, p.sec || null, true); return; }
+    UI.selectTab(UI.tab || "identity", true);
+  };
+  UI.restoreSaved = function restoreSaved() {
+    const k = posKey();
+    if (!k || moved || posReady) { posReady = true; return; }
+    posReady = true;
+    try {
+      const p = JSON.parse(UI.store.get(k, "null"));
+      if (p && p.tab) UI.go(p.tab, p.sec || null, true);
+    } catch (e) { /* nothing remembered */ }
+  };
+
+  function syncLocation(t, cur) {
+    const S = UI.S;
+    if (!S) return;
+    // window title: section · page · case
+    const label = UI.targetLabel(S.target || {});
+    document.title = [cur.label, t.label, label || "Investigation", "SUDOSOC ARGUS"].map((x) => (UI.tr ? UI.tr(x) : x)).join(" · ");
+    // breadcrumb under the case title
+    const bc = $("crumbs");
+    if (bc) {
+      const sig = [label, t.id, cur.id, UI.lang].join("|");
+      if (bc.dataset.sig !== sig) {
+        bc.dataset.sig = sig;
+        const link = (text, fn) => { const b = el("button", { type: "button", class: "crumb", text }); b.addEventListener("click", fn); return b; };
+        const sep = () => el("span", { class: "crumb-sep", "aria-hidden": "true" }, UI.icon("chevron"));
+        bc.replaceChildren(
+          link(UI.tr ? UI.tr("Case") : "Case", () => UI.go("pg-summary")), sep(),
+          link(t.label, () => UI.go(t.id)), sep(),
+          el("span", { class: "crumb cur", "aria-current": "page", text: cur.label }));
+      }
+    }
+    // address
+    if (posKey() && (moved || posReady)) UI.store.set(posKey(), JSON.stringify({ tab: t.id, sec: cur.id }));
+    if (pending) return; // a place from the address is still waiting to be applied
+    const h = hashFor(S.id, t.id, cur.id);
+    if (location.hash !== h) {
+      try { (state.push ? history.pushState : history.replaceState).call(history, null, "", h); } catch (e) { /* sandboxed frame */ }
+    }
+    state.push = false;
+  }
+
+  function onAddressChange() {
+    const p = parseHash();
+    if (!p || !p.tab) return;
+    if (UI.S && p.id && p.id !== UI.S.id) {
+      UI.api("/api/scans/" + encodeURIComponent(p.id)).then(() => { pending = p; UI.openScan(p.id); }).catch(() => UI.toast("That case is no longer available.", "error"));
+      return;
+    }
+    if (UI.S) { state.push = false; UI.go(p.tab, p.sec || null, true); }
+  }
+  window.addEventListener("popstate", onAddressChange);
+  // the breadcrumb sits between the case title and the target chips
+  (function mountCrumbs() {
+    const t = $("targetChips");
+    if (t && t.parentNode && !$("crumbs")) t.parentNode.insertBefore(el("nav", { id: "crumbs", class: "crumbs", "aria-label": "You are here" }), t);
+  })();
+
+  /** Every section of every page, for the command palette. */
+  UI.sectionList = function sectionList() {
+    const M = UI.M();
+    return pages().flatMap((p) => p.sections.map((s) => ({ page: p, sec: s, empty: !!M && isEmpty(s, M) })));
+  };
+  UI.pageTitleOf = (id) => { const t = tabDef(id); return t ? t.label : ""; };
+
+  UI.navReset = function navReset() { moved = false; posReady = false; const h = $("subhost"); if (h) { unmountLegacy(); h.replaceChildren(); h.dataset.key = ""; } const n = $("subnav"); if (n) n.dataset.sig = ""; const r = $("pages"); if (r) r.dataset.sig = ""; };
   (UI.resetHooks = UI.resetHooks || []).push(UI.navReset);
 })();
 

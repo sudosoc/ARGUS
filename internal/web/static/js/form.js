@@ -28,6 +28,15 @@
     ] },
   ];
 
+  // Rough running time for a request range (about 6 to 20 requests a second across many hosts).
+  UI.estimate = function estimate(lo, hi) {
+    const T = (x) => (UI.tr ? UI.tr(x) : x);
+    const fmt = (sec) => (sec < 60 ? T("under a minute") : sec < 5400 ? T(Math.round(sec / 60) + " min") : T((sec / 3600).toFixed(1) + " h"));
+    const a = fmt(lo / 20), b = fmt(hi / 6);
+    return a === b ? T("about " + a) : T("roughly " + (sec0(lo / 20) ? T("1 min") : a) + " to " + b);
+  };
+  const sec0 = (sec) => sec < 60;
+
   // ------------------------------------------------------------- panel state
   UI.showPanel = function showPanel(open) {
     const root = document.documentElement;
@@ -163,7 +172,11 @@
       let lo = 0, hi = 0;
       for (const c of use) { const r = REQ[(caps[c.value] || {}).weight] || REQ.medium; lo += r[0]; hi += r[1]; }
       const pv = $("modPreview");
-      if (pv) pv.textContent = use.length ? `With what you entered: ${use.length} collectors have something to read, roughly ${UI.n(lo)} to ${UI.n(hi)}+ requests. You see the exact plan before anything is sent.` : "Nothing selected has an input to read yet.";
+      if (use.some((c) => c.value === "social")) { // the username scan sends one request per site of the chosen level
+        const sites = Number(tc[(form0.elements["site_tier"] || {}).value]) || 0;
+        if (sites) { const r = REQ[(caps.social || {}).weight] || REQ.heavy; lo += Math.round(sites * 0.7) - r[0]; hi += sites - r[1]; }
+      }
+      if (pv) pv.textContent = use.length ? `With what you entered: ${use.length} collectors have something to read, roughly ${UI.n(lo)} to ${UI.n(hi)}+ requests, ${UI.estimate(lo, hi)}. A rough guess; you see the exact plan before anything is sent.` : "Nothing selected has an input to read yet.";
       box.querySelectorAll("label.mod").forEach((l) => l.classList.toggle("idle", !unlocked(l.querySelector("input").value)));
       box.querySelectorAll("details.mgroup").forEach((d) => {
         const ins = [...d.querySelectorAll('input[name="mod"]')];
@@ -219,8 +232,16 @@
       form0.elements["verify"].checked = set.verify;
       UI.store.set("preset", name);
       saveOpts();
-      document.querySelectorAll("#presets .seg").forEach((b) => b.classList.toggle("on", b.dataset.preset === name));
+      document.querySelectorAll("#presets .seg").forEach((b) => { const on = b.dataset.preset === name; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      presetNote.textContent = PRESET_TEXT[name] || "";
     };
+    const PRESET_TEXT = {
+      quick: "Quick: the most popular sites and the light collectors only. Fewest false leads, least coverage.",
+      standard: "Standard: every collector that applies, with a faster pass over the username sites.",
+      deep: "Deep: all sites, canary checks and aggressive mode. Maximum coverage; slowest, with the most leads to verify.",
+    };
+    const presetNote = el("p", { id: "presetNote", class: "hint", role: "status" });
+    $("presets").after(presetNote);
     $("presets").replaceChildren(...[["quick", "Quick", "popular sites and light collectors, a minute or two"], ["standard", "Standard", "everything that applies, a faster site pass"], ["deep", "Deep", "all sites, canary checks, maximum coverage; slowest"]].map(([id, label, tip]) => {
       const b = el("button", { type: "button", class: "seg", "data-preset": id, title: tip, text: label });
       b.addEventListener("click", () => preset(id));
@@ -251,10 +272,22 @@
     sync();
   };
 
-  UI.showFormError = function showFormError(msg) {
+  // Turns a raw network or auth failure into a sentence that says what to do.
+  UI.friendlyError = function friendlyError(e) {
+    const m = String((e && e.message) || e || "");
+    if (/failed to fetch|networkerror|load failed|network request failed/i.test(m)) return "Cannot reach the ARGUS server. Check that it is still running on this machine and that your connection is up, then try again.";
+    if (/HTTP 40[13]|unauthori[sz]ed|forbidden|csrf|bad host|origin/i.test(m)) return "The server did not accept this session. Reload the page or open the address with the access token again, then retry.";
+    if (/HTTP 429|too many/i.test(m)) return "The server is busy with another request. Wait a moment, then retry.";
+    if (/HTTP 5\d\d/.test(m)) return "The server hit an error while handling this. Retry once; if it repeats, check the terminal where ARGUS runs. (" + m + ")";
+    return m;
+  };
+
+  UI.showFormError = function showFormError(msg, retry) {
     const b = $("formError");
     b.hidden = !msg;
-    b.replaceChildren(...(msg ? [UI.icon("alert"), el("span", { text: msg })] : []));
+    const kids = msg ? [UI.icon("alert"), el("span", { text: msg })] : [];
+    if (msg && retry) { const r = UI.btn("Retry", { cls: "xs", icon: "pulse" }); r.addEventListener("click", retry); kids.push(r); }
+    b.replaceChildren(...kids);
   };
 
   UI.bindForm = function bindForm() {
@@ -265,6 +298,7 @@
       const mods = [...f.querySelectorAll('input[name="mod"]')];
       const chosen = mods.filter((m) => m.checked).map((m) => m.value);
       if (chosen.length === 0) return UI.showFormError("Select at least one collector.");
+      if (UI.validateForm && !UI.validateForm()) return UI.showFormError("Check the highlighted fields first: one or more entries do not look right.");
       const v = (n) => f.elements[n].value;
       const body = {
         full_name: v("full_name"), username: v("username"), alias: v("alias"), email: v("email"), phone: v("phone"),
@@ -283,12 +317,13 @@
         const allowed = chosen.length === mods.length ? null : new Set(chosen);
         const ok = await UI.confirmPlan({ ...body, modules: [] }, allowed);
         if (!ok) return;
+        if (UI.rememberSearch) UI.rememberSearch();
         body.modules = ok.modules; // always explicit: following leads stays inside what was chosen, and opt-in collectors run only when ticked
         const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify(body) });
         UI.openScan(s.id);
         if (window.innerWidth < 1100) UI.showPanel(false);
       } catch (e) {
-        UI.showFormError(e.message);
+        UI.showFormError(UI.friendlyError(e), () => submit());
       } finally {
         $("startBtn").disabled = false;
       }
@@ -300,6 +335,7 @@
       if (UI.clearUploads) UI.clearUploads();
       document.querySelectorAll("#fields .fgroup .filled").forEach((f) => (f.textContent = ""));
       UI.showFormError("");
+      if (UI.resetValidation) UI.resetValidation();
     });
     document.querySelectorAll(".ptab").forEach((b) => b.addEventListener("click", () => UI.panelTab(b.dataset.ptab)));
     $("panelToggle").addEventListener("click", () => UI.showPanel(!UI.panelOpen()));

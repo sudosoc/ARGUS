@@ -92,7 +92,7 @@ func faviconFinding(ctx context.Context, c *httpx.Client, pageURL, body string, 
 	if media.CheckURL(ctx, target) != nil {
 		return
 	}
-	resp, err := c.Do(ctx, httpx.Request{URL: target, Timeout: 10 * time.Second, MaxBody: 256 << 10})
+	resp, err := c.Do(ctx, httpx.Request{URL: target, PublicOnly: true, Timeout: 10 * time.Second, MaxBody: 256 << 10})
 	if err != nil || resp.StatusCode != 200 || len(resp.Body) < 16 || len(resp.Body) >= 256<<10 {
 		return
 	}

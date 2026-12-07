@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sudosoc/argus/internal/models"
@@ -24,7 +25,19 @@ import (
 
 var caseIDRe = regexp.MustCompile(`^\d{8}_\d{6}_[0-9a-f]{8}$`)
 
-type caseStore struct{ dir string }
+type caseStore struct {
+	dir string
+
+	mu    sync.Mutex
+	index map[string]indexed // case file path -> summary read when the file had this mtime and size
+}
+
+// indexed is one cached list row; it is reused only while the file's mtime and size are unchanged.
+type indexed struct {
+	mtime time.Time
+	size  int64
+	info  caseInfo
+}
 
 // DefaultCaseDir picks the per-user data directory for saved cases.
 func DefaultCaseDir() string {
@@ -100,12 +113,35 @@ func (c *caseStore) update(id string, rep *models.Report) {
 func SaveCase(dir string, rep *models.Report) string { return (&caseStore{dir: dir}).save(rep) }
 
 type caseInfo struct {
-	ID         string `json:"id"`
-	At         string `json:"at"`
-	Title      string `json:"title"`
-	Findings   int    `json:"findings"`
-	Identities int    `json:"identities"`
-	Best       string `json:"best,omitempty"`
+	ID         string   `json:"id"`
+	At         string   `json:"at"`
+	Title      string   `json:"title"`
+	Findings   int      `json:"findings"`
+	Identities int      `json:"identities"`
+	Best       string   `json:"best,omitempty"`
+	Size       int64    `json:"size,omitempty"`
+	Kinds      []string `json:"kinds,omitempty"`
+}
+
+// targetKinds names which kinds of identifier a case was started from.
+func targetKinds(t models.Target) []string {
+	var k []string
+	add := func(v, name string) {
+		if v != "" {
+			k = append(k, name)
+		}
+	}
+	add(t.FullName, "name")
+	add(t.Username, "username")
+	add(t.Alias, "alias")
+	add(t.Email, "e-mail")
+	add(t.Phone, "phone")
+	add(t.Domain, "domain")
+	add(t.IP, "IP")
+	add(t.ASN, "ASN")
+	add(t.Wallet, "wallet")
+	add(t.Company, "company")
+	return k
 }
 
 func targetTitle(t models.Target) string {
@@ -127,27 +163,49 @@ func (c *caseStore) list() []caseInfo {
 	if err != nil {
 		return out
 	}
-	names := []string{}
+	type entry struct {
+		id string
+		e  os.DirEntry
+	}
+	names := []entry{}
 	for _, e := range ents {
 		if n := strings.TrimSuffix(e.Name(), ".json"); !e.IsDir() && n != e.Name() && caseIDRe.MatchString(n) {
-			names = append(names, n)
+			names = append(names, entry{n, e})
 		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	sort.Slice(names, func(i, j int) bool { return names[i].id > names[j].id })
 	if len(names) > 2000 {
 		names = names[:2000]
 	}
-	for _, id := range names {
-		rep, err := c.load(id)
+	c.mu.Lock()
+	old := c.index
+	c.mu.Unlock()
+	fresh := make(map[string]indexed, len(names))
+	for _, n := range names {
+		path := filepath.Join(c.dir, n.id+".json")
+		st, err := n.e.Info()
 		if err != nil {
 			continue
 		}
-		ci := caseInfo{ID: id, At: rep.StartedAt.Format(time.RFC3339), Title: targetTitle(rep.Target), Findings: len(rep.Hits()), Identities: len(rep.Identities)}
+		if ix, ok := old[path]; ok && ix.size == st.Size() && ix.mtime.Equal(st.ModTime()) {
+			fresh[path] = ix
+			out = append(out, ix.info)
+			continue
+		}
+		rep, err := c.load(n.id)
+		if err != nil {
+			continue
+		}
+		ci := caseInfo{ID: n.id, At: rep.StartedAt.Format(time.RFC3339), Title: targetTitle(rep.Target), Findings: len(rep.Hits()), Identities: len(rep.Identities), Kinds: targetKinds(rep.Target), Size: st.Size()}
 		if len(rep.Identities) > 0 {
 			ci.Best = rep.Identities[0].Label
 		}
+		fresh[path] = indexed{mtime: st.ModTime(), size: st.Size(), info: ci}
 		out = append(out, ci)
 	}
+	c.mu.Lock()
+	c.index = fresh // entries of deleted or renamed files drop out here
+	c.mu.Unlock()
 	return out
 }
 

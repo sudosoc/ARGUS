@@ -20,6 +20,14 @@
   const VERDICT = { same: "Almost certainly one person", likely: "Likely one person", possible: "Possibly one person", weak: "A weak lead" };
 
   const find = (key) => { const M = UI.M(); return M ? accounts(M).find((a) => a.key === key) : null; };
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  /** The account a post was copied from. */
+  UI.findAccountFor = function findAccountFor(p) {
+    const M = UI.M();
+    if (!M) return null;
+    const h = String(p.handle || "").split("@")[0].toLowerCase();
+    return accounts(M).find((a) => norm(a.platform) === norm(p.platform) && String(a.handle || "").split("@")[0].toLowerCase() === h) || null;
+  };
   const evById = (M, id) => evidence(M).find((e) => e.id === id);
 
   // ---------------------------------------------------------------- drawer
@@ -36,9 +44,21 @@
     const body = UI.openDrawer("@" + a.handle, a.platform + (a.verified ? " · verified" : ""));
     const sec = (title, ...kids) => body.append(el("section", { class: "dsec" }, el("h4", { text: title }), ...kids.filter(Boolean)));
     const head = el("div", { class: "acct-head" });
-    if (a.photo) head.append(UI.queueImg(el("img", { class: "acct-photo", alt: "profile picture" }), a.photo, true));
-    head.append(el("div", {}, el("b", { class: "acct-name", text: a.name || "(no name shown)" }), a.bio ? el("p", { class: "post-t", text: a.bio }) : null));
+    if (a.photo) {
+      const ph = UI.queueImg(el("img", { class: "acct-photo", alt: "profile picture", title: "Open this picture's details", tabindex: "0", role: "button" }), a.photo, true);
+      const openPic = () => UI.showPhoto({ url: a.photo, sources: [a.platform + " profile @" + a.handle] });
+      ph.addEventListener("click", openPic);
+      ph.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPic(); } });
+      head.append(ph);
+    }
+    head.append(el("div", {}, el("b", { class: "acct-name", text: a.name || "(no name shown)" }), el("div", { class: "muted", text: "@" + a.handle + " · " + a.platform + (a.verified ? " · verified" : "") }), a.bio ? el("p", { class: "post-t", text: a.bio }) : null));
     body.append(head);
+    const nums = Object.entries(a.numbers || {}).filter(([, v]) => v !== "" && v != null).slice(0, 4);
+    if (nums.length) body.append(el("div", { class: "statrow" }, ...nums.map(([k, v]) => el("div", { class: "stat-tile" }, el("b", { class: "num", text: typeof v === "number" ? UI.n(v) : String(v) }), el("span", { text: k })))));
+    const links = [];
+    if (a.url) { const h = UI.safeHref(a.url); if (h) links.push(el("a", { class: "btn sm", href: h, target: "_blank", rel: "noopener noreferrer" }, UI.icon("external"), el("span", { text: "Open the profile" }))); }
+    if (a.url) links.push(UI.copyBtn(a.url, "profile link"));
+    if (links.length) body.append(el("div", { class: "chips" }, ...links));
     const kv = {};
     if (a.url) kv.page = a.url;
     if (a.created) kv["created"] = a.created;
@@ -100,7 +120,7 @@
     const myrels = rels(M).filter((r) => r.from === a.key || r.to === a.key).slice(0, 12);
     if (myrels.length) sec("Connections", K.table([{ label: "Kind", get: (r) => r.kind }, { label: "From", get: (r) => r.from }, { label: "To", get: (r) => r.to }, { label: "Times", cls: "r", get: (r) => r.count }], myrels));
     const posts = (R(M).posts || []).filter((p) => p.platform.toLowerCase().replace(/[^a-z0-9]/g, "") === a.platform.toLowerCase().replace(/[^a-z0-9]/g, "") && p.handle.split("@")[0].toLowerCase() === a.handle.split("@")[0]).slice(0, 5);
-    if (posts.length) sec("Latest public posts read", el("ul", { class: "plain" }, ...posts.map((p) => el("li", {}, el("span", { class: "muted", text: K.date(p.time) + " · " }), UI.clip(p.text || "(picture)", 160)))));
+    if (posts.length) sec("Latest public posts read (click one for its details)", el("ul", { class: "plain" }, ...posts.map((p) => { const li = el("li", { class: "clickable", tabindex: "0", role: "button" }, el("span", { class: "muted", text: K.date(p.time) + " · " }), UI.clip(p.text || "(picture)", 160)); li.addEventListener("click", () => UI.showPost(p)); li.addEventListener("keydown", (e) => { if (e.key === "Enter") UI.showPost(p); }); return li; })));
     if ((a.evidence || []).length) sec("Where each part was read", el("ul", { class: "plain" }, ...a.evidence.map((id) => evidenceRow(M, id))), K.hint("Each item is a page read without signing in: the address, when, the access result and a SHA-256 of what was read."));
     if ((a.sources || []).length) sec("Findings", K.chips(a.sources.map((s) => ({ v: s }))));
   };
@@ -134,13 +154,34 @@
       const cp = UI.copyAlert(M); if (cp) page.append(cp);
       page.append(K.stats([[a.length, "accounts", { lead: true }], [a.filter((x) => x.verified).length, "verified"], [corrs(M).length, "possible links"], [changed, "changed since the last reading", { warn: changed > 0 }]]));
       page.append(K.hint("Click an account for everything ARGUS gathered about it and the page each part was read from."));
-      page.append(K.panel("Every public account read", "at", K.table([
-        { label: "Platform", get: (x) => x.platform }, { label: "Account", get: (x) => "@" + x.handle }, { label: "Name", get: (x) => x.name || "" },
-        { label: "Kind", get: (x) => (x.org ? el("span", { class: "tag weak", title: x.org, text: "looks like an organisation" }) : "") },
+      const acctCell = (x) => {
+        const th = x.photo ? UI.queueImg(el("img", { class: "acct-thumb", alt: "", loading: "lazy" }), x.photo) : null;
+        if (th) th.addEventListener("error", () => th.replaceWith(el("span", { class: "acct-thumb none" }, UI.icon("user"))));
+        return el("span", { class: "acct-cell" }, th || el("span", { class: "acct-thumb none" }, UI.icon("user")), el("span", {}, "@" + x.handle, x.verified ? el("span", { class: "tag ok", title: "The platform marks this account as verified", text: "verified" }) : null));
+      };
+      const cols = [
+        { label: "Platform", get: (x) => x.platform }, { label: "Account", get: (x) => "@" + x.handle + (x.verified ? " verified" : ""), cell: acctCell }, { label: "Name", get: (x) => x.name || "" },
+        { label: "Kind", get: (x) => (x.org ? "looks like an organisation" : ""), cell: (x) => (x.org ? el("span", { class: "tag weak", title: x.org, text: "looks like an organisation" }) : "") },
         { label: "Followers", cls: "r", get: (x) => (x.numbers || {}).followers || (x.numbers || {}).subscribers || (x.numbers || {}).audience || "" },
         { label: "Created", get: (x) => x.created || "" }, { label: "Posts read", cls: "r", get: (x) => (x.activity ? x.activity.posts : "") },
         { label: "Names", cls: "r", get: (x) => (x.claimed || []).length || "" }, { label: "Changes", cls: "r", get: (x) => (x.changes || []).length || "" },
-      ], a, { onRow: (x) => UI.showAccount(x) })));
+      ];
+      const holder = el("div", {});
+      const grouped = UI.store.get("accts_group", "0") === "1";
+      const cb = el("input", { type: "checkbox" });
+      cb.checked = grouped;
+      const draw = () => {
+        const on = cb.checked;
+        UI.store.set("accts_group", on ? "1" : "0");
+        if (!on) { holder.replaceChildren(K.table(cols, a, { onRow: (x) => UI.showAccount(x), name: "accounts" })); return; }
+        const by = new Map();
+        for (const x of a) (by.get(x.platform) || by.set(x.platform, []).get(x.platform)).push(x);
+        holder.replaceChildren(...[...by.entries()].sort((p, q) => q[1].length - p[1].length || p[0].localeCompare(q[0])).map(([plat, xs]) =>
+          el("div", { class: "acct-group" }, el("h4", { class: "sec-title" }, UI.icon("at"), plat, el("span", { class: "count", text: String(xs.length) })), K.table(cols, xs, { onRow: (x) => UI.showAccount(x), name: "accounts", tools: xs.length > 8 }))));
+      };
+      cb.addEventListener("change", draw);
+      draw();
+      page.append(K.panel("Every public account read", "at", el("div", { class: "tabletools" }, el("label", { class: "inline" }, cb, el("span", { text: " Group by platform" }))), holder));
     },
   };
 

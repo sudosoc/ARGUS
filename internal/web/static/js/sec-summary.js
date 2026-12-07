@@ -84,7 +84,8 @@
         const row = el("button", { type: "button", class: "frow2" },
           el("span", { class: "fr-main" }, el("span", { class: "fr-title", text: f.source.replace(/ profile$/i, "") }),
             el("span", { class: "fr-meta" }, el("span", { class: "tag", text: `${pct(f.confidence)}% exists` }), UI.attribution(f) ? el("span", { class: "tag attr", text: UI.attribution(f) }) : null)));
-        row.addEventListener("click", () => UI.showFinding(f));
+        // an account the report assembled opens its account card; anything else opens the finding
+        row.addEventListener("click", () => { const acc = f.url && ((M.rep && M.rep.accounts) || []).find((x) => x.url === f.url); if (acc) UI.showAccount(acc); else UI.showFinding(f); });
         list.append(row);
       }
       page.append(K.panel("Top accounts", "at", list, el("p", { class: "hint", text: `${UI.n(M.accounts.length)} accounts in total. "Exists" says the page is there; "Belongs to the subject" says whether it is the person's.` }), link("All accounts", "accounts", "list")));

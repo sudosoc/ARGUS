@@ -31,32 +31,121 @@
     };
     sq.addEventListener("input", UI.debounce(doSearch, 300));
     body.append(el("p", { class: "hint", text: "The search runs on this machine only, across the targets, accounts, people, posts, notes and findings of every saved case. It shows where else you have already met a name or handle." }), sq, sres);
+    // Per-browser extras (a display name, tags, a pin) are kept next to the case id in this browser; the case file itself is not changed.
+    const metaAll = () => { try { return JSON.parse(UI.store.get("case_meta", "{}")) || {}; } catch (e) { return {}; } };
+    const metaOf = (id) => metaAll()[id] || {};
+    const setMeta = (id, patch) => { const m = metaAll(); m[id] = { ...(m[id] || {}), ...patch }; UI.store.set("case_meta", JSON.stringify(m)); };
+    const bytes = (n) => (!n ? "" : n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB");
+    const nameOf = (c) => metaOf(c.id).name || c.title || "(no identifiers)";
+
     const cmp = UI.btn("Compare the two ticked cases", { cls: "sm", icon: "layers" });
     cmp.disabled = true;
-    const sync = () => { cmp.disabled = picked.size !== 2; };
+    const pickNote = el("span", { class: "hint", role: "status" });
+    const sync = () => {
+      cmp.disabled = picked.size !== 2;
+      const names = [...picked].map((id) => { const c = list.find((x) => x.id === id); return c ? nameOf(c) : id; });
+      pickNote.textContent = picked.size === 0 ? "Tick two cases to compare what changed between them." : picked.size === 1 ? "1 of 2 chosen: " + UI.clip(names[0], 40) + ". Tick one more." : "Ready: " + UI.clip(names[0], 30) + " and " + UI.clip(names[1], 30);
+    };
     cmp.addEventListener("click", () => compareCases([...picked]));
-    body.append(el("div", { class: "detail-actions" }, cmp));
+    body.append(el("div", { class: "detail-actions" }, cmp, pickNote));
+
+    // filter and sort
+    const filt = el("input", { type: "search", class: "input", placeholder: "Filter by name, tag or identifier…", "aria-label": "Filter saved cases" });
+    const sortSel = el("select", { "aria-label": "Sort saved cases" },
+      el("option", { value: "new", text: "Newest first" }), el("option", { value: "old", text: "Oldest first" }),
+      el("option", { value: "name", text: "Name A to Z" }), el("option", { value: "find", text: "Most findings" }));
+    try { const sv = UI.store.get("case_sort", "new"); if (["new", "old", "name", "find"].includes(sv)) sortSel.value = sv; } catch (e) { /* ignore */ }
+    const count = el("span", { class: "hint", role: "status" });
+    body.append(el("div", { class: "case-tools" }, filt, sortSel, count));
     const ul = el("ul", { class: "case-list" });
-    for (const c of list) {
+    body.append(ul);
+    const pending = new Set(); // deleted in this drawer, waiting out the undo time
+
+    const openCase = async (c, newTab) => {
+      try {
+        const r = await UI.api("/api/cases/" + c.id + "/open", { method: "POST" });
+        if (newTab) { window.open("/#/" + encodeURIComponent(r.id) + "/pg-summary/", "_blank", "noopener"); return; }
+        UI.closeDrawer(); UI.openScan(r.id);
+      } catch (e) { UI.toast(e.message); }
+    };
+    const undoToast = (text, onUndo) => {
+      const box = $("toasts");
+      if (!box) return;
+      const u = el("button", { type: "button", class: "btn xs", text: "Undo" });
+      const t = el("div", { class: "toast undo" }, el("span", { text }), u);
+      box.append(t);
+      let off = false;
+      u.addEventListener("click", () => { off = true; t.remove(); onUndo(); });
+      setTimeout(() => { if (!off) t.remove(); }, 7000);
+    };
+    const removeCase = (c) => {
+      if (!window.confirm("Delete this saved case from disk? You can undo for a few seconds.")) return;
+      pending.add(c.id); picked.delete(c.id); draw();
+      let undone = false;
+      undoToast("Case deleted", () => { undone = true; pending.delete(c.id); draw(); });
+      setTimeout(async () => {
+        if (undone) return;
+        try { await UI.api("/api/cases/" + c.id, { method: "DELETE" }); } catch (e) { UI.toast(e.message); }
+        pending.delete(c.id);
+        const i = list.findIndex((x) => x.id === c.id); if (i >= 0) list.splice(i, 1);
+        draw();
+      }, 7000);
+    };
+
+    function row(c) {
+      const m = metaOf(c.id);
       const cb = el("input", { type: "checkbox", id: "cs-" + c.id, "aria-label": "Select for comparison" });
       cb.checked = picked.has(c.id);
-      cb.addEventListener("change", () => { cb.checked ? picked.add(c.id) : picked.delete(c.id); if (picked.size > 2) { picked.delete([...picked][0]); showCases(); return; } sync(); });
+      cb.addEventListener("change", () => { cb.checked ? picked.add(c.id) : picked.delete(c.id); if (picked.size > 2) { picked.delete([...picked][0]); draw(); return; } sync(); });
+      const pin = UI.btn("", { cls: "sm pin-btn" + (m.pin ? " on" : ""), icon: "pin", title: m.pin ? "Unpin" : "Pin to the top", aria: m.pin ? "Unpin" : "Pin to the top" });
+      pin.setAttribute("aria-pressed", String(!!m.pin));
+      pin.addEventListener("click", () => { setMeta(c.id, { pin: !m.pin }); draw(); });
       const open = UI.btn("Open", { cls: "sm" });
-      open.addEventListener("click", async () => {
-        try { const r = await UI.api("/api/cases/" + c.id + "/open", { method: "POST" }); UI.closeDrawer(); UI.openScan(r.id); } catch (e) { UI.toast(e.message); }
-      });
+      open.addEventListener("click", () => openCase(c, false));
+      const tab = UI.btn("New tab", { cls: "sm", icon: "external", title: "Open this case in a new browser tab" });
+      tab.addEventListener("click", () => openCase(c, true));
+      const edit = UI.btn("Rename / tag", { cls: "sm", icon: "tag" });
       const del = UI.btn("Delete", { cls: "sm danger", icon: "trash" });
-      del.addEventListener("click", async () => {
-        if (!window.confirm("Delete this saved case from disk?")) return;
-        try { await UI.api("/api/cases/" + c.id, { method: "DELETE" }); picked.delete(c.id); showCases(); } catch (e) { UI.toast(e.message); }
+      del.addEventListener("click", () => removeCase(c));
+      const li = el("li", { class: "case-row" + (m.pin ? " pinned" : "") }, cb);
+      const meta = [UI.when(c.at), UI.n(c.findings) + " findings", c.identities + " people"];
+      if (c.size) meta.push(bytes(c.size));
+      const main = el("div", { class: "cr-main" },
+        el("div", { class: "cr-title" }, el("b", { text: nameOf(c) }), pin),
+        m.name && c.title ? el("div", { class: "muted", text: c.title }) : null,
+        el("div", { class: "muted", text: meta.join(" · ") + (c.best ? " · best: " + c.best : "") }),
+        (c.kinds || []).length || (m.tags || []).length ? el("div", { class: "chips" }, ...(c.kinds || []).map((k) => el("span", { class: "tag", text: k })),
+          ...(m.tags || []).map((t) => { const b = el("button", { type: "button", class: "tag tag-btn", title: "Filter by this tag" }, UI.icon("tag"), el("span", { text: t })); b.addEventListener("click", () => { filt.value = t; draw(); }); return b; })) : null);
+      const form = el("form", { class: "case-edit", hidden: "" });
+      const nm = el("input", { type: "text", class: "input", value: m.name || "", maxlength: "80", placeholder: "Display name (this browser only)", "aria-label": "Display name" });
+      const tg = el("input", { type: "text", class: "input", value: (m.tags || []).join(", "), maxlength: "120", placeholder: "Tags, separated by commas", "aria-label": "Tags" });
+      const ok = UI.btn("Save", { cls: "sm primary", icon: "check" }); ok.type = "submit";
+      form.append(nm, tg, ok);
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        setMeta(c.id, { name: nm.value.trim(), tags: tg.value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 6) });
+        draw();
       });
-      ul.append(el("li", { class: "case-row" }, cb, el("div", { class: "cr-main" },
-        el("b", { text: c.title || "(no identifiers)" }),
-        el("div", { class: "muted", text: `${UI.when(c.at)} · ${UI.n(c.findings)} findings · ${c.identities} people${c.best ? " · best: " + c.best : ""}` }),
-        el("div", { class: "chips" }, open, del))));
+      edit.addEventListener("click", () => { form.hidden = !form.hidden; if (!form.hidden) nm.focus(); });
+      main.append(form, el("div", { class: "chips" }, open, tab, edit, del));
+      li.append(main);
+      return li;
     }
-    body.append(ul);
-    sync();
+    function draw() {
+      const q = filt.value.trim().toLowerCase();
+      const by = sortSel.value;
+      UI.store.set("case_sort", by);
+      let rows = list.filter((c) => !pending.has(c.id));
+      if (q) rows = rows.filter((c) => (nameOf(c) + " " + c.title + " " + (metaOf(c.id).tags || []).join(" ") + " " + (c.kinds || []).join(" ")).toLowerCase().includes(q));
+      const cmpf = { new: (a, b) => (a.at < b.at ? 1 : -1), old: (a, b) => (a.at > b.at ? 1 : -1), name: (a, b) => nameOf(a).localeCompare(nameOf(b)), find: (a, b) => b.findings - a.findings }[by];
+      rows.sort((a, b) => (!!metaOf(b.id).pin - !!metaOf(a.id).pin) || cmpf(a, b));
+      ul.replaceChildren(...(rows.length ? rows.map(row) : [el("li", { class: "empty-line", text: "No saved case matches this filter." })]));
+      count.textContent = rows.length + " of " + (list.length - pending.size) + " shown";
+      sync();
+    }
+    filt.addEventListener("input", UI.debounce(draw, 120));
+    sortSel.addEventListener("change", draw);
+    draw();
   };
 
   const entKey = (e) => e.type + ": " + e.value;
@@ -96,6 +185,12 @@
     let cmp = null;
     try { cmp = await UI.api("/api/scans/" + UI.S.id + "/compare?a=" + a.id + "&b=" + b.id); } catch (e) { cmp = null; }
     const out = [];
+    const swap = UI.btn("Swap", { cls: "sm", icon: "sort", title: "Swap the two people (left and right)" });
+    swap.addEventListener("click", () => UI.compareIdentities(b, a));
+    out.push(el("div", { class: "cmp-picker" },
+      el("div", { class: "cmp-side" }, el("span", { class: "muted", text: "Person A" }), el("b", { text: a.label })),
+      swap,
+      el("div", { class: "cmp-side" }, el("span", { class: "muted", text: "Person B" }), el("b", { text: b.label }))));
     const VERDICT = { same: "Almost certainly the same person", likely: "Likely the same person", possible: "Possibly the same person", unlikely: "Probably different people" };
     if (cmp) {
       const pct = Math.round(cmp.score * 100);

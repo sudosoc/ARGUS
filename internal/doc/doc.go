@@ -37,7 +37,7 @@ func FetchText(ctx context.Context, c *httpx.Client, rawURL string) (string, err
 		if err := media.CheckURL(ctx, cur); err != nil {
 			return "", err
 		}
-		r, err := c.Do(ctx, httpx.Request{URL: cur, Timeout: 30 * time.Second, MaxBody: maxBytes + 1, NoRedirect: true,
+		r, err := c.Do(ctx, httpx.Request{URL: cur, PublicOnly: true, Timeout: 30 * time.Second, MaxBody: maxBytes + 1, NoRedirect: true,
 			Headers: map[string]string{"Accept": "application/pdf,text/html;q=0.9,*/*;q=0.5"}})
 		if err != nil {
 			return "", err

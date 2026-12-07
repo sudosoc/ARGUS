@@ -156,3 +156,31 @@ func TestInferRangeContainsTheOffsetOfALateSleeper(t *testing.T) {
 		t.Errorf("range %s must contain UTC+2", r.Label())
 	}
 }
+
+func TestPlacesInTextKeepsWordsThatMerelyStartWithAStopWord(t *testing.T) {
+	got := PlacesInText("Lives in Saint Andrews, Scotland.")
+	if len(got) != 1 || got[0] != "Saint Andrews, Scotland" {
+		t.Fatalf("got %q", got)
+	}
+	got = PlacesInText("Based in Cairo And building things")
+	if len(got) != 1 || got[0] != "Cairo" {
+		t.Fatalf("a whole stop word still ends the place: %q", got)
+	}
+}
+
+func TestOffsetLabelShowsMinutes(t *testing.T) {
+	for off, want := range map[float64]string{2: "UTC+02:00", -3: "UTC-03:00", 5.5: "UTC+05:30", -9.5: "UTC-09:30", 0: "UTC+00:00"} {
+		if got := OffsetLabel(off); got != want {
+			t.Errorf("OffsetLabel(%v) = %q, want %q", off, got, want)
+		}
+	}
+}
+
+// A place without a country code must not "agree" with every cluster that also lacks one.
+func TestGivenFitNeedsARealCountryCode(t *testing.T) {
+	pts := []models.GeoPoint{{Kind: "self-declared", Precision: "country", Country: "Nowhere", Weight: 0.7}}
+	s := Analyse(pts, "Atlantis", &Place{Precision: "country", Lat: 50, Lon: 10})
+	if s.GivenFit == "agrees" {
+		t.Fatalf("two unknown countries are not the same country: %+v", s)
+	}
+}

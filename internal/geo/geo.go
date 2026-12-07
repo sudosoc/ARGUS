@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
@@ -262,7 +263,7 @@ func Analyse(points []models.GeoPoint, given string, givenPlace *Place) *models.
 	if givenPlace != nil {
 		s.GivenFit = "differs"
 		for _, c := range s.Clusters {
-			if (givenPlace.Precision == "country" && givenPlace.CountryCode == c.CountryCode) ||
+			if (givenPlace.Precision == "country" && givenPlace.CountryCode != "" && givenPlace.CountryCode == c.CountryCode) ||
 				Haversine(givenPlace.Lat, givenPlace.Lon, c.Lat, c.Lon) < 150 {
 				s.GivenFit = "agrees"
 				break
@@ -442,7 +443,12 @@ func OffsetLabel(off float64) string {
 	if off < 0 {
 		sign, off = "-", -off
 	}
-	return fmt.Sprintf("UTC%s%02d:00", sign, int(off))
+	h := int(off)
+	m := int(math.Round((off - float64(h)) * 60))
+	if m == 60 {
+		h, m = h+1, 0
+	}
+	return fmt.Sprintf("UTC%s%02d:%02d", sign, h, m)
 }
 
 var offsetRegions = map[int][]string{
@@ -469,8 +475,19 @@ func PlacesInText(text string) []string {
 		p := strings.Trim(m[1], " ,.")
 		// drop trailing words that are clearly not part of a place
 		for _, stop := range []string{" And", " Where", " With", " Working", " Building", " Enthusiast", " Developer"} {
-			if i := strings.Index(p, stop); i > 0 {
-				p = p[:i]
+			// only a whole word ends the place: " And" must not cut "Saint Andrews" or "Cairo Andalusia"
+			for from := 0; from < len(p); {
+				i := strings.Index(p[from:], stop)
+				if i < 0 {
+					break
+				}
+				i += from
+				end := i + len(stop)
+				if i > 0 && (end == len(p) || !unicode.IsLetter(rune(p[end]))) {
+					p = p[:i]
+					break
+				}
+				from = i + 1
 			}
 		}
 		if k := strings.ToLower(p); len(p) >= 3 && !seen[k] {

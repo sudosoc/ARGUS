@@ -22,6 +22,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/sudosoc/argus/internal/netguard"
 )
 
 // Options configures a Client. Zero values select sensible defaults.
@@ -71,6 +73,10 @@ type Request struct {
 	Timeout    time.Duration // per-call override of the client timeout (0 = client default)
 	MaxBody    int64         // per-call override of the response size cap (0 = client default)
 	NoRetry    bool          // make one attempt only (status probes: a slow answer is the answer)
+	// PublicOnly refuses, at connect time, any address that is not on the public internet (DNS-rebinding guard for
+	// URLs that came from target-controlled content). Leave it off for hosts the operator typed. It cannot apply
+	// when a proxy is configured, because then the proxy resolves the host.
+	PublicOnly bool
 }
 
 // Response is the (body-capped) result of a Request.
@@ -88,7 +94,11 @@ type Client struct {
 	slots    chan struct{} // limits requests in flight; waiting here does not count against a request's timeout
 	follow   *http.Client
 	noFollow *http.Client
-	hosts    sync.Map // host -> chan struct{}: at most perHost requests to one site at once
+	// guarded twins use a transport whose dialer checks resolved addresses; separate pools so a connection opened
+	// without the check is never reused for a guarded request.
+	gFollow   *http.Client
+	gNoFollow *http.Client
+	hosts     sync.Map // host -> chan struct{}: at most perHost requests to one site at once
 }
 
 // perHost bounds simultaneous requests to a single host. Many site definitions share one platform (forums, Discourse
@@ -130,10 +140,25 @@ func New(o Options) (*Client, error) {
 		}
 	}
 
+	// guarded transport: same settings, dialer resolves and checks the address itself
+	gt := tr.Clone()
+	baseDial := limitedDial(&net.Dialer{Timeout: o.DialTimeout, KeepAlive: 30 * time.Second}, o.MaxDials)
+	gt.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return netguard.GuardedDial(ctx, dialFunc(baseDial), net.DefaultResolver, network, addr)
+	}
+
 	maxRedir := o.MaxRedirects
+	checkRedirect := func(_ *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedir {
+			return errors.New("too many redirects")
+		}
+		return nil
+	}
 	return &Client{
-		opts:  o,
-		slots: make(chan struct{}, o.MaxInFlight),
+		gFollow:   &http.Client{Transport: gt, CheckRedirect: checkRedirect},
+		gNoFollow: &http.Client{Transport: gt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		opts:      o,
+		slots:     make(chan struct{}, o.MaxInFlight),
 		follow: &http.Client{
 			Transport: tr,
 			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
@@ -255,6 +280,12 @@ func (c *Client) once(ctx context.Context, r Request) (*Response, error) {
 	if r.NoRedirect {
 		hc = c.noFollow
 	}
+	if r.PublicOnly && len(c.opts.Proxies) == 0 {
+		hc = c.gFollow
+		if r.NoRedirect {
+			hc = c.gNoFollow
+		}
+	}
 
 	start := time.Now()
 	resp, err := hc.Do(hr)
@@ -293,6 +324,12 @@ func spoofHeaders(h http.Header) {
 	h.Set("Sec-Fetch-Site", "none")
 	h.Set("Sec-Fetch-User", "?1")
 	h.Set("DNT", "1")
+}
+
+type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+func (f dialFunc) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return f(ctx, network, addr)
 }
 
 // limitedDial caps concurrent connection attempts. Hundreds of simultaneous

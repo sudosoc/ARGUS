@@ -107,7 +107,13 @@ func Compare(a, b models.Identity, photos []models.Photo) models.Comparison {
 	if v := sharedFact(a.Headlines, b.Headlines); v != "" {
 		add("Same headline", "for", 0.15, v)
 	}
-	for k, v := range a.IDs {
+	idKinds := make([]string, 0, len(a.IDs))
+	for k := range a.IDs {
+		idKinds = append(idKinds, k)
+	}
+	sort.Strings(idKinds) // signal order must not depend on map order
+	for _, k := range idKinds {
+		v := a.IDs[k]
 		if w, ok := b.IDs[k]; ok {
 			if strings.EqualFold(v, w) {
 				add("Same "+k+" identifier", "for", 0.95, k+" "+v)

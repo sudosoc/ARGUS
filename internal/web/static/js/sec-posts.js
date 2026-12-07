@@ -29,22 +29,32 @@
   const tag = (text, cls) => el("span", { class: "tag" + (cls ? " " + cls : ""), text });
 
   // ----------------------------------------------------------------- feed
-  const f = { q: "", platform: "", kind: "", shown: 40 };
-  function card(p) {
+  const f = { q: "", platform: "", kind: "", from: "", to: "", pics: false, loc: false, shown: 40 };
+  const hasLoc = (p) => !!(p.place || p.lat || p.lon);
+  function card(p, needle) {
     const href = p.url ? UI.safeHref(p.url) : null;
+    const badges = el("span", { class: "post-badges" });
+    if (hasLoc(p)) badges.append(el("span", { class: "badge-i", title: p.place || "Has coordinates" }, UI.icon("pin"), p.place ? UI.clip(p.place, 24) : "location"));
+    if ((p.media || []).length) badges.append(el("span", { class: "badge-i", title: "Pictures in this post" }, UI.icon("image"), String((p.media || []).length)));
+    if (p.likes) badges.append(el("span", { class: "badge-i", title: "Likes" }, UI.icon("pulse"), UI.n(p.likes)));
     const head = el("div", { class: "post-h" }, tag(p.platform), tag(p.kind, p.kind === "boost" ? "weak" : ""), el("span", { class: "muted num", text: K.date(p.time) }),
-      el("span", { class: "muted", text: "@" + p.handle }), el("span", { class: "grow" }),
+      el("span", { class: "muted", text: "@" + p.handle }), badges.children.length ? badges : null, el("span", { class: "grow" }),
       href ? el("a", { class: "btn xs", href, target: "_blank", rel: "noopener noreferrer", title: "Open the original" }, UI.icon("external")) : null);
     const body = [];
     if (p.kind === "boost" && p.author) body.push(el("div", { class: "muted", text: "shared a post by " + p.author }));
     if (p.reply_to) body.push(el("div", { class: "muted", text: "replying to " + p.reply_to }));
     if (p.place) body.push(el("div", { class: "muted", text: "at " + p.place }));
-    if (p.text) body.push(el("p", { class: "post-t", text: p.text }));
+    if (p.text) body.push(el("p", { class: "post-t" }, needle ? K.mark(p.text, needle) : document.createTextNode(p.text)));
     const foot = [];
-    for (const t of p.tags || []) foot.push(tag("#" + t.replace(/^#/, "")));
+    for (const t of p.tags || []) foot.push(el("span", { class: "tag" }, K.mark("#" + t.replace(/^#/, ""), needle)));
     if (p.likes || p.reposts || p.replies || p.views) foot.push(el("span", { class: "muted num", text: [p.views ? UI.n(p.views) + " views" : "", p.likes ? p.likes + " likes" : "", p.reposts ? p.reposts + " shares" : "", p.replies ? p.replies + " replies" : ""].filter(Boolean).join(" · ") }));
-    const pics = (p.media || []).slice(0, 4).map((u) => { const im = UI.queueImg(el("img", { class: "post-img", alt: "" }), u); im.addEventListener("error", () => im.remove()); return im; });
-    return el("article", { class: "post" }, head, ...body, pics.length ? el("div", { class: "post-pics" }, ...pics) : null, foot.length ? el("div", { class: "post-f" }, ...foot) : null);
+    const mediaItems = (p.media || []).slice(0, 4).map((u) => ({ url: u, sources: ["post by @" + p.handle + (p.url ? " · " + p.url : "")] }));
+    const pics = mediaItems.map((it) => { const im = UI.queueImg(el("img", { class: "post-img", alt: "picture in the post" }), it.url); im.addEventListener("error", () => im.remove()); im.addEventListener("click", () => UI.showPhoto(it, mediaItems)); return im; });
+    const art = el("article", { class: "post clickable", tabindex: "0", role: "button", "aria-label": "Open the details of this post" }, head, ...body, pics.length ? el("div", { class: "post-pics" }, ...pics) : null, foot.length ? el("div", { class: "post-f" }, ...foot) : null);
+    const open = (e) => { if (e.target.closest("a, .post-img")) return; UI.showPost(p); };
+    art.addEventListener("click", open);
+    art.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === art) { e.preventDefault(); UI.showPost(p); } });
+    return art;
   }
   const feed = {
     id: "feed", label: "Posts", icon: "layers", group: "Copied", always: true,
@@ -57,24 +67,47 @@
       const q = el("input", { type: "search", placeholder: "Search the copied text…", "aria-label": "Search the copied text", value: f.q });
       const sp = el("select", { "aria-label": "Place" }, el("option", { value: "", text: "All places" }), ...platforms.map((x) => el("option", { value: x, text: x, selected: x === f.platform ? "" : null })));
       const sk = el("select", { "aria-label": "Kind" }, el("option", { value: "", text: "All kinds" }), ...kinds.map((x) => el("option", { value: x, text: x, selected: x === f.kind ? "" : null })));
+      const dFrom = el("input", { type: "date", "aria-label": "From date", value: f.from }), dTo = el("input", { type: "date", "aria-label": "To date", value: f.to });
+      const cbPics = el("input", { type: "checkbox" }), cbLoc = el("input", { type: "checkbox" });
+      cbPics.checked = f.pics; cbLoc.checked = f.loc;
       const list = el("div", { class: "postlist" });
       const more = el("button", { type: "button", class: "btn", text: "Show more" });
-      const count = el("span", { class: "muted num" });
+      const count = el("span", { class: "muted num", role: "status" });
+      const clear = UI.btn("Clear filters", { cls: "sm ghost" });
+      const top = UI.btn("Back to the top", { cls: "sm totop", icon: "chevron" });
+      top.addEventListener("click", () => { const ws = document.getElementById("workspace"); (ws || window).scrollTo({ top: 0, behavior: "smooth" }); q.focus({ preventScroll: true }); });
       const draw = () => {
         const needle = f.q.trim().toLowerCase();
         const rows = all.filter((p) => (!f.platform || p.platform === f.platform) && (!f.kind || p.kind === f.kind) &&
+          (!f.from || K.date(p.time) >= f.from) && (!f.to || (K.date(p.time) && K.date(p.time) <= f.to)) &&
+          (!f.pics || (p.media || []).length) && (!f.loc || hasLoc(p)) &&
           (!needle || (p.text || "").toLowerCase().includes(needle) || (p.tags || []).some((t) => t.toLowerCase().includes(needle))));
-        list.replaceChildren(...rows.slice(0, f.shown).map(card));
+        list.replaceChildren(...rows.slice(0, f.shown).map((p) => card(p, needle)));
         count.textContent = UI.n(rows.length) + " of " + UI.n(all.length);
         more.hidden = rows.length <= f.shown;
-        if (!rows.length) list.append(el("p", { class: "hint", text: "Nothing matches." }));
+        top.hidden = rows.length <= 10;
+        clear.hidden = !(f.q || f.platform || f.kind || f.from || f.to || f.pics || f.loc);
+        if (!rows.length) {
+          const b = UI.btn("Clear filters", { cls: "sm" });
+          b.addEventListener("click", () => clear.click());
+          list.append(el("p", { class: "hint", text: "Nothing matches. " }, b));
+        }
       };
-      q.addEventListener("input", () => { f.q = q.value; f.shown = 40; draw(); });
-      sp.addEventListener("change", () => { f.platform = sp.value; f.shown = 40; draw(); });
-      sk.addEventListener("change", () => { f.kind = sk.value; f.shown = 40; draw(); });
+      const bind = (node, ev, fn) => node.addEventListener(ev, () => { fn(); f.shown = 40; draw(); });
+      bind(q, "input", () => (f.q = q.value));
+      bind(sp, "change", () => (f.platform = sp.value));
+      bind(sk, "change", () => (f.kind = sk.value));
+      bind(dFrom, "change", () => (f.from = dFrom.value));
+      bind(dTo, "change", () => (f.to = dTo.value));
+      bind(cbPics, "change", () => (f.pics = cbPics.checked));
+      bind(cbLoc, "change", () => (f.loc = cbLoc.checked));
+      clear.addEventListener("click", () => { Object.assign(f, { q: "", platform: "", kind: "", from: "", to: "", pics: false, loc: false, shown: 40 }); q.value = ""; sp.value = ""; sk.value = ""; dFrom.value = ""; dTo.value = ""; cbPics.checked = false; cbLoc.checked = false; draw(); });
       more.addEventListener("click", () => { f.shown += 40; draw(); });
       page.append(K.hint("Copied as it was public, without signing in. It is evidence kept with this case; it is not analysed for religion, health, sexual orientation or political affiliation."));
-      page.append(el("div", { class: "ftool" }, q, sp, sk, count), list, more);
+      page.append(el("div", { class: "ftool" }, q, sp, sk, count, clear),
+        el("div", { class: "post-tools" }, el("label", {}, el("span", { text: "From" }), dFrom), el("label", {}, el("span", { text: "To" }), dTo),
+          el("label", {}, cbPics, el("span", { text: "Has pictures" })), el("label", {}, cbLoc, el("span", { text: "Has location" }))),
+        list, more, top);
       draw();
     },
   };

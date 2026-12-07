@@ -474,7 +474,13 @@ func scoreIdentity(id *models.Identity, a Anchors, platformCount int) (float64, 
 			best[m.Kind] = m.Strength
 		}
 	}
-	for kind, st := range best {
+	kindNames := make([]string, 0, len(best))
+	for kind := range best {
+		kindNames = append(kindNames, kind)
+	}
+	sort.Strings(kindNames)
+	for _, kind := range kindNames {
+		st := best[kind]
 		switch kind {
 		case "identifier":
 			hit("linked by "+kind, 0.30*st/0.9)

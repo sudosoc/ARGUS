@@ -169,7 +169,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		for k, v := range o.Headers {
 			hdr[k] = v
 		}
-		r, err := f.c.Do(ctx, httpx.Request{URL: Rewrite(cur), NoRedirect: true, Timeout: t, MaxBody: mb, Headers: hdr})
+		r, err := f.c.Do(ctx, httpx.Request{URL: Rewrite(cur), NoRedirect: true, PublicOnly: true, Timeout: t, MaxBody: mb, Headers: hdr})
 		release()
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") || strings.Contains(strings.ToLower(err.Error()), "deadline") {

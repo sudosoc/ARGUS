@@ -63,10 +63,15 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 			continue
 		}
 		if s, ok := idx[ent.Value]; ok {
-			s.sources = append(s.sources, ent.Source)
+			if ent.Source != "" && !contains(s.sources, ent.Source) {
+				s.sources = append(s.sources, ent.Source)
+			}
 			continue
 		}
-		idx[ent.Value] = &src{url: ent.Value, sources: []string{ent.Source}}
+		idx[ent.Value] = &src{url: ent.Value, sources: []string{}} // never nil: the report field has no omitempty
+		if ent.Source != "" {
+			idx[ent.Value].sources = append(idx[ent.Value].sources, ent.Source)
+		}
 		order = append(order, ent.Value)
 	}
 	// An entity is de-duplicated across findings, so collect every source from the findings too.

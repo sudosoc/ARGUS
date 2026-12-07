@@ -112,7 +112,13 @@ func newNode(in Input) *node {
 			add("phone:" + d)
 		}
 	}
-	for k, v := range r.IDs {
+	idKinds := make([]string, 0, len(r.IDs))
+	for k := range r.IDs {
+		idKinds = append(idKinds, k)
+	}
+	sort.Strings(idKinds) // map order must not decide which record becomes the first holder of a key
+	for _, k := range idKinds {
+		v := r.IDs[k]
 		k, v = strings.ToLower(k), strings.ToLower(strings.TrimSpace(v))
 		if v == "" {
 			continue
@@ -280,18 +286,19 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 	near := func(i, j int) bool {
 		return nodes[i].in.HasHash && nodes[j].in.HasHash && bits.OnesCount64(nodes[i].in.PhotoHash^nodes[j].in.PhotoHash) <= 6
 	}
+	groupOf := make([]int, n)
 	for i := 0; i < n; i++ {
-		group := 1
+		groupOf[i] = 1
 		for j := 0; j < n; j++ {
 			if j != i && near(i, j) {
-				group++
+				groupOf[i]++
 			}
 		}
-		if group > 4 {
-			continue
-		}
+	}
+	for i := 0; i < n; i++ {
 		for j := i + 1; j < n; j++ {
-			if near(i, j) {
+			// both pictures must be rare: a stock image on one side is no evidence even if the other side looks unique
+			if groupOf[i] <= 4 && groupOf[j] <= 4 && near(i, j) {
 				union(i, j, pairWhy(nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform, "use the same profile picture", "agree"), "picture", 0.6, true)
 			}
 		}
@@ -327,15 +334,21 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 
 	// clusters
 	members := map[int][]int{}
+	var roots []int // in order of first member, so equal scores never depend on map order
 	for i := range nodes {
-		members[u.find(i)] = append(members[u.find(i)], i)
+		r := u.find(i)
+		if _, ok := members[r]; !ok {
+			roots = append(roots, r)
+		}
+		members[r] = append(members[r], i)
 	}
 	type built struct {
 		id      models.Identity
 		members []int
 	}
 	var bs []built
-	for root, m := range members {
+	for _, root := range roots {
+		m := members[root]
 		bs = append(bs, built{build(nodes, m, a, reasons[root], edgesOf[root]), m})
 	}
 	sort.SliceStable(bs, func(i, j int) bool {
