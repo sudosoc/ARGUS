@@ -68,3 +68,14 @@ or political and trade-union affiliation. See [INSIGHTS.md](INSIGHTS.md#protecte
 ## E-mail pattern of a company
 
 When addresses on a company domain were already found and some belong to people the report knows, ARGUS tests the common patterns (`first.last`, `flast`, …) and reports the one that explains them, with examples, as an uncertain finding. If the target's full name is known it also shows the address that pattern would give, marked "derived, not verified". Nothing is sent or tried: it is a lead for the analyst.
+
+## Location and time zone clues (where they come from)
+
+* **Self-declared place**: the location field of an account (GitHub, GitLab, Docker Hub, Keybase and the other profile APIs), a schema.org
+  `Person` address on a profile page (`profilecard`), and "based in …" in the bio of *any* account of the best-matching person.
+* **Time zone from commit dates** (`devtrace`, GitHub only): git writes the author's local UTC offset into every commit. The public API
+  normalises dates to UTC, so the collector reads the plain-text patch (`/commit/<sha>.patch`, first 8 KB) of up to 20 recent commits of
+  the account's most frequent author e-mail and counts the offsets. It is used only when at least 5 commits were read and one offset
+  covers at least half of them. It is shown as "Timezone from commit dates" (a clock setting on those days, never an address) and compared
+  with the activity-hour range and the place evidence.
+* X/Twitter bios are not read (they need JavaScript or sign-in). Fixture-tested; not yet checked against live GitHub.

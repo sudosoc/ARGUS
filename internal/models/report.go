@@ -397,8 +397,20 @@ type GeoSummary struct {
 	Given     string       `json:"given,omitempty"`     // the location the operator supplied
 	GivenFit  string       `json:"given_fit,omitempty"` // agrees | differs | unknown
 	TZ        *TZEstimate  `json:"timezone,omitempty"`
-	TZNote    string       `json:"timezone_note,omitempty"` // why no timezone was estimated (the sample was too small)
+	TZNote    string       `json:"timezone_note,omitempty"`   // why no timezone was estimated (the sample was too small)
+	CommitTZ  *CommitTZ    `json:"commit_timezone,omitempty"` // the UTC offset recorded in the subject's own commits: a clock setting, not a place
 	Notes     []string     `json:"notes,omitempty"`
+}
+
+// CommitTZ is the local UTC offset a git client wrote into the author dates of the account's own public commits.
+type CommitTZ struct {
+	Label   string   `json:"label"`   // "UTC+02:00"
+	Offset  float64  `json:"offset"`  // hours
+	Share   float64  `json:"share"`   // of the commits read
+	Commits int      `json:"commits"` // read
+	Detail  string   `json:"detail"`  // every offset seen, with counts
+	Fit     string   `json:"fit,omitempty"`
+	Sources []string `json:"sources,omitempty"`
 }
 
 // TimelineEvent is one dated fact.

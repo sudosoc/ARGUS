@@ -51,6 +51,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		h := h
 		jobs = append(jobs,
 			func() { commitEmails(ctx, d.HTTP, h, emit) },
+			func() { commitOffsets(ctx, d.HTTP, h, emit) },
 			func() { gpgKeys(ctx, d.HTTP, h, emit) },
 			func() { orgsAndLanguages(ctx, d.HTTP, h, emit) },
 			func() { npmMaintainer(ctx, d.HTTP, h, emit) },

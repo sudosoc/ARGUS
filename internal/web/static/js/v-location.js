@@ -195,6 +195,14 @@
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
         el("p", { class: "hint", text: "No time zone was estimated. " + geo.timezone_note + "." })));
     }
+    if (geo.commit_timezone) {
+      const c = geo.commit_timezone;
+      two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from commit dates"),
+        el("p", {}, el("b", { text: c.label }), ` · ${UI.n(c.commits)} commits · ${Math.round(c.share * 100)}% of them`),
+        el("p", { class: "muted", text: "Offsets seen: " + c.detail }),
+        c.fit ? el("p", { class: "muted", text: "Compared with the other evidence: " + c.fit }) : null,
+        el("p", { class: "hint", text: "Git writes the author's local UTC offset into each commit. It shows the clock setting of the author's machine on those days: a time zone clue, not an address. It changes with travel and daylight saving time." })));
+    }
     if (geo.timezone) {
       const tz = geo.timezone;
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),

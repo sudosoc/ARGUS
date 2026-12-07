@@ -346,6 +346,10 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 		rec.Phones = append(rec.Phones, p)
 		f.Entities = append(f.Entities, models.Entity{Type: models.EntPhone, Value: p})
 	}
+	if loc := strings.TrimSpace(cd.Extra["location"]); loc != "" && len(loc) <= 120 {
+		rec.Location = loc
+		d["location"] = loc
+	}
 	f.Record = rec
 	return f
 }
@@ -518,10 +522,54 @@ func ldPerson(v any, c *card) {
 				}
 			}
 		}
+		if typ == "Person" {
+			for _, k := range []string{"homeLocation", "address", "workLocation", "location"} {
+				if pl := ldPlace(t[k]); pl != "" {
+					if c.Extra == nil {
+						c.Extra = map[string]string{}
+					}
+					if c.Extra["location"] == "" {
+						c.Extra["location"] = pl
+					}
+					break
+				}
+			}
+		}
 		if me, ok := t["mainEntity"]; ok {
 			ldPerson(me, c)
 		}
 	}
+}
+
+// ldPlace reads a schema.org place the page states about the person: a text, or a PostalAddress / Place object.
+func ldPlace(v any) string {
+	switch t := v.(type) {
+	case string:
+		return strings.TrimSpace(t)
+	case map[string]any:
+		var parts []string
+		for _, k := range []string{"addressLocality", "addressRegion", "addressCountry"} {
+			switch x := t[k].(type) {
+			case string:
+				if x = strings.TrimSpace(x); x != "" {
+					parts = append(parts, x)
+				}
+			case map[string]any:
+				if n, _ := x["name"].(string); n != "" {
+					parts = append(parts, strings.TrimSpace(n))
+				}
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, ", ")
+		}
+		if a, ok := t["address"]; ok {
+			return ldPlace(a)
+		}
+		n, _ := t["name"].(string)
+		return strings.TrimSpace(n)
+	}
+	return ""
 }
 
 func firstNonEmpty(v ...string) string {

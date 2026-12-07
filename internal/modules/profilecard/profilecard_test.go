@@ -348,3 +348,15 @@ func TestOwnLinksDropsPlatformChrome(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestJSONLDLocationIsRead(t *testing.T) {
+	for doc, want := range map[string]string{
+		`<script type="application/ld+json">{"@type":"Person","name":"A B","homeLocation":{"@type":"Place","address":{"addressLocality":"Lyon","addressCountry":"FR"}}}</script>`: "Lyon, FR",
+		`<script type="application/ld+json">{"@type":"Person","name":"A B","address":"Cairo, Egypt"}</script>`:                                                                    "Cairo, Egypt",
+		`<script type="application/ld+json">{"@type":"Organization","name":"Acme","address":"Springfield"}</script>`:                                                              "",
+	} {
+		if got := parseOG(doc, "x").Extra["location"]; got != want {
+			t.Errorf("location = %q, want %q for %s", got, want, doc[:70])
+		}
+	}
+}

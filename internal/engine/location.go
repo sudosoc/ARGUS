@@ -71,6 +71,9 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		for _, p := range geo.PlacesInText(id.Bio) {
 			add(rawGeo{label: p, kind: "self-declared", sources: []string{"bio text"}, weight: 0.45})
 		}
+		for _, r := range bioPlaces(rep, id) {
+			add(r)
+		}
 		if !id.Primary {
 			notes = append(notes, "No single person is a confirmed match; locations are those of the best candidate ("+id.Label+").")
 		}
@@ -153,6 +156,23 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		}
 	}
 
+	// commit author dates carry the author's local UTC offset: a direct time zone clue for the account's own commits
+	var commitTZ *models.CommitTZ
+	for _, f := range rep.Hits() {
+		d := f.Details
+		if f.Module != "devtrace" || d["dominant offset"] == "" || f.Via != "" || (haveID && !owned["github"]) {
+			continue
+		}
+		n, _ := strconv.Atoi(d["commits read"])
+		share, _ := strconv.ParseFloat(d["dominant share"], 64)
+		off, ok := parseOffset(d["dominant offset"])
+		if !ok || n < 5 || share < 0.5 {
+			continue // too few commits, or the offset changes too often to say anything
+		}
+		commitTZ = &models.CommitTZ{Label: d["dominant offset"], Offset: off, Share: share, Commits: n, Detail: d["commit offsets"], Sources: []string{"GitHub commit author dates"}}
+		break
+	}
+
 	// 3) GPS in published pictures. A picture found only by web image search
 	// is not evidence about the subject.
 	for _, p := range rep.Photos {
@@ -170,7 +190,7 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		}
 	}
 
-	if len(raws) == 0 && events == 0 && strings.TrimSpace(rep.Target.Location) == "" {
+	if len(raws) == 0 && events == 0 && commitTZ == nil && strings.TrimSpace(rep.Target.Location) == "" {
 		return
 	}
 
@@ -247,7 +267,21 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	} else if events > 0 {
 		sum.Notes = append(sum.Notes, fmt.Sprintf("%d public events were seen but their hours show no clear quiet period, so no timezone was inferred.", events))
 	}
-	if len(sum.Points) == 0 && sum.TZ == nil && sum.TZNote == "" {
+	if commitTZ != nil {
+		switch {
+		case sum.TZ != nil && commitTZ.Offset >= sum.TZ.Lo-0.5 && commitTZ.Offset <= sum.TZ.Hi+0.5:
+			commitTZ.Fit = "inside the range the activity hours allow (" + sum.TZ.Range + ")"
+		case sum.TZ != nil:
+			commitTZ.Fit = "outside the range the activity hours allow (" + sum.TZ.Range + ")"
+		case len(sum.Clusters) > 0 && math.Abs(commitTZ.Offset-sum.Clusters[0].Lon/15) <= 2:
+			commitTZ.Fit = "consistent with " + sum.Clusters[0].Label
+		case len(sum.Clusters) > 0:
+			commitTZ.Fit = "does not match " + sum.Clusters[0].Label
+		}
+		sum.CommitTZ = commitTZ
+		sum.Notes = append(sum.Notes, fmt.Sprintf("Commit author dates record %s (%d commits, %.0f%% of them). That is the clock setting of the author's machine on those days: a time zone clue, not an address.", commitTZ.Label, commitTZ.Commits, commitTZ.Share*100))
+	}
+	if len(sum.Points) == 0 && sum.TZ == nil && sum.TZNote == "" && sum.CommitTZ == nil {
 		return
 	}
 	rep.Geo = sum
@@ -292,4 +326,40 @@ func shortURL(u string) string {
 		return u[:70] + "…"
 	}
 	return u
+}
+
+// parseOffset reads "UTC+02:00" or "UTC-03:30" as hours.
+func parseOffset(s string) (float64, bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "UTC")
+	if len(s) != 6 || (s[0] != '+' && s[0] != '-') || s[3] != ':' {
+		return 0, false
+	}
+	h, e1 := strconv.Atoi(s[1:3])
+	m, e2 := strconv.Atoi(s[4:6])
+	if e1 != nil || e2 != nil || h > 14 || m > 59 {
+		return 0, false
+	}
+	v := float64(h) + float64(m)/60
+	if s[0] == '-' {
+		v = -v
+	}
+	return v, true
+}
+
+// bioPlaces names the places stated in the bio of every account of one person: "based in Lyon" on a Telegram or GitHub bio counts like the merged bio.
+func bioPlaces(rep *models.Report, id models.Identity) []rawGeo {
+	own := map[string]bool{}
+	for _, r := range id.Records {
+		own[r.Source] = true
+	}
+	var out []rawGeo
+	for _, f := range rep.Findings {
+		if f.Record == nil || f.Record.Bio == "" || !own[f.Module+": "+f.Source] {
+			continue
+		}
+		for _, p := range geo.PlacesInText(f.Record.Bio) {
+			out = append(out, rawGeo{label: p, kind: "self-declared", sources: []string{"bio on " + f.Record.Platform}, weight: 0.45})
+		}
+	}
+	return out
 }

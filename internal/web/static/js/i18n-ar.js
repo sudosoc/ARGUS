@@ -7,6 +7,11 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "Timezone from commit dates": "المنطقة الزمنية من تواريخ الـ commits",
+  "{} commits · {}% of them": "{} commit · {}% منها",
+  "Offsets seen: {}": "الفروق الزمنية الظاهرة: {}",
+  "Compared with the other evidence: {}": "مقارنة بباقي الأدلة: {}",
+  "Git writes the author's local UTC offset into each commit. It shows the clock setting of the author's machine on those days: a time zone clue, not an address. It changes with travel and daylight saving time.": "يكتب Git فرق التوقيت المحلي للمؤلف داخل كل commit. هو إعداد ساعة جهاز المؤلف في تلك الأيام: دليل على المنطقة الزمنية وليس عنوانًا، ويتغير مع السفر والتوقيت الصيفي.",
   "Errors in this table: {} · gaps listed below: {}": "الأخطاء في هذا الجدول: {} · الفجوات المعروضة أدناه: {}",
   "({} real, {} by design, {} dead definitions)": "({} حقيقية، {} بحكم التصميم، {} تعريفات ميتة)",
   "· {} come from stages without their own row": "· {} من مراحل ليس لها صف خاص",
