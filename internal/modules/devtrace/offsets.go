@@ -37,6 +37,15 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 	type ref struct{ repo, sha, email string }
 	var refs []ref
 	count := map[string]int{}
+	// why records the first reason nothing could be read, and is shown in the Location view: an empty answer must say why.
+	why := ""
+	none := func(reason string) {
+		emit(models.Finding{Source: "GitHub commit time zone", Category: "developer", Status: models.StatusNotFound, URL: "https://github.com/" + h,
+			Details: map[string]string{"handle": h, "why not": reason}})
+	}
+	pushes, withCommits := 0, 0
+	repoSeen := map[string]bool{}
+	var repoOrder []string
 	for page := 1; page <= 2; page++ {
 		var ev []struct {
 			Type    string                `json:"type"`
@@ -51,11 +60,20 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 		code, ok := getJSON(ctx, c, apiBase+"/users/"+url.PathEscape(h)+"/events/public?per_page=100&page="+fmt.Sprint(page), &ev)
 		if !ok {
 			rateLimited("GitHub commit time zone", code, emit)
+			why = fmt.Sprintf("the public events endpoint answered HTTP %d (%s)", code, map[bool]string{true: "rate limit: retry later or use a proxy", false: "not readable"}[code == 403 || code == 429])
 			break
 		}
 		for _, e := range ev {
 			if e.Type != "PushEvent" {
 				continue
+			}
+			pushes++
+			if len(e.Payload.Commits) > 0 {
+				withCommits++
+			}
+			if !repoSeen[e.Repo.Name] && e.Repo.Name != "" {
+				repoSeen[e.Repo.Name] = true
+				repoOrder = append(repoOrder, e.Repo.Name)
 			}
 			for _, cm := range e.Payload.Commits {
 				em := strings.ToLower(strings.TrimSpace(cm.Author.Email))
@@ -70,6 +88,29 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 			break
 		}
 	}
+	if len(refs) == 0 && pushes > 0 {
+		// GitHub's public events list pushes without their commits: list the account's own commits of those repositories instead
+		for i, repo := range repoOrder {
+			if i >= 3 {
+				break
+			}
+			var cl []struct {
+				SHA    string `json:"sha"`
+				Commit struct {
+					Author struct{ Email string } `json:"author"`
+				} `json:"commit"`
+			}
+			if _, ok := getJSON(ctx, c, apiBase+"/repos/"+repo+"/commits?author="+url.QueryEscape(h)+"&per_page=10", &cl); !ok {
+				continue
+			}
+			for _, cm := range cl {
+				if em := strings.ToLower(strings.TrimSpace(cm.Commit.Author.Email)); cm.SHA != "" && em != "" {
+					count[em]++
+					refs = append(refs, ref{repo, cm.SHA, em})
+				}
+			}
+		}
+	}
 	self, best := "", 0
 	for em, n := range count {
 		if n > best || (n == best && em < self) {
@@ -77,6 +118,16 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 		}
 	}
 	if self == "" {
+		switch {
+		case why != "":
+		case pushes == 0:
+			why = "the account has no public push events in the window GitHub keeps (about 90 days)"
+		case withCommits == 0:
+			why = fmt.Sprintf("%d public pushes were listed but GitHub's events carry no commit list, and the commit lists of their repositories gave none by this account", pushes)
+		default:
+			why = "no commit by this account carried an author e-mail"
+		}
+		none(why)
 		return
 	}
 	offsets := map[string]int{}
@@ -101,6 +152,7 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 		}
 	}
 	if read == 0 {
+		none("commits were found but their patch pages (github.com/<repo>/commit/<sha>.patch) could not be read, or carried no author date offset")
 		return
 	}
 	type kv struct {

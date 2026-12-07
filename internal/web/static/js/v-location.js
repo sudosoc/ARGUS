@@ -141,6 +141,17 @@
 
   const osmLink = (p) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=${p.precision === "country" ? 5 : p.precision === "region" ? 7 : 11}/${p.lat}/${p.lon}`;
 
+  // why the commit-offset reader found nothing, as the collector stated it ("" when it found something or did not run)
+  UI.commitTzWhy = function commitTzWhy() {
+    const fs = ((UI.S && UI.S.report && UI.S.report.findings) || []).filter((f) => f.source === "GitHub commit time zone" && f.status === "not_found");
+    return fs.length ? ((fs[0].details || {})["why not"] || "") : "";
+  };
+  function whyPanel() {
+    const why = UI.commitTzWhy();
+    return why ? el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from commit dates"),
+      el("p", { class: "hint", text: "No commit offset was read: " + why + "." })) : null;
+  }
+
   function location() {
     const S = UI.S, root = $("tab-location");
     root.replaceChildren();
@@ -149,6 +160,8 @@
       root.append(UI.emptyState("map", S.state === "running" ? "Location analysis runs when the scan finishes" : "No location evidence was found",
         S.state === "running" ? "Once all profiles, IP/phone data, pictures and activity hours are in, the evidence is geocoded and clustered here."
           : "Give a username (activity hours), an IP or phone number, or a full name with some context, and run again."));
+      const w = whyPanel();
+      if (w) root.append(w);
       return;
     }
     const top = (geo.clusters || [])[0];
@@ -195,6 +208,7 @@
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
         el("p", { class: "hint", text: "No time zone was estimated. " + geo.timezone_note + "." })));
     }
+    if (!geo.commit_timezone) { const w = whyPanel(); if (w) two.append(w); }
     if (geo.commit_timezone) {
       const c = geo.commit_timezone;
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from commit dates"),

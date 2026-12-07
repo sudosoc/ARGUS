@@ -916,3 +916,30 @@ func TestLeadWithAnUnchosenCollectorIsOfferedNotLost(t *testing.T) {
 		t.Errorf("the handle-named domain must be offered with its reason: %+v", rep.Offers)
 	}
 }
+
+// A collector that states why it found nothing keeps that finding in the report; plain not-found results are dropped.
+func TestWhyNotFindingIsKept(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{}, c)
+	e.Register(&fake{name: "devtrace", can: func(models.Target) bool { return true },
+		run: func(_ models.Target, emit func(models.Finding)) {
+			emit(models.Finding{Source: "plain", Status: models.StatusNotFound})
+			emit(models.Finding{Source: "GitHub commit time zone", Status: models.StatusNotFound, Details: map[string]string{"why not": "no pushes"}})
+		}})
+	rep, err := e.Run(context.Background(), models.Target{Username: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	for _, f := range rep.Findings {
+		if f.Source == "plain" {
+			t.Error("a plain not_found finding was kept")
+		}
+		if f.Details["why not"] != "" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the reasoned finding was not kept (%d)", n)
+	}
+}

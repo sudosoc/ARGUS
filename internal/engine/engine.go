@@ -492,7 +492,7 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 				}
 			}
 			positive := f.Status == models.StatusFound || f.Status == models.StatusUncertain
-			if positive || e.cfg.KeepAll {
+			if positive || e.cfg.KeepAll || f.Details["why not"] != "" { // a collector that says why it found nothing is kept: silence would read as "not tried"
 				kept = append(kept, f)
 			}
 			if positive && e.OnFinding != nil {

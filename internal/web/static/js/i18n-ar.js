@@ -98,6 +98,7 @@
   "Hide logos and default pictures": "إخفاء الشعارات والصور الافتراضية",
   "Show hidden pictures ({})": "إظهار الصور المخفية ({})",
   "{} site logos or default pictures are hidden: they are not portraits and are never compared or grouped. ": "{} شعار موقع أو صورة افتراضية مخفية: مش صور أشخاص ومش بتتقارن ولا بتتجمّع. ",
+  "No commit offset was read: ": "ما اتقراش إزاحة توقيت من الـ commits: ",
   "Unnamed profile": "ملف بلا اسم",
   "{}% match to what you gave": "تطابق {}% مع ما أدخلته",
   "This is how well the person fits your input. It is not proof of identity, and each account below has its own score.": "هذا مدى توافق الشخص مع مدخلاتك. هو ليس إثباتًا للهوية، ولكل حساب أدناه درجته الخاصة.",
