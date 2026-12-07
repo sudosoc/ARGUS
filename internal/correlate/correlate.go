@@ -42,8 +42,8 @@ func Run(rep *models.Report) ([]models.Correlation, []models.Relation) {
 	var out []models.Correlation
 	for i := 0; i < len(acc); i++ {
 		for j := i + 1; j < len(acc); j++ {
-			if !idx.related(i, j) {
-				continue
+			if acc[i].Org != "" || acc[j].Org != "" || !idx.related(i, j) {
+				continue // an organisation's page is an account that exists, never one that is linked to a person
 			}
 			if c, ok := pair(idx, acc[i], acc[j]); ok {
 				out = append(out, c)

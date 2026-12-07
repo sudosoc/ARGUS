@@ -289,3 +289,19 @@ func TestAPairSharingOnlyTheUsernameIsNotListed(t *testing.T) {
 		t.Errorf("a shared personal site lists the pair: %+v", cs)
 	}
 }
+
+// An organisation's page that shares an address with a person's page is not linked to that person.
+func TestOrganisationAccountsAreNeverLinked(t *testing.T) {
+	site := []models.Link{{URL: "https://sudosoc.example/", Kind: "own-site"}}
+	rep := &models.Report{Accounts: []models.Account{
+		acct("Facebook", "rusudosoc", func(a *models.Account) { a.Links = site; a.Org = "the bio describes the page as an organisation" }),
+		acct("GitHub", "seif", func(a *models.Account) { a.Links = site }),
+	}}
+	if cs, _ := Run(rep); len(cs) != 0 {
+		t.Errorf("linked: %+v", cs)
+	}
+	rep.Accounts[0].Org = ""
+	if cs, _ := Run(rep); len(cs) == 0 {
+		t.Error("control: without the flag the shared site is a lead")
+	}
+}

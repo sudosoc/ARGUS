@@ -125,3 +125,23 @@ func BenchmarkBuild(b *testing.B) {
 		Build(rep, nil, now)
 	}
 }
+
+// A society's page is an account that exists and says why it looks like an organisation; a student's page does not.
+func TestOrganisationAccountIsFlagged(t *testing.T) {
+	rec := func(plat, handle, name, bio string) models.Finding {
+		return models.Finding{Module: "profilecard", Source: plat + " profile card", Status: models.StatusFound,
+			Record:  &models.Record{Platform: plat, URL: "https://" + plat + ".example/" + handle, Name: name, Bio: bio, Usernames: []string{plat + ":" + handle}},
+			Details: map[string]string{"followers": "920", "account": handle}}
+	}
+	rep := &models.Report{Findings: []models.Finding{
+		rec("Facebook", "rusudosoc", "RU SudoSoc", "Rhodes University's Computer Science and Information Systems Society"),
+		rec("Mastodon", "seif", "Seif Alsayed", "Computer science student at Rhodes University"),
+	}}
+	got := map[string]string{}
+	for _, a := range Build(rep, nil, time.Now()) {
+		got[a.Platform] = a.Org
+	}
+	if got["Facebook"] == "" || got["Mastodon"] != "" {
+		t.Errorf("org flags: %v", got)
+	}
+}

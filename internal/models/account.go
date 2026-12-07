@@ -86,6 +86,7 @@ type Account struct {
 	TopMen   []Labelled        `json:"top_mentions,omitempty"`
 	Changes  []Change          `json:"changes,omitempty"`
 	Seen     int               `json:"seen,omitempty"` // how many earlier readings of this profile are on file
+	Org      string            `json:"org,omitempty"`  // why the page looks like an organisation (a society, club, company), not a person; such an account is kept but never linked to a person
 }
 
 // CorrSignal is one reason two accounts may belong to the same person.

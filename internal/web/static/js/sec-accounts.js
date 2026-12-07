@@ -43,6 +43,7 @@
     if (a.url) kv.page = a.url;
     if (a.created) kv["created"] = a.created;
     for (const [k, v] of Object.entries(a.numbers || {})) kv[k] = v;
+    if (a.org) kv["looks like an organisation"] = a.org + ". It is kept as an account that exists and is not linked to any person.";
     if (a.private) kv.visibility = "private: only the card is public";
     for (const [k, v] of Object.entries(a.ids || {})) kv[k] = v;
     if ((a.emails || []).length) kv["e-mail"] = a.emails.join(", ");
@@ -135,6 +136,7 @@
       page.append(K.hint("Click an account for everything ARGUS gathered about it and the page each part was read from."));
       page.append(K.panel("Every public account read", "at", K.table([
         { label: "Platform", get: (x) => x.platform }, { label: "Account", get: (x) => "@" + x.handle }, { label: "Name", get: (x) => x.name || "" },
+        { label: "Kind", get: (x) => (x.org ? el("span", { class: "tag weak", title: x.org, text: "looks like an organisation" }) : "") },
         { label: "Followers", cls: "r", get: (x) => (x.numbers || {}).followers || (x.numbers || {}).subscribers || (x.numbers || {}).audience || "" },
         { label: "Created", get: (x) => x.created || "" }, { label: "Posts read", cls: "r", get: (x) => (x.activity ? x.activity.posts : "") },
         { label: "Names", cls: "r", get: (x) => (x.claimed || []).length || "" }, { label: "Changes", cls: "r", get: (x) => (x.changes || []).length || "" },
