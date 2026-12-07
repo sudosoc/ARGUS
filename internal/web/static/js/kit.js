@@ -94,6 +94,13 @@
     return el("div", {}, wrap, more);
   };
 
+  /** What a finding's attribution says in words: existence and ownership are different questions. */
+  UI.attribution = (f) => {
+    if (f.attribution != null) return `Belongs to the subject ${UI.pct(f.attribution)}%`;
+    const person = f.record || (["social", "profiles", "profilecard", "people"].includes(f.module) && f.url && f.category !== "toolrun" && (f.status === "found" || f.status === "uncertain"));
+    return person ? "Not linked to any resolved person" : "";
+  };
+
   /** One finding as a compact row: status, source, category, confidence and its first details. */
   K.findingRow = (f, { showModule = true } = {}) => {
     const d = Object.entries(f.details || {}).filter(([k]) => !["note", "http_status", "md5"].includes(k)).slice(0, 3);
@@ -102,7 +109,8 @@
       el("span", { class: "fr-main" },
         el("span", { class: "fr-title", text: f.source }),
         el("span", { class: "fr-meta" }, showModule ? el("span", { class: "tag mod", text: f.module }) : null, el("span", { class: "tag" }, UI.icon(UI.cat(f.category).icon), UI.cat(f.category).label),
-          f.via ? el("span", { class: "tag via", text: "via " + f.via }) : null),
+          f.via ? el("span", { class: "tag via", text: "via " + f.via }) : null,
+          UI.attribution(f) ? el("span", { class: "tag attr", title: "Confidence says the page exists; this says whether it is the subject's", text: UI.attribution(f) }) : null),
         d.length ? el("span", { class: "fr-det" }, d.map(([k, v]) => el("span", { class: "fr-kv" }, el("i", { text: k + " " }), UI.clip(String(v).replace(/\s+/g, " "), 110)))) : null),
       el("span", { class: "fr-conf" }, K.conf(f.confidence)));
     row.addEventListener("click", () => UI.showFinding(f));

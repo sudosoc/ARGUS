@@ -51,7 +51,8 @@ type Finding struct {
 	Category    string            `json:"category,omitempty"`
 	URL         string            `json:"url,omitempty"`
 	Status      Status            `json:"status"`
-	Confidence  float64           `json:"confidence"`
+	Confidence  float64           `json:"confidence"`            // how sure it is that the thing exists (the page, the record)
+	Attribution *float64          `json:"attribution,omitempty"` // for a finding that implies a person: how well that person matches the subject (the resolved person's score); nil = not linked to any resolved person
 	Details     map[string]string `json:"details,omitempty"`
 	Entities    []Entity          `json:"entities,omitempty"`
 	Record      *Record           `json:"record,omitempty"` // set when the finding describes a person profile

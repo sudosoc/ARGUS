@@ -7,6 +7,9 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "Belongs to the subject {}%": "تخص الشخص المبحوث عنه {}%",
+  "Not linked to any resolved person": "غير مرتبط بأي شخص تم تحديده",
+  "Confidence says the page exists; this says whether it is the subject's": "الثقة تقول إن الصفحة موجودة؛ هذا يقول هل هي للشخص المبحوث عنه",
   "{} site logos or default pictures were not treated as portraits (they are never compared or grouped).": "{} شعارات مواقع أو صور افتراضية لم تُعامل كصور أشخاص (لا تُقارن ولا تُجمَّع أبدًا).",
 "A weak lead": "دليل ضعيف",
 "Almost certainly one person": "على الأرجح شخص واحد تمامًا",

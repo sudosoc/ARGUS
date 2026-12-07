@@ -151,6 +151,7 @@
 
   function detailRow(f, cols) {
     const meta = { collector: f.module, category: UI.cat(f.category).label, status: f.status, confidence: UI.pct(f.confidence) + "%" };
+    if (UI.attribution(f)) meta.attribution = UI.attribution(f);
     if (f.via) meta["found by following"] = f.via;
     if (f.timestamp) meta.collected = f.timestamp;
     if (f.url) meta.url = f.url;

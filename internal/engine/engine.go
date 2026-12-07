@@ -359,6 +359,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.evidenceStage(rep)
 	e.photoStage(ctx, rep)
 	e.identityStage(rep)
+	e.attributionStage(rep)
 	e.locationStage(ctx, rep)
 	if e.cfg.Pivot {
 		e.archiveStage(ctx, rep)
