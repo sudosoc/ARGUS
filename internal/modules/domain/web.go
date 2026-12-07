@@ -78,6 +78,8 @@ func webJob(ctx context.Context, c *httpx.Client, domain string, emit func(model
 		emit(fnd("Cookies set on first request", "web", "", 0.8, map[string]string{"cookies": cookies}))
 	}
 
+	faviconFinding(ctx, c, w.FinalURL, w.Body, emit)
+
 	if ids := extract.TrackingIDs(w.Body); len(ids) > 0 {
 		d := map[string]string{"note": "the same tracking ID on another site suggests the same owner"}
 		for k, v := range ids {

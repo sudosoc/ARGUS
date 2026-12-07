@@ -175,6 +175,8 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			Status: models.StatusFound, Confidence: 0.9, Details: det, Entities: ents})
 	})
 
+	run(func() { peeringDB(ctx, d.HTTP, asn, emit) })
+
 	wg.Wait()
 	return ctx.Err()
 }

@@ -5,6 +5,8 @@ package idproofs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -73,5 +75,31 @@ func TestWebFingerAndNIP05(t *testing.T) {
 	run("other@example-lab.org") // the server answers about another subject: nothing may be reported
 	if len(got) != 0 {
 		t.Errorf("an answer about another subject was reported: %v", got)
+	}
+}
+
+func TestLibravatarOnlyWhenARegisteredAvatarAnswers(t *testing.T) {
+	sum := sha256.Sum256([]byte("sam@gmail.com"))
+	known := "/avatar/" + hex.EncodeToString(sum[:])
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == known && r.URL.Query().Get("d") == "404" {
+			_, _ = w.Write([]byte("PNGDATA"))
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer srv.Close()
+	old := libravatarBase
+	defer func() { libravatarBase = old }()
+	libravatarBase = srv.URL
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	var got []models.Finding
+	libravatar(context.Background(), c, "nobody@gmail.com", func(f models.Finding) { got = append(got, f) })
+	if len(got) != 0 {
+		t.Errorf("a 404 was reported as an avatar: %+v", got)
+	}
+	libravatar(context.Background(), c, "sam@gmail.com", func(f models.Finding) { got = append(got, f) })
+	if len(got) != 1 || got[0].Source != "Libravatar" {
+		t.Errorf("registered avatar missed: %+v", got)
 	}
 }

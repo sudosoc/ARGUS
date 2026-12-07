@@ -10,6 +10,8 @@ package idproofs
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/url"
 	"strings"
@@ -51,7 +53,9 @@ func addresses(t models.Target) []string {
 	return out
 }
 
-func (s *Scanner) CanRun(t models.Target) bool { return len(addresses(t)) > 0 }
+func (s *Scanner) CanRun(t models.Target) bool {
+	return len(addresses(t)) > 0 || strings.Contains(t.Email, "@")
+}
 
 // baseFor is where a domain's well-known files live; tests point it at a local server.
 var baseFor = func(domain string) string { return "https://" + domain }
@@ -66,6 +70,12 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 				wg.Done()
 				break
 			}
+		}
+	}
+	if e := strings.ToLower(strings.TrimSpace(t.Email)); strings.Contains(e, "@") { // Libravatar answers for any address, free mail included
+		wg.Add(1)
+		if err := d.Pool.Submit(ctx, func() { defer wg.Done(); libravatar(ctx, d.HTTP, e, emit) }); err != nil {
+			wg.Done()
 		}
 	}
 	wg.Wait()
@@ -136,4 +146,21 @@ func nip05(ctx context.Context, c *httpx.Client, addr string, emit func(models.F
 		d["relays"] = strings.Join(rs, ", ")
 	}
 	emit(models.Finding{Source: "Nostr NIP-05 " + addr, Category: "identity-proof", Status: models.StatusFound, Confidence: 0.9, URL: baseFor(dom) + "/.well-known/nostr.json", Details: d})
+}
+
+// libravatarBase is the public Libravatar service; tests point it at a local server.
+var libravatarBase = "https://seccdn.libravatar.org"
+
+// libravatar asks whether an avatar is registered for the address (the SHA-256 of the lower-cased address is sent, not the address).
+// An avatar existing for the hash says the address is registered with the service, not who owns it.
+func libravatar(ctx context.Context, c *httpx.Client, email string, emit func(models.Finding)) {
+	sum := sha256.Sum256([]byte(email))
+	h := hex.EncodeToString(sum[:])
+	resp, err := c.Do(ctx, httpx.Request{URL: libravatarBase + "/avatar/" + h + "?d=404&s=200", Timeout: 12 * time.Second, MaxBody: 64 << 10})
+	if err != nil || resp.StatusCode != 200 || len(resp.Body) == 0 {
+		return
+	}
+	emit(models.Finding{Source: "Libravatar", Category: "identity-proof", Status: models.StatusFound, Confidence: 0.6, URL: libravatarBase + "/avatar/" + h,
+		Details:  map[string]string{"address": email, "note": "an avatar is registered with Libravatar for this address (looked up by the SHA-256 of the address)", "avatar": libravatarBase + "/avatar/" + h + "?s=400"},
+		Entities: []models.Entity{{Type: models.EntImage, Value: libravatarBase + "/avatar/" + h + "?s=400&d=404"}}})
 }
