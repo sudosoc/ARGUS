@@ -41,6 +41,10 @@ func ResolveFindingsWith(findings []models.Finding, t models.Target, photos []mo
 		if !ok {
 			continue
 		}
+		// a society's, club's or company's page is an account that exists, not a person
+		if org, _ := pagecheck.Organisation(rec.Name, rec.Bio, countsOf(f.Details)); org {
+			continue
+		}
 		// backstop: whatever a collector read, a generic page's title is not a name and a site logo is not a face
 		judge := pagecheck.StructuredName
 		if f.Module == "profilecard" {
@@ -166,6 +170,9 @@ func RecordFromFinding(f models.Finding, a Anchors) (models.Record, bool) {
 		if r.URL == "" {
 			r.URL = f.URL
 		}
+		if r.Name != "" && r.NameKind == "" && f.Module == "profilecard" {
+			r.NameKind = "title" // read from the page's own title or card, not from a name field
+		}
 		return r, true
 	}
 	d := f.Details
@@ -201,6 +208,9 @@ func RecordFromFinding(f models.Finding, a Anchors) (models.Record, bool) {
 			r.Usernames = append(r.Usernames, "github:"+l)
 		}
 		setNames(&r, d["author names used"])
+		if r.Name != "" {
+			r.NameKind = "commit"
+		}
 		return r, true
 
 	case f.Module == "domain" && strings.HasPrefix(f.Source, "WHOIS / RDAP"):
@@ -295,8 +305,15 @@ func profileRecord(f models.Finding) models.Record {
 			r.Usernames = append(r.Usernames, kind+":"+val)
 		}
 	}
+	if r.Name != "" {
+		r.NameKind = nameKindOf(d["name source"])
+	}
 	// a list of commit author names: every name counts (the fullest becomes the record's name), none is dropped or glued together
+	named := r.Name != ""
 	setNames(&r, d["commit author names"])
+	if !named && r.Name != "" {
+		r.NameKind = "commit"
+	}
 	if u, err := url.Parse(r.URL); err == nil && u.Host == "" {
 		r.URL = ""
 	}
@@ -309,6 +326,30 @@ func handlesOf(r models.Record) []string {
 	for _, u := range r.Usernames {
 		if _, h, ok := strings.Cut(u, ":"); ok {
 			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// nameKindOf maps a collector's "name source" note to the kind of source: a README or profile field is the owner's own words,
+// a page title is a title, a commit author line is a commit.
+func nameKindOf(src string) string {
+	s := strings.ToLower(src)
+	switch {
+	case strings.Contains(s, "commit"):
+		return "commit"
+	case strings.Contains(s, "title") || strings.Contains(s, "page"):
+		return "title"
+	}
+	return "profile"
+}
+
+// countsOf picks the audience counts out of a finding's details.
+func countsOf(d map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, k := range []string{"followers", "subscribers", "members", "likes"} {
+		if v := d[k]; v != "" {
+			out[k] = v
 		}
 	}
 	return out

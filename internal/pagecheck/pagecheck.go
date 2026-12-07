@@ -160,6 +160,13 @@ var (
 // and anything that still contains the site's name. A handle given in handles is never a name.
 func NameFor(name, site string, handles ...string) string {
 	n := clean(name)
+	if m := payTitle.FindStringSubmatch(n); m != nil {
+		n = strings.TrimSpace(m[1]) // "Pay Jane Roe using PayPal.Me": the owner chose the name the payer sees
+		if n == "" || genericName.MatchString(n) {
+			return ""
+		}
+		return nameTail(n, handles)
+	}
 	if n == "" || len([]rune(n)) > 80 || truncated.MatchString(n) || strings.HasPrefix(n, "@") {
 		return ""
 	}
@@ -193,6 +200,25 @@ func NameFor(name, site string, handles ...string) string {
 		}
 	}
 	// a single all-lowercase word is a handle, not a name ("telegram", "linktree")
+	if !strings.ContainsAny(n, " ") && n == strings.ToLower(n) {
+		return ""
+	}
+	return n
+}
+
+// payTitle matches the page titles payment and tip pages give to a person's page: "Pay Jane Roe using PayPal.Me".
+var payTitle = regexp.MustCompile(`(?i)^(?:pay|send money to|tip|donate to|support)\s+(.+?)\s+(?:using|with|via|on)\s+(?:paypal\.?me|ko-?fi|buy ?me ?a ?coffee|cash ?app)\b.*$`)
+
+// nameTail applies the last checks of NameFor to a name a template already isolated: no handle, no all-lowercase single word.
+func nameTail(n string, handles []string) string {
+	if strings.HasPrefix(n, "@") || len([]rune(n)) > 80 {
+		return ""
+	}
+	for _, h := range handles {
+		if h != "" && strings.EqualFold(n, strings.TrimPrefix(h, "@")) {
+			return ""
+		}
+	}
 	if !strings.ContainsAny(n, " ") && n == strings.ToLower(n) {
 		return ""
 	}

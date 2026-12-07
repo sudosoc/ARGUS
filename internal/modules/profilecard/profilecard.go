@@ -305,6 +305,7 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 	d := f.Details
 	if cd.Name != "" {
 		d["name"] = cd.Name
+		d["name source"] = "page title, self-reported by the page's owner"
 	}
 	if cd.Bio != "" {
 		d["bio"] = cd.Bio
@@ -332,7 +333,7 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 	if len(links) > 0 {
 		d["links"] = strings.Join(first(links, 12), " · ")
 	}
-	rec := &models.Record{Platform: sp.name, URL: f.URL, Name: cd.Name, Bio: cd.Bio, Photo: cd.Photo, Self: true,
+	rec := &models.Record{Platform: sp.name, URL: f.URL, Name: cd.Name, NameKind: "title", Bio: cd.Bio, Photo: cd.Photo, Self: true,
 		Usernames: []string{strings.ToLower(sp.name) + ":" + strings.ToLower(handle)}}
 	for _, l := range links {
 		rec.Websites = append(rec.Websites, l) // the resolver ignores platform addresses as "personal sites"; Compare uses them as declared links

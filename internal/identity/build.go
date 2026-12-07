@@ -16,6 +16,7 @@ type acc struct {
 	platforms map[string]bool
 	self      bool
 	extra     int // tie-breaker: insertion order
+	rank      int // for names: 0 profile name, 1 page or payment title, 2 commit author (lowest wins)
 }
 
 type accList struct {
@@ -24,7 +25,10 @@ type accList struct {
 	pick  func(old, new string) string // which display value to keep when two merge
 }
 
-func (l *accList) add(val, platform string, self bool) {
+func (l *accList) add(val, platform string, self bool) { l.addRank(val, platform, self, 0) }
+
+// addRank is add for names, remembering how trustworthy the kind of source is (see nameRank).
+func (l *accList) addRank(val, platform string, self bool, rank int) {
 	val = strings.TrimSpace(val)
 	if val == "" {
 		return
@@ -33,14 +37,30 @@ func (l *accList) add(val, platform string, self bool) {
 		if l.same(it.display, val) {
 			it.platforms[platform] = true
 			it.self = it.self || self
+			if rank < it.rank {
+				it.rank = rank
+			}
 			if l.pick != nil {
 				it.display = l.pick(it.display, val)
 			}
 			return
 		}
 	}
-	l.items = append(l.items, &acc{display: val, platforms: map[string]bool{platform: true}, self: self, extra: len(l.items)})
+	l.items = append(l.items, &acc{display: val, platforms: map[string]bool{platform: true}, self: self, extra: len(l.items), rank: rank})
 }
+
+// nameRank orders where a name was read: the owner's own name field, then a page or payment title, then a commit author line.
+func nameRank(kind string) int {
+	switch kind {
+	case "title":
+		return 1
+	case "commit":
+		return 2
+	}
+	return 0
+}
+
+var rankKind = [3]string{"profile", "title", "commit"}
 
 func (l *accList) facts() []models.Fact {
 	out := make([]models.Fact, 0, len(l.items))
@@ -50,7 +70,7 @@ func (l *accList) facts() []models.Fact {
 			src = append(src, p)
 		}
 		sort.Strings(src)
-		out = append(out, models.Fact{Value: it.display, Sources: src, Confirmed: len(src) >= 2, Self: it.self, Trust: factTrust(src, it.self)})
+		out = append(out, models.Fact{Value: it.display, Sources: src, Confirmed: len(src) >= 2, Self: it.self, Trust: factTrust(src, it.self), Kind: rankKind[min(it.rank, 2)]})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Confirmed != out[j].Confirmed {
@@ -129,9 +149,9 @@ func build(nodes []*node, members []int, a Anchors, reasons []string, edges []ed
 		src := nodes[i].in.Source
 		platforms[r.Platform] = true
 		id.Records = append(id.Records, models.RecordRef{Platform: r.Platform, URL: r.URL, Source: src, Self: r.Self, Key: recordKey(nodes[i].in)})
-		names.add(r.Name, r.Platform, r.Self)
+		names.addRank(r.Name, r.Platform, r.Self, nameRank(r.NameKind))
 		for _, n := range r.AltNames {
-			names.add(n, r.Platform, r.Self)
+			names.addRank(n, r.Platform, r.Self, 2) // an alternative spelling comes from a commit author list
 		}
 		heads.add(r.Headline, r.Platform, r.Self)
 		for _, e := range r.Employers {
@@ -184,6 +204,7 @@ func build(nodes []*node, members []int, a Anchors, reasons []string, edges []ed
 	id.Names, id.Headlines, id.Employers, id.Locations = names.facts(), heads.facts(), emps.facts(), locs.facts()
 	id.Education, id.Interests, id.Emails, id.Phones = edu.facts(), ints.facts(), emails.facts(), phones.facts()
 	id.Usernames, id.Websites = users.facts(), sites.facts()
+	orderNames(&id)
 	id.Bio = bioBest
 	id.Reasons = reasons
 	pos := map[int]int{}
@@ -206,9 +227,35 @@ func build(nodes []*node, members []int, a Anchors, reasons []string, edges []ed
 	return id
 }
 
+// orderNames puts the best name first: the owner's own name field, then a page or payment title, then a commit author. Within one
+// kind the fuller name (more words) leads, then the order the sources came in. A handle shown as a name goes last and never leads.
+func orderNames(id *models.Identity) {
+	rk := func(f models.Fact) int {
+		for i, k := range rankKind {
+			if f.Kind == k {
+				return i
+			}
+		}
+		return 0
+	}
+	sort.SliceStable(id.Names, func(i, j int) bool {
+		a, b := id.Names[i], id.Names[j]
+		if ha, hb := handleLike(a.Value, id), handleLike(b.Value, id); ha != hb {
+			return hb
+		}
+		if rk(a) != rk(b) {
+			return rk(a) < rk(b)
+		}
+		if wa, wb := len(strings.Fields(a.Value)), len(strings.Fields(b.Value)); wa != wb {
+			return wa > wb
+		}
+		return false
+	})
+}
+
 func label(id *models.Identity) string {
 	name := "Unnamed profile"
-	if len(id.Names) > 0 {
+	if len(id.Names) > 0 && !handleLike(id.Names[0].Value, id) {
 		name = id.Names[0].Value
 	}
 	var tail []string

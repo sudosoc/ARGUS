@@ -25,8 +25,9 @@ type Record struct {
 	Education []string          `json:"education,omitempty"`
 	Interests []string          `json:"interests,omitempty"`
 	Bio       string            `json:"bio,omitempty"`
-	IDs       map[string]string `json:"ids,omitempty"`  // unique identifiers: orcid, wikidata, linkedin, github, openalex…
-	Self      bool              `json:"self,omitempty"` // authored by the person themself (a profile / CV / home page), not a third-party record
+	IDs       map[string]string `json:"ids,omitempty"`       // unique identifiers: orcid, wikidata, linkedin, github, openalex…
+	Self      bool              `json:"self,omitempty"`      // authored by the person themself (a profile / CV / home page), not a third-party record
+	NameKind  string            `json:"name_kind,omitempty"` // where Name was read: profile (a name field the owner filled in) | title (a page or payment title) | commit (a commit author line)
 }
 
 // Fact is one attribute value of an identity together with its provenance.
@@ -36,6 +37,8 @@ type Fact struct {
 	Confirmed bool     `json:"confirmed,omitempty"` // stated by two or more independent platforms
 	Self      bool     `json:"self,omitempty"`      // at least one source is the person's own profile
 	Trust     float64  `json:"trust,omitempty"`     // 0-1: combined reliability of the sources that state it
+	Kind      string   `json:"kind,omitempty"`      // for a name: profile | title | commit (best-ranked source type that states it)
+	Note      string   `json:"note,omitempty"`      // e.g. a name borrowed from another account that shares the handle and was not merged
 }
 
 // RecordRef points from an identity back to a contributing record.

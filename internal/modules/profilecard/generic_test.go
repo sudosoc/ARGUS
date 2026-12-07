@@ -15,6 +15,7 @@ import (
 	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/pool"
 	"github.com/sudosoc/argus/internal/scanner"
 )
@@ -99,5 +100,29 @@ func TestEnrichRejectsGenericPages(t *testing.T) {
 	doc := string(fixture(t, "profile_ok.html"))
 	if !looksLikeProfile(tidy(parseOG(doc, "lhassan"), spec{name: "Example"}), doc, "lhassan", "Example") {
 		t.Error("a real profile must still pass")
+	}
+}
+
+// A PayPal.Me page names its owner in the title ("Pay <Name> using PayPal.Me"): that name is self-reported, and the card keeps it.
+func TestPayPalMeTitleIsASelfReportedName(t *testing.T) {
+	doc := string(fixture(t, "paypalme_sudosoc.html"))
+	sp := spec{name: "PayPal.Me"}
+	cd := tidy(parseOG(doc, "sudosoc"), sp)
+	if cd.Name != "Seif Alsayed" {
+		t.Fatalf("name %q", cd.Name)
+	}
+	if !looksLikeProfile(cd, doc, "sudosoc", "PayPal.Me") {
+		t.Fatal("the page was not taken for a profile")
+	}
+	f := build(models.Finding{Source: "PayPal.Me profile card", URL: "https://www.paypal.me/sudosoc", Details: map[string]string{}}, sp, "sudosoc", cd)
+	if f.Record == nil || f.Record.Name != "Seif Alsayed" || f.Record.NameKind != "title" || !f.Record.Self {
+		t.Errorf("record %+v", f.Record)
+	}
+	if !strings.Contains(f.Details["name source"], "self-reported") {
+		t.Errorf("details %v", f.Details)
+	}
+	// a title that only names the site is still no name
+	if pagecheck.NameFor("Pay using PayPal.Me", "PayPal.Me", "sudosoc") != "" || pagecheck.NameFor("Pay sudosoc using PayPal.Me", "PayPal.Me", "sudosoc") != "" {
+		t.Error("a handle or an empty template became a name")
 	}
 }

@@ -378,6 +378,7 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 			ids[lo].Reasons = append(ids[lo].Reasons, fmt.Sprintf("looks like a duplicate or copy of the better-matching identity #%d (same platform, same details)", ids[hi].ID))
 		}
 	}
+	adoptSiblingNames(ids, a)
 	res := Result{Identities: ids}
 	if a.Name != "" {
 		for _, id := range ids {
@@ -670,4 +671,72 @@ func pairWhy(a, b, what, same string) string {
 		return "Several readings of the same " + a + " account " + same + ": " + what
 	}
 	return a + " and " + b + " " + what
+}
+
+// adoptSiblingNames gives an unnamed identity the self-reported name of another identity that carries the same typed handle.
+// The two are NOT merged (a shared handle alone never merges accounts, see union): the name is added as a fact whose Note says it
+// was borrowed, from which site, and that the accounts stay separate, so the best match is not shown as "Unnamed profile" while a
+// name its own handle points to sits one row below. Only a name the owner chose (a profile field or a page/payment title) is borrowed,
+// never a commit author line and never a handle.
+func adoptSiblingNames(ids []models.Identity, a Anchors) {
+	typed := map[string]bool{}
+	for _, h := range []string{a.Username, a.Alias} {
+		if h = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(h), "@")); h != "" {
+			typed[h] = true
+		}
+	}
+	if len(typed) == 0 {
+		return
+	}
+	has := func(id *models.Identity) bool {
+		for _, u := range id.Usernames {
+			h := strings.ToLower(u.Value)
+			if _, rest, ok := strings.Cut(h, ":"); ok {
+				h = rest
+			}
+			if typed[h] {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range ids {
+		me := &ids[i]
+		if me.Weak || !has(me) {
+			continue
+		}
+		named := false
+		for _, n := range me.Names {
+			if !handleLike(n.Value, me) {
+				named = true
+			}
+		}
+		if named {
+			continue
+		}
+		var best *models.Fact
+		for j := range ids {
+			if j == i || ids[j].Weak || !has(&ids[j]) {
+				continue
+			}
+			for _, n := range ids[j].Names {
+				if handleLike(n.Value, &ids[j]) || !n.Self || (n.Kind != "profile" && n.Kind != "title") {
+					continue
+				}
+				n := n
+				if best == nil || len(strings.Fields(n.Value)) > len(strings.Fields(best.Value)) {
+					best = &n // the fullest name wins; ties keep the better-matching identity
+				}
+			}
+		}
+		if best != nil {
+			f := *best
+			f.Note = "borrowed from " + strings.Join(f.Sources, ", ") + " (same handle, accounts not merged)"
+			f.Confirmed = false
+			f.Trust = min(f.Trust, 0.4)
+			me.Names = append([]models.Fact{f}, me.Names...)
+			me.Label = label(me)
+			me.Reasons = append(me.Reasons, "name taken from the "+strings.Join(f.Sources, ", ")+" account that has the same handle; the two accounts were not merged")
+		}
+	}
 }
