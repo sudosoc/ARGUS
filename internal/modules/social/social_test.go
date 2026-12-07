@@ -646,3 +646,46 @@ func TestDeadHostIsReportedAsADeadDefinition(t *testing.T) {
 		t.Errorf("a gone host is a dead definition, not a plain DNS gap: %v", got.Details)
 	}
 }
+
+// B7: a page that matches neither signature is only worth keeping when the site answers a random name differently.
+func TestUnknownAnswerIsCheckedAgainstARandomName(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/tpl/"): // the same template for any name
+			w.WriteHeader(203)
+			_, _ = w.Write([]byte("<html><title>Members</title>" + strings.Repeat("x", 400) + "</html>"))
+		case strings.HasPrefix(r.URL.Path, "/diff/bob"):
+			w.WriteHeader(203)
+			_, _ = w.Write([]byte("<html><title>bob - Members</title>" + strings.Repeat("profile ", 300) + "</html>"))
+		case strings.HasPrefix(r.URL.Path, "/diff/"):
+			w.WriteHeader(203)
+			_, _ = w.Write([]byte("<html><title>No such member</title>short</html>"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	list := `[{"name":"Template Forum","uri_check":"` + srv.URL + `/tpl/{account}","e_code":200,"m_code":404},
+	 {"name":"Different Forum","uri_check":"` + srv.URL + `/diff/{account}","e_code":200,"m_code":404}]`
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte(list), 0o600)
+	sm, err := New(Config{SitesFile: path, Tier: LevelAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	got := map[string]models.Finding{}
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { mu.Lock(); got[f.Source] = f; mu.Unlock() }); err != nil {
+		t.Fatal(err)
+	}
+	if f := got["Template Forum"]; f.Status != models.StatusNotFound {
+		t.Errorf("the same template for a random name is no evidence: %+v", f)
+	}
+	f := got["Different Forum"]
+	if f.Status != models.StatusUncertain || f.Confidence != 0.5 || f.Details["unverified"] != "yes" || !strings.Contains(f.Details["verification"], "different page") {
+		t.Errorf("a differing answer lifts the hit but keeps it unverified: %+v", f)
+	}
+}

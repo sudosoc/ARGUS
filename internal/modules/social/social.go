@@ -387,10 +387,35 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		rec(site, user, why, resp.StatusCode, base.URL)
 		emit(f)
 	case vUnknown:
+		// The page matched neither signature. A template that answers the same way for any name is not evidence: ask the site about a random
+		// username too. Same status and a page of the same shape (title, size within 15 %) = the site says nothing about the name, so drop
+		// the hit; a clearly different answer lifts it from "unverified"; no usable control leaves it as it was (unverified, 30 %).
+		control := ""
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			if cv, cresp, cerr := probe(ctx, c, site, randomCanary()); ctx.Err() != nil {
+				return false
+			} else if cerr == nil && cresp != nil && cv != vBlocked {
+				if sameShape(resp, cresp) {
+					f := base
+					f.Status = models.StatusNotFound
+					f.Details = map[string]string{"reason": "the site answers a random username the same way: its page says nothing about this name"}
+					rec(site, user, "rejected: a random username gets the same page", resp.StatusCode, base.URL)
+					emit(f)
+					return false
+				}
+				control = "a random username gets a different page"
+			}
+		}
 		f := base
 		f.Status = models.StatusUncertain
 		f.Confidence = 0.3
+		if control != "" {
+			f.Confidence = 0.5
+		}
 		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "note": "response matched no known signature", "unverified": "yes", "verification": "unverified: the page matched neither the found nor the missing signature"}
+		if control != "" {
+			f.Details["verification"] = "unverified: the page matched neither signature, but " + control
+		}
 		// Only surfaced when the status is a success code; other statuses are noise.
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			emit(f)
@@ -542,6 +567,27 @@ var (
 )
 
 // bodyText is the response body as UTF-8 text (pages served as windows-1251, Shift_JIS … are converted).
+// sameShape reports whether two responses are the same template: same status, same title and a body within 15 % of the same size.
+func sameShape(a, b *httpx.Response) bool {
+	if a.StatusCode != b.StatusCode {
+		return false
+	}
+	ba, bb := bodyText(a), bodyText(b)
+	if la, lb := float64(len(ba)), float64(len(bb)); la == 0 || lb == 0 || la/lb > 1.15 || lb/la > 1.15 {
+		return false
+	}
+	ta, tb := titles(ba), titles(bb)
+	if len(ta) != len(tb) {
+		return false
+	}
+	for i := range ta {
+		if ta[i] != tb[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func bodyText(r *httpx.Response) string {
 	return string(fetch.ToUTF8(r.Body, r.Header.Get("Content-Type")))
 }

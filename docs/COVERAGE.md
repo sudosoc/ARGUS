@@ -76,3 +76,10 @@ system roots. The result is shown under Evidence > Collection coverage as "Certi
 address, which is a fault of the server and what browsers silently repair), *self-signed*, *untrusted chain*, *expired*, *certificate for
 another name*, *chain verifies now* (the failure was transient) or *could not be probed*. Fixture-tested with a local CA, intermediate and
 leaf; not yet checked against the real hosts of a run.
+
+## Weak username hits
+
+A username-site hit whose page matched neither the "found" nor the "missing" signature starts at 30 % and is hidden behind "Show unverified
+hits". The collector now asks the site about a random username too: the same status and a page of the same shape (title, size within 15 %)
+means the site says nothing about the name and the hit is dropped; a clearly different page lifts it to 50 % (still unverified).
+Fixture-tested; on real sites the effect is not measured yet.
