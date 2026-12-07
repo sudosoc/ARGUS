@@ -216,7 +216,11 @@
       row.className = "crow st-" + state + (cnt.err ? " has-err" : "");
       const nowEl = row.querySelector(".c-now");
       let now = "";
-      if (lv && state === "run") now = lv.now ? "checking " + lv.now : total > 0 ? "working · " + done + " of " + total + " done" : Date.now() - (Date.parse(lv.started) || Date.now()) > 4000 ? "working…" : "starting…";
+      const left = lv && lv.phase_until && Date.parse(lv.phase_until) > 0 ? Math.max(0, Math.ceil((Date.parse(lv.phase_until) - Date.now()) / 1000)) : 0;
+      if (lv && state === "run" && lv.phase === "retry") now = "retrying " + lv.phase_n + " slow sites (timeout in " + left + "s)";
+      else if (lv && state === "run" && lv.phase === "finish") now = "finishing";
+      else if (lv && state === "run" && lv.phase === "scan" && lv.now) now = "scan · checking " + lv.now;
+      else if (lv && state === "run") now = lv.now ? "checking " + lv.now : total > 0 ? "working · " + done + " of " + total + " done" : Date.now() - (Date.parse(lv.started) || Date.now()) > 4000 ? "working…" : "starting…";
       else if (state === "wait") now = "waiting to start";
       else if (state === "fail") now = "stopped: " + (lv.error || "error");
       else if (state === "done" && lv) now = "finished";

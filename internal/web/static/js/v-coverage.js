@@ -14,9 +14,9 @@
 
   // what stopped a check: the cause the engine recorded, else read from the text (reports from before causes were recorded)
   const CAUSE = { timeout: "timed out", dns: "name did not resolve", tls: "certificate / TLS error", connection: "connection failed", rate_limited: "rate limited",
-    forbidden: "refused (403)", server_error: "site error (5xx)", bot_check: "bot check", sign_in: "sign-in wall", dead_definition: "dead definition", other: "other error" };
+    forbidden: "refused (403)", server_error: "site error (5xx)", bot_check: "bot check", sign_in: "sign-in wall", dead_definition: "dead definition", retry_budget: "retry budget exhausted", other: "other error" };
   const BY_DESIGN = new Set(["bot_check", "sign_in", "forbidden"]); // the site refuses automated readers: not a failure, and never worked around
-  const TRANSIENT = new Set(["timeout", "dns", "connection", "rate_limited", "server_error"]);
+  const TRANSIENT = new Set(["timeout", "dns", "connection", "rate_limited", "server_error", "retry_budget"]);
   function causeOf(f) {
     if (f.cause) return f.cause;
     const k = kindOf(f.error);

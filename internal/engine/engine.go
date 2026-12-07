@@ -85,7 +85,12 @@ type ModuleLive struct {
 	// Now is what the collector last looked at (the source of its latest result).
 	Now   string    `json:"now,omitempty"`
 	NowAt time.Time `json:"now_at,omitempty"`
-	Error string    `json:"error,omitempty"`
+	// Phase is the stage of a collector that works in stages ("scan", "retry", "finish"), PhaseN how many units it holds and PhaseUntil when
+	// a stage with a time limit ends.
+	Phase      string    `json:"phase,omitempty"`
+	PhaseN     int       `json:"phase_n,omitempty"`
+	PhaseUntil time.Time `json:"phase_until,omitempty"`
+	Error      string    `json:"error,omitempty"`
 }
 
 // Enricher runs after the first pass (and the pivots) and may add findings built from what the pass found: for example
@@ -564,7 +569,12 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 						scanErr = fmt.Errorf("panic: %v\n%s", r, debug.Stack())
 					}
 				}()
-				scanErr = m.Scan(ctx, t, deps, emit)
+				md := deps
+				md.Phase = func(phase string, n int, until time.Time) {
+					report(func(l *ModuleLive) { l.Phase, l.PhaseN, l.PhaseUntil = phase, n, until })
+				}
+				md.Pool = wp.Lane() // this collector's own queue: a collector with thousands of tasks does not keep the others waiting
+				scanErr = m.Scan(ctx, t, md, emit)
 			}()
 			runs[i] = models.ModuleRun{Name: m.Name(), Via: via, DurationMS: time.Since(start).Milliseconds()}
 			if scanErr != nil && !errors.Is(scanErr, context.Canceled) {

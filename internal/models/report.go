@@ -243,6 +243,7 @@ const (
 	CauseServer      = "server_error"
 	CauseBotCheck    = "bot_check"
 	CauseSignIn      = "sign_in"
+	CauseRetryBudget = "retry_budget"    // the second pass ran out of its time limit before this check could be repeated
 	CauseDead        = "dead_definition" // the site's domain no longer exists (confirmed by repeated DNS answers)
 	CauseOther       = "other"
 )
@@ -259,6 +260,8 @@ func CauseOf(err string) string {
 		return false
 	}
 	switch {
+	case has("retry budget exhausted"):
+		return CauseRetryBudget
 	case has("dead definition"):
 		return CauseDead
 	case has("sign-in", "sign in", "without an account", "login required"):
@@ -287,7 +290,7 @@ func CauseOf(err string) string {
 // A bot check or a sign-in wall is never retried: ARGUS does not get past them.
 func Transient(cause string) bool {
 	switch cause {
-	case CauseTimeout, CauseDNS, CauseConnection, CauseRateLimited, CauseServer:
+	case CauseTimeout, CauseDNS, CauseConnection, CauseRateLimited, CauseServer, CauseRetryBudget:
 		return true
 	}
 	return false

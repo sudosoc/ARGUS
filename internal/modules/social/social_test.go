@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -687,5 +688,145 @@ func TestUnknownAnswerIsCheckedAgainstARandomName(t *testing.T) {
 	f := got["Different Forum"]
 	if f.Status != models.StatusUncertain || f.Confidence != 0.5 || f.Details["unverified"] != "yes" || !strings.Contains(f.Details["verification"], "different page") {
 		t.Errorf("a differing answer lifts the hit but keeps it unverified: %+v", f)
+	}
+}
+
+// A few sites that never answer must not keep the second pass (and the collector) busy: it stops at its time budget, says which
+// phase it is in, and reports the sites it did not get to as gaps with the reason.
+func TestRetryPhaseStopsAtItsBudgetAndNamesTheGaps(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		n := hits[r.URL.Path]
+		mu.Unlock()
+		if n == 1 { // first look: the connection drops, a transient failure
+			if hj, ok := w.(http.Hijacker); ok {
+				if c, _, err := hj.Hijack(); err == nil {
+					_ = c.Close()
+					return
+				}
+			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/fast/") {
+			w.WriteHeader(404)
+			return
+		}
+		select { // a host that answers the second look only after many seconds
+		case <-r.Context().Done():
+		case <-time.After(20 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	def := func(n string) string {
+		return `{"name":"` + n + `","uri_check":"` + srv.URL + `/` + n + `/{account}","e_code":200,"e_string":"x","m_code":404}`
+	}
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join([]string{def("fast"), def("slow1"), def("slow2"), def("slow3")}, ",")+"]"), 0o600)
+	sm, err := New(Config{SitesFile: path, RetryBudget: 400 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	type ph struct {
+		name  string
+		n     int
+		until time.Time
+	}
+	var phases []ph
+	var out []models.Finding
+	var emu sync.Mutex
+	start := time.Now()
+	err = sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p,
+		Phase: func(name string, n int, until time.Time) {
+			emu.Lock()
+			phases = append(phases, ph{name, n, until})
+			emu.Unlock()
+		}},
+		func(f models.Finding) { emu.Lock(); out = append(out, f); emu.Unlock() })
+	took := time.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took > 5*time.Second {
+		t.Fatalf("the second pass was not capped: scan took %s", took)
+	}
+	var names []string
+	for _, x := range phases {
+		names = append(names, x.name)
+	}
+	if strings.Join(names, ",") != "scan,retry,finish" || phases[1].n != 4 || phases[1].until.Before(start) {
+		t.Errorf("phases %+v", phases)
+	}
+	gaps := 0
+	for _, f := range out {
+		switch f.Source {
+		case "fast":
+			if f.Status != models.StatusNotFound {
+				t.Errorf("a site that answers on the second look ends as a normal answer: %s %v", f.Status, f.Details)
+			}
+		case "slow1", "slow2", "slow3":
+			if f.Status != models.StatusError || !strings.Contains(f.Details["error"], "retry budget exhausted") || models.CauseOf(f.Details["error"]) != models.CauseRetryBudget {
+				t.Errorf("%s: %s %v", f.Source, f.Status, f.Details)
+			}
+			gaps++
+		}
+	}
+	if gaps != 3 {
+		t.Errorf("want 3 gaps, got %d in %+v", gaps, out)
+	}
+	if !models.Transient(models.CauseRetryBudget) {
+		t.Error("a gap left by the budget must be retryable")
+	}
+}
+
+// More slow sites than the second pass runs at once: those it never started are gaps too, and the pass still ends at its budget.
+func TestRetryBudgetCoversSitesThatNeverStarted(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		n := hits[r.URL.Path]
+		mu.Unlock()
+		if hj, ok := w.(http.Hijacker); ok && n == 1 {
+			if c, _, err := hj.Hijack(); err == nil {
+				_ = c.Close()
+				return
+			}
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(20 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	var defs []string
+	for i := 0; i < 20; i++ {
+		n := "s" + strconv.Itoa(i)
+		defs = append(defs, `{"name":"`+n+`","uri_check":"`+srv.URL+`/`+n+`/{account}","e_code":200,"e_string":"x","m_code":404}`)
+	}
+	start := time.Now()
+	fs := scanSites(t, defs, Config{RetryBudget: 300 * time.Millisecond})
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("not capped: %s", time.Since(start))
+	}
+	gaps := 0
+	for _, f := range fs {
+		if f.Status == models.StatusError && strings.Contains(f.Details["error"], "retry budget exhausted") {
+			gaps++
+		}
+	}
+	if gaps != 20 {
+		t.Errorf("want 20 gaps with the reason, got %d", gaps)
 	}
 }

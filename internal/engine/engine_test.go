@@ -943,3 +943,65 @@ func TestWhyNotFindingIsKept(t *testing.T) {
 		t.Errorf("the reasoned finding was not kept (%d)", n)
 	}
 }
+
+// poolFake is a module that works through the shared worker pool.
+type poolFake struct {
+	name string
+	run  func(ctx context.Context, d scanner.Deps, emit func(models.Finding))
+}
+
+func (p *poolFake) Name() string              { return p.name }
+func (p *poolFake) Description() string       { return "pool " + p.name }
+func (p *poolFake) CanRun(models.Target) bool { return true }
+func (p *poolFake) Scan(ctx context.Context, _ models.Target, d scanner.Deps, emit func(models.Finding)) error {
+	p.run(ctx, d, emit)
+	return nil
+}
+
+// A collector with thousands of tasks (the username scan) must not keep another collector's single task waiting behind its queue.
+func TestACollectorWithManyTasksDoesNotStarveAnother(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{Workers: 4, QueueSize: 400}, c)
+	e.Register(&poolFake{name: "flood", run: func(ctx context.Context, d scanner.Deps, emit func(models.Finding)) {
+		var wg sync.WaitGroup
+		for i := 0; i < 800; i++ {
+			wg.Add(1)
+			if err := d.Pool.Submit(ctx, func() { defer wg.Done(); time.Sleep(4 * time.Millisecond) }); err != nil {
+				wg.Done()
+			}
+		}
+		wg.Wait()
+		emit(models.Finding{Source: "flood", Status: models.StatusNotFound})
+	}})
+	e.Register(&poolFake{name: "quick", run: func(ctx context.Context, d scanner.Deps, emit func(models.Finding)) {
+		time.Sleep(100 * time.Millisecond) // the flood has filled its queue by now
+		done := make(chan struct{})
+		_ = d.Pool.Submit(ctx, func() { close(done) })
+		<-done
+		emit(models.Finding{Source: "quick", Status: models.StatusNotFound})
+	}})
+	var mu sync.Mutex
+	var quickTook, floodTook time.Duration
+	e.OnModule = func(l ModuleLive) {
+		if l.State != "done" {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch l.Name {
+		case "quick":
+			quickTook = l.Ended.Sub(l.Started)
+		case "flood":
+			floodTook = l.Ended.Sub(l.Started)
+		}
+	}
+	if _, err := e.Run(context.Background(), models.Target{Username: "someone"}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	// behind a FIFO queue of 400 the quick collector would wait about 400 x 4ms / 4 workers = 400ms after its own 100ms sleep
+	if quickTook > 350*time.Millisecond || floodTook < 600*time.Millisecond {
+		t.Errorf("quick took %s, flood took %s", quickTook, floodTook)
+	}
+}

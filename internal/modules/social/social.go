@@ -44,7 +44,14 @@ type Config struct {
 	Tier int
 	// OnlySites restricts the scan to these site names (the "retry the failed checks" run); empty = all.
 	OnlySites []string
+	// RetryBudget is the wall-clock limit of the second pass over transient failures (0 = DefaultRetryBudget). Checks it did not get to
+	// are reported as gaps with the reason "retry budget exhausted"; they can be repeated with "Retry failed checks only".
+	RetryBudget time.Duration
 }
+
+// DefaultRetryBudget is how long the second pass may run: slow sites are tried once more, but a few that never answer must not keep the
+// whole collector (and everything that waits for it) busy for minutes.
+const DefaultRetryBudget = 90 * time.Second
 
 // Scanner is the social-media username module.
 type Scanner struct {
@@ -174,6 +181,12 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			d.Progress(s.Name(), n, total)
 		}
 	}
+	phase := func(name string, n int, until time.Time) {
+		if d.Phase != nil {
+			d.Phase(name, n, until)
+		}
+	}
+	phase("scan", total, time.Time{})
 
 submit:
 	for _, user := range users {
@@ -197,26 +210,61 @@ submit:
 	}
 	wg.Wait()
 
-	// Second pass: connection-level failures (timeouts, DNS) on a busy or
-	// congested link are usually transient. Retry just those, gently, and only
-	// report an error if they fail again.
+	// Second pass: connection-level failures (timeouts, DNS) on a busy or congested link are usually transient. Retry just those, gently,
+	// within a fixed time budget: sites that still have not answered when it ends are reported as gaps, not waited for.
 	if len(retry) > 0 && ctx.Err() == nil {
+		budget := s.cfg.RetryBudget
+		if budget <= 0 {
+			budget = DefaultRetryBudget
+		}
 		// Let rate limits cool down before the second look, then go gently.
 		select {
 		case <-ctx.Done():
 		case <-time.After(retryPause):
 		}
+		rctx, cancel := context.WithTimeout(ctx, budget)
+		phase("retry", len(retry), time.Now().Add(budget))
+		exhausted := func(j retryJob) {
+			msg := "retry budget exhausted: the first attempt failed, and the second pass ran out of its " + budget.String() + " limit before this site could be checked again"
+			link := j.site.prettyURL(j.user)
+			rec(j.site, j.user, "failed: "+msg, 0, link)
+			emit(models.Finding{Source: j.site.Name, Category: j.site.Cat, URL: link, Status: models.StatusError, Details: map[string]string{"error": msg}})
+		}
 		sem := make(chan struct{}, 12)
 		for _, j := range retry {
+			if ctx.Err() != nil {
+				break
+			}
+			acquired := false
+			select {
+			case sem <- struct{}{}:
+				acquired = true
+			case <-rctx.Done():
+			}
+			if !acquired || rctx.Err() != nil {
+				if acquired {
+					<-sem
+				}
+				exhausted(j)
+				continue
+			}
 			wg.Add(1)
-			sem <- struct{}{}
 			go func() {
 				defer func() { <-sem; wg.Done() }()
-				s.check(ctx, d.HTTP, j.site, j.user, emit, true, rec, claim)
+				answered := false // the check reached an outcome (found, absent or failed) and recorded it
+				s.check(rctx, d.HTTP, j.site, j.user, emit, true, func(st *Site, u, o string, c int, l string) {
+					answered = true
+					rec(st, u, o, c, l)
+				}, claim)
+				if !answered && rctx.Err() != nil && ctx.Err() == nil {
+					exhausted(j) // cut off by the budget while waiting for the site
+				}
 			}()
 		}
 		wg.Wait()
+		cancel()
 	}
+	phase("finish", 0, time.Time{})
 
 	// Definitions whose site is gone: remembered, and switched off once two runs have confirmed it.
 	if names := s.deadSites(); len(names) > 0 {

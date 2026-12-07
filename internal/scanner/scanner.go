@@ -8,6 +8,7 @@ package scanner
 
 import (
 	"context"
+	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
@@ -20,6 +21,9 @@ type Deps struct {
 	Pool *pool.Pool
 	// Progress may be nil. Modules call it as they complete units of work.
 	Progress func(module string, done, total int)
+	// Phase may be nil. A module that works in stages names the one it is in ("scan", "retry", "finish"), how many units it holds and,
+	// for a stage with a time limit, when that limit ends (zero otherwise), so the interface can say what a long-running collector is doing.
+	Phase func(phase string, n int, until time.Time)
 }
 
 // Scanner is a pluggable reconnaissance module.

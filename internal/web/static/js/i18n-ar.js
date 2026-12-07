@@ -7,6 +7,10 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "retrying {} slow sites (timeout in {}s)": "بيعيد المحاولة على {} موقع بطيء (المهلة بعد {} ث)",
+  "finishing": "بيخلّص",
+  "scan \u00b7 checking {}": "فحص · يفحص {}",
+  "retry budget exhausted": "انتهت مهلة إعادة المحاولة",
   "No single offset is stated": "مفيش فرق توقيت واحد متحدد",
   "Commit dates do not agree with the activity hours (see Location).": "تواريخ الـ commits مش متفقة مع ساعات النشاط (شوف الموقع).",
   "Time zone from activity hours: {} (too wide to name one time zone)": "المنطقة الزمنية من ساعات النشاط: {} (واسعة أوي ومينفعش نحدد منطقة واحدة)",

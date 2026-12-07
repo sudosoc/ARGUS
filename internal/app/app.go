@@ -132,7 +132,7 @@ func Build(o Options) (*Built, error) {
 
 	socialMod, err := social.New(social.Config{
 		SitesFile: ResolveSites(o.SitesFile), Categories: o.Categories, Verify: o.Verify, Tier: o.SiteTier,
-		DisabledFile: disabledFile(o.AllSites), DeadFile: deadFile(o.AllSites), OnlySites: o.OnlySites,
+		DisabledFile: disabledFile(o.AllSites), DeadFile: deadFile(o.AllSites), OnlySites: o.OnlySites, RetryBudget: retryBudget(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("social module: %w", err)
@@ -296,4 +296,12 @@ func deadFile(all bool) string {
 		return ""
 	}
 	return filepath.Join(filepath.Dir(DisabledSitesPath()), "dead-sites.json")
+}
+
+// retryBudget is the time the username scan's second pass may take: ARGUS_RETRY_BUDGET_S seconds (default 90).
+func retryBudget() time.Duration {
+	if n, err := strconv.Atoi(os.Getenv("ARGUS_RETRY_BUDGET_S")); err == nil && n > 0 {
+		return time.Duration(n) * time.Second
+	}
+	return social.DefaultRetryBudget
 }
