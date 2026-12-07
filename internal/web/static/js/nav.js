@@ -140,7 +140,8 @@
         const b = el("button", { class: "tab", type: "button", role: "tab", "data-group": g.id, "aria-selected": "false", tabindex: "-1", title: g.label, "aria-label": g.label }, UI.icon(g.icon), el("span", { class: "tl", text: g.label }), el("span", { class: "count", "data-count": g.id, hidden: true }));
         b.addEventListener("click", () => UI.goGroup(g.id));
         b.addEventListener("keydown", (e) => {
-          const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          const rtl = getComputedStyle(bar).direction === "rtl"; // the arrow points where the tab is on screen
+          const d = (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0) * (rtl ? -1 : 1);
           if (!d) return;
           e.preventDefault();
           const all = [...bar.querySelectorAll(".tab")];
