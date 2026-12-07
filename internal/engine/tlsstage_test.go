@@ -59,7 +59,9 @@ func TestTLSStageUsesTheFailureAddressWhenTheErrorNamesNone(t *testing.T) {
 		{Module: "social", Source: "Site", Error: err, Cause: models.CauseOf(err), URL: "https://old.example/u/x"},
 		{Module: "photos", Source: "https://pics.example/a.png", Error: err, Cause: models.CauseOf(err)},
 	}}
-	e := &Engine{tlsDiagnose: func(_ context.Context, h string) tlsdiag.Result { return tlsdiag.Result{Host: h, Class: tlsdiag.Expired} }}
+	e := &Engine{tlsDiagnose: func(_ context.Context, h string) tlsdiag.Result {
+		return tlsdiag.Result{Host: h, Class: tlsdiag.Expired}
+	}}
 	e.tlsStage(context.Background(), rep)
 	if len(rep.TLSHosts) != 2 {
 		t.Fatalf("hosts: %+v", rep.TLSHosts)

@@ -65,10 +65,11 @@ tool's own `--help`; output shapes of tools not installed here are documented gu
 | crates.io, npm, Hugging Face, Codeberg, Docker Hub, GitLab | present (users). GitLab groups/projects: public projects of the user are added to the GitLab reader |
 | RubyGems | present (owner's gems in `devtrace`) |
 | Kaggle, itch.io, SoundCloud, Behance, Dribbble | present as profile pages through `profilecard`/og readers; Kaggle's API needs a key |
-| Sourcehut | added (public profile page, h-card) |
+| Sourcehut | added, existence only (a public git profile at git.sr.ht/~name); no further fields are read because the page structure was not verified |
 | Stack Exchange (all sites) | present for Stack Overflow; the network-wide account list is added |
 | Codeforces, LeetCode, Chess.com, Lichess, Steam | present |
-| Roblox, TryHackMe | added (public JSON endpoints; response shapes from documentation, unverified live) |
+| Roblox | added (public JSON endpoints; response shapes from documentation, unverified live) |
+| TryHackMe | not added: no documented public profile API was found, and a guessed endpoint would be a guess. Offered as a manual lead |
 | HackTheBox, CTFtime | not feasible: profile data needs a login (HTB) or a numeric id with no search (CTFtime). Offered as manual leads |
 | ORCID, OpenAlex, arXiv | present (`people`) |
 | Semantic Scholar, DBLP, Zenodo | added to `people` (name based: results are namesakes until a linked identifier or site agrees) |
