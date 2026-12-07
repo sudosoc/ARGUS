@@ -75,3 +75,14 @@ come from the operator's own report and are listed under "Reported, not reproduc
 4. Hide empty sections; say what would fill them and offer the collector.
 5. Form grouped by purpose with human names, presets and a preview.
 6. Narrow-width fixes: wrapping subject chips, auto-collapsing the form panel.
+
+## After this round
+
+Five top-level pages (Summary, People and accounts, Infrastructure, Media and places, Evidence and report), two levels (page, then sections in the
+left rail). Empty sections fold under "Not collected (N)" with the reason and an "Add it and search again" button; the form groups collectors by
+purpose with Quick / Standard / Deep presets, an Advanced fold and a live preview; the Capabilities drawer is generated from the collector
+registry (`GET /api/capabilities`). The numbers of coverage gaps share one definition (`UI.gapSummary`).
+Screenshots of the same case after the change: `docs/ui-audit/after-*.jpg` (1280 and 800 px). Right-to-left and keyboard behaviour were checked
+with Playwright on the test case; it was not tried on a touch device.
+
+Not done: per-collector "collect" buttons inside every empty section (only the generic button), and one wording for "findings" counts everywhere.

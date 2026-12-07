@@ -14,6 +14,8 @@ At a glance: **10,600+ username sites** (WhatsMyName + Sherlock + Maigret, in th
 
 All screenshots show a **synthetic demonstration case** (an invented person and `example` domains); nothing in them is real data. (Where a picture cannot be loaded, ARGUS shows its emblem as a placeholder; in the capture environment no pictures could be fetched, so the screenshots show placeholders.) The first three are the first-use flow, then one image per main view.
 
+The interface was reorganised into five pages with a first-screen Summary; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
+
 | | |
 |---|---|
 | ![First start](docs/screenshots/01-first-use-notice.png)<br>**1. First start:** the emblem and a short notice about lawful use. | ![Start page](docs/screenshots/02-start-page.png)<br>**2. Start page:** one clue is enough; every field has an ⓘ hint in English and Arabic. |
