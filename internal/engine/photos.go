@@ -126,7 +126,7 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 	}
 	for i, im := range imgs {
 		if im != nil {
-			brand[i] = pagecheck.BrandImage(order[i], im.Width, im.Height, im.DHashHex(), len(shaSeen[im.SHA256]))
+			brand[i] = pagecheck.BrandImage(order[i], avatarRole(idx[order[i]].sources), im.Width, im.Height, im.DHashHex(), len(shaSeen[im.SHA256]))
 		}
 	}
 
@@ -301,4 +301,14 @@ func isDigits(s string) bool {
 		}
 	}
 	return true
+}
+
+// avatarRole says whether the picture was offered as somebody's profile picture (a source that is an avatar collector).
+func avatarRole(sources []string) bool {
+	for _, s := range sources {
+		if strings.HasPrefix(s, "images: Avatar:") || strings.HasPrefix(s, "Avatar:") {
+			return true
+		}
+	}
+	return false
 }

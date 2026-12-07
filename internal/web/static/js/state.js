@@ -342,7 +342,7 @@
       const sources = (e.findings || []).map((f) => f.source);
       out.push({
         url: e.value, sources: r.sources && r.sources.length ? r.sources : sources, group: r.group || 0, width: r.width, height: r.height,
-        bytes: r.bytes, sha256: r.sha256, dhash: r.dhash, error: r.error, gps: r.gps, taken: r.taken, camera: r.camera, meta: r.meta,
+        bytes: r.bytes, sha256: r.sha256, dhash: r.dhash, error: r.error, gps: r.gps, taken: r.taken, camera: r.camera, meta: r.meta, brand: r.brand,
       });
     }
     out.sort((a, b) => (b.group > 0) - (a.group > 0) || a.group - b.group || (a.error ? 1 : 0) - (b.error ? 1 : 0));

@@ -129,20 +129,23 @@ func TestStructuredNameKeepsShortAndLowercaseNames(t *testing.T) {
 }
 
 func TestBrandImageByProperties(t *testing.T) {
-	if BrandImage("https://unavatar.io/twitch/x", 262, 200, "", 1) == "" {
+	if BrandImage("https://unavatar.io/twitch/x", false, 262, 200, "", 1) == "" {
 		t.Error("a landscape picture served as an avatar is artwork")
 	}
-	if BrandImage("https://unavatar.io/github/x", 460, 460, "", 1) != "" {
+	if BrandImage("https://unavatar.io/github/x", false, 460, 460, "", 1) != "" {
 		t.Error("a square avatar was flagged")
 	}
-	if BrandImage("https://example.org/holiday.jpg", 1600, 900, "", 1) != "" {
+	if BrandImage("https://static.example/p/1234.png", true, 262, 200, "", 1) == "" {
+		t.Error("a non-portrait picture from an avatar collector must be judged by its shape, whatever its address")
+	}
+	if BrandImage("https://example.org/holiday.jpg", false, 1600, 900, "", 1) != "" {
 		t.Error("a landscape photograph that is not an avatar address was flagged")
 	}
-	if BrandImage("https://x.test/avatar1", 100, 100, "", 3) == "" {
+	if BrandImage("https://x.test/avatar1", false, 100, 100, "", 3) == "" {
 		t.Error("the same picture for three accounts is a shared default")
 	}
 	AddBrandHashes("0123456789abcdef")
-	if BrandImage("https://x.test/p", 100, 100, "0123456789abcdee", 1) == "" {
+	if BrandImage("https://x.test/p", false, 100, 100, "0123456789abcdee", 1) == "" {
 		t.Error("a hash within 4 bits of a known brand picture must match")
 	}
 }

@@ -27,6 +27,7 @@ import (
 	"github.com/sudosoc/argus/internal/files"
 	"github.com/sudosoc/argus/internal/history"
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/modules/social"
 	"github.com/sudosoc/argus/internal/output"
@@ -98,6 +99,7 @@ func run() int {
 		listMods   = flag.Bool("list-modules", false, "list modules and exit")
 		goalFlag   = flag.String("goal", "", "collect only what answers one question: identify | verify | exposure | infrastructure (default: every collector that applies)")
 		planOnly   = flag.Bool("plan", false, "show what would be collected, from which of your inputs and where it would be sent, then exit without collecting")
+		brandHash  = flag.Bool("brand-hash", false, "print the perceptual hash of each picture address or file given after the options (to list site default pictures in ARGUS_BRAND_HASHES), and exit")
 		selfTest   = flag.Bool("selftest-sites", false, "test every social site against a known account, disable unreliable ones, and exit")
 		allSites   = flag.Bool("all-sites", false, "use every social site, including ones a self-test disabled")
 		workers    = flag.Int("workers", def.Workers, "concurrent workers in the shared pool")
@@ -178,7 +180,7 @@ func run() int {
 	}
 
 	ui := output.NewConsole(*noColor)
-	if extra := flag.Args(); len(extra) > 0 {
+	if extra := flag.Args(); len(extra) > 0 && !*brandHash {
 		ui.Warn("ignored extra words after the options: %s. Put a value that has spaces in quotes, e.g. -n \"First Last\"; -u takes one handle.", strings.Join(extra, " "))
 	}
 
@@ -216,6 +218,9 @@ func run() int {
 	defer stop()
 
 	opts.AllSites = *allSites
+	if *brandHash {
+		return runBrandHash(ctx, ui, flag.Args(), *timeout)
+	}
 	if *selfTest {
 		return runSelfTest(ctx, ui, opts, *timeout)
 	}
@@ -509,4 +514,37 @@ func printPlan(run []scanner.Scanner, skipped []string) {
 		fmt.Printf("Not run (%d): %s\n", len(skipped), strings.Join(skipped, "; "))
 	}
 	fmt.Println("Never collected or analysed, even if it appears in the evidence: " + strings.Join(sensitive.Categories, "; ") + ".")
+}
+
+// runBrandHash prints "hash  source" for every picture given, so the hashes of default or brand pictures can be listed in
+// ARGUS_BRAND_HASHES. Addresses are fetched through the same guarded client as every picture; files are read locally.
+func runBrandHash(ctx context.Context, ui *output.Console, args []string, timeout time.Duration) int {
+	if len(args) == 0 {
+		ui.Error("give one or more picture addresses or files after -brand-hash")
+		return 2
+	}
+	hc, err := httpx.New(httpx.Options{Timeout: timeout, Retries: 1})
+	if err != nil {
+		ui.Error("%v", err)
+		return 2
+	}
+	code := 0
+	for _, a := range args {
+		var img *media.Image
+		if strings.HasPrefix(a, "http://") || strings.HasPrefix(a, "https://") {
+			img, err = media.Fetch(ctx, hc, a)
+		} else {
+			var data []byte
+			if data, err = os.ReadFile(a); err == nil {
+				img, err = media.AnalyseBytes(ctx, a, data, 20<<20)
+			}
+		}
+		if err != nil || img == nil {
+			ui.Error("%s: %v", a, err)
+			code = 1
+			continue
+		}
+		fmt.Printf("%s  %dx%d  %s\n", img.DHashHex(), img.Width, img.Height, a)
+	}
+	return code
 }

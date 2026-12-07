@@ -30,16 +30,21 @@
     return t;
   }
 
+  let showHidden = false;
   function photos() {
     const S = UI.S, root = $("tab-photos");
     root.replaceChildren();
     const listed = UI.photoList();
-    const all = listed.filter((p) => !p.brand);
-    const hiddenBrand = listed.length - all.length;
+    const all = showHidden ? listed : listed.filter((p) => !p.brand);
+    const hiddenBrand = listed.filter((p) => p.brand).length;
     // a picture source that refused (unavatar.io rate limit) is said out loud: "no photos" would read as "none exist"
     const unavailable = ((S.report && S.report.failures) || []).filter((f) => f.module === "images" && /photos unavailable/.test(f.error || ""));
     if (unavailable.length) root.append(el("div", { class: "callout warn" }, UI.icon("alert"), el("span", {}, el("b", { text: "Photos unavailable. " }), unavailable[0].error)));
-    if (hiddenBrand) root.append(el("p", { class: "hint", text: `${hiddenBrand} site logos or default pictures were not treated as portraits (they are never compared or grouped).` }));
+    if (hiddenBrand) {
+      const tg = el("button", { type: "button", class: "btn sm", "aria-pressed": String(showHidden) }, showHidden ? "Hide logos and default pictures" : `Show hidden pictures (${hiddenBrand})`);
+      tg.addEventListener("click", () => { showHidden = !showHidden; photos(); });
+      root.append(el("p", { class: "hint" }, `${hiddenBrand} site logos or default pictures are hidden: they are not portraits and are never compared or grouped. `, tg));
+    }
     if (!all.length) {
       root.append(UI.emptyState("image", S.state === "running" ? "No pictures yet…" : "No profile pictures were found",
         S.state === "running" ? "Pictures appear as profiles are read." : "Platforms that need a login (Instagram, Facebook, X, LinkedIn) are listed under Coverage → manual leads."));
