@@ -88,7 +88,7 @@ var meta = map[string]Meta{
 	"sanctions":   {"Whether the name appears on sanctions lists", []string{"name", "company"}, "downloads the public OFAC, UN, EU and UK lists and compares them here", "light"},
 	"bizreg":      {"Official company registers", []string{"company"}, "open company registers (France, Norway)", "light"},
 	"company":     {"An organisation's sites and public pages", []string{"company"}, "Wikipedia, Wikidata and GitHub", "light"},
-	"domain":      {"Who runs this domain and what is public", []string{"domain"}, "DNS, RDAP, certificate logs, the site itself and web archives", "heavy"},
+	"domain":      {"Who runs this domain and what is public", []string{"domain"}, "DNS (mail policy and service records too), a public DNS-over-HTTPS resolver for CAA, RDAP, certificate logs, the site itself and web archives", "heavy"},
 	"ip":          {"Network owner, location and exposure of this IP", []string{"ip"}, "RDAP, geolocation and passive scan data", "medium"},
 	"asn":         {"Owner and peers of this network", []string{"asn"}, "RDAP and routing data", "light"},
 	"sitefiles":   {"People a site publishes about itself", []string{"domain"}, "the site itself", "light"},

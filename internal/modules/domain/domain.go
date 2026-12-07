@@ -48,6 +48,7 @@ type job struct {
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
 	jobs := []job{
 		{"dns", dnsJob},
+		{"mailpolicy", mailPolicyJob},
 		{"rdap", rdapJob},
 		{"subdomains", subdomainsJob},
 		{"website", webJob},
