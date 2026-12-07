@@ -41,6 +41,9 @@ type Entity struct {
 	Value  string `json:"value"`
 	Strong bool   `json:"strong,omitempty"`
 	Source string `json:"source,omitempty"` // filled in by the engine: module/source that found it
+	// Basis says why the collector treats it as the person's own (a verified linked account, a site that links back, an address the account
+	// publishes). Without a basis a Strong entity is one source's word and is not called confirmed.
+	Basis string `json:"basis,omitempty"`
 }
 
 // Finding is one piece of intelligence (or one failed/negative check) emitted

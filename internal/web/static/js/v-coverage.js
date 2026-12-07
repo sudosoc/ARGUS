@@ -63,6 +63,7 @@
         { label: "Round", get: (s) => s.round, cls: "num" },
         { label: "Action", get: (s) => label[s.action] || s.action },
         { label: "Lead", get: (s) => (s.type ? s.type + ": " : "") + (s.value || "") , cls: "mono" },
+        { label: "Source", get: (s) => s.source || "" },
         { label: "Trust", get: (s) => s.trust || "" },
         { label: "Why", get: (s) => s.reason },
         { label: "Results", get: (s) => (s.action === "followed" ? s.findings + " found, " + s.entities + " new" : ""), cls: "num" },
@@ -88,7 +89,7 @@
           UI.openScan(s.id);
         } catch (e) { UI.toast(e.message); btn.disabled = false; }
       });
-      list.append(el("div", { class: "lead" }, el("b", { class: "mono", text: o.value }), el("span", { class: "why", text: o.why }), btn));
+      list.append(el("div", { class: "lead" }, el("b", { class: "mono", text: o.value }), el("span", { class: "why", text: o.why }), o.source ? el("small", { class: "why" }, el("b", { text: "Source: " }), o.source) : null, btn));
     }
     return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("external"), "Leads found but not followed", el("span", { class: "count", text: String(offers.length) })),
       el("p", { class: "hint", text: "These were found while looking, but nothing was sent to them. Each button shows what would be collected first, and starts a separate search only when you agree." }), list);

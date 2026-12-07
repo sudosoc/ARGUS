@@ -15,6 +15,16 @@ Every run records `Report.Discovery` (JSON key `discovery`), shown as **Discover
 mode (`fixed` or `adaptive`), rounds run, leads followed, leads waiting for approval, entities first found by the following, why it stopped, and one step per decision
 (`followed`, `held`, `stopped`) with the lead, its trust (`confirmed` or `lead`), the reason, and how many results and new entities that step produced.
 
+## How a step is trusted
+
+Every followed step records its **Source** (the finding and collector that produced the lead, and the lead it came through, for example "Gravatar profile (footprint) via email:…") and the specific reason it was trusted. `Strong` alone is not trust. A lead is **confirmed** only when the person chose it (a verified linked account, a bio site that links back, an address their own commits or profile publish), when it is stated on their own page or registration, or when two independent collectors report it. A lead one collector reports alone is **single source**: followed as before, labelled as such, and held for approval when automatic discovery is on. A made-up handle is **generated** (skipped).
+
+Hosts and links that are only hinted at (a search result such as rank 1 at 40%, a profile's website field, a bio link) are never dropped: they are listed under "Leads found but not followed" with their source and trust **weak**, and are followed only when you approve (at most 25 per run). Platforms and search engines are not leads.
+
+## Round numbers
+
+`Rounds` counts the rounds that followed something. A look at the leads that follows nothing is not a round: its held, skipped and stopped steps are filed under the last round that did (0 = right after the first pass), so the summary and the step numbers always agree.
+
 ## Handles that are not followed
 
 A username lead must be a handle the person chose (written in a bio, a verified linked account, an exact match). A handle a platform made up, such as a Gravatar profile slug like `successfulsupernaturally6b1c3cdcc2` (words followed by a hex-like tail), a hash or a UUID, is logged as `skipped` with the reason "generated handle" and is never searched: a scan of thousands of sites for a random string only finds strangers. The name, location and avatar of that same profile are still used as facts.

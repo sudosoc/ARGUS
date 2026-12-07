@@ -329,32 +329,48 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 			disc.Budget = e.cfg.TimeBudget.String()
 		}
 		known := entityKeys(rep)
-		stop := func(round int, why string) {
-			disc.Stopped = why
-			disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "stopped", Reason: why})
+		weakLogged := map[string]bool{}
+		// A step belongs to the round that follows it. A look at the leads that follows nothing is not a round: its steps are filed
+		// under the last round that did, so Rounds and the step numbers always agree (0 = right after the first pass).
+		var pending []models.DiscoveryStep
+		flush := func(followed bool) {
+			r := disc.Rounds
+			if followed {
+				disc.Rounds++
+				r = disc.Rounds
+			}
+			for _, st := range pending {
+				st.Round = r
+				disc.Steps = append(disc.Steps, st)
+			}
+			pending = nil
 		}
-		hold := func(round int, typ, val, src, trust, why string) {
+		stop := func(why string) {
+			disc.Stopped = why
+			pending = append(pending, models.DiscoveryStep{Action: "stopped", Reason: why})
+			flush(false)
+		}
+		hold := func(typ, val, src, trust, why string) {
 			disc.Held++
-			disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "held", Type: typ, Value: val, Source: src, Trust: trust, Reason: why})
+			pending = append(pending, models.DiscoveryStep{Action: "held", Type: typ, Value: val, Source: src, Trust: trust, Reason: why})
 		}
 		for depth := 0; depth < maxRounds; depth++ {
 			if budget <= 0 {
-				stop(depth+1, "the limit on followed leads was reached")
+				stop("the limit on followed leads was reached")
 				break
 			}
 			if ctx.Err() != nil {
-				stop(depth+1, "the run was cancelled")
+				stop("the run was cancelled")
 				break
 			}
 			if pctx.Err() != nil {
-				stop(depth+1, "the time budget for discovery ran out")
+				stop("the time budget for discovery ran out")
 				break
 			}
-			round := depth + 1
-			ps, held, skipped := e.pivots(rep, seen, budget, e.pivotFilter(rep))
+			ps, held, skipped, weak := e.pivots(rep, seen, budget, e.pivotFilter(rep))
 			for _, sk := range skipped {
 				disc.Skipped++
-				disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "skipped", Type: sk.ent.Type, Value: sk.ent.Value, Source: sk.ent.Source, Trust: "generated", Reason: sk.why})
+				pending = append(pending, models.DiscoveryStep{Action: "skipped", Type: sk.ent.Type, Value: sk.ent.Value, Source: sk.ent.Source, Trust: trustGenerated, Reason: sk.why})
 			}
 			for _, h := range held {
 				heldBack[h.Type+":"+h.Value] = true
@@ -362,26 +378,34 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				if m := pivotModules[h.Type]; len(m) > 0 {
 					addOffer(rep, models.Offer{Type: h.Type, Value: h.Value, Collector: strings.Join(m, ", "), Source: h.Source, Why: why})
 				}
-				hold(round, h.Type, h.Value, h.Source, "lead", why+"; offered for your approval")
+				hold(h.Type, h.Value, h.Source, trustLead, why+"; offered for your approval")
+			}
+			for _, w := range weak {
+				k := w.ent.Type + ":" + w.ent.Value
+				if weakLogged[k] {
+					continue
+				}
+				weakLogged[k] = true
+				if len(weakLogged) > maxWeakOffers {
+					continue
+				}
+				addOffer(rep, models.Offer{Type: w.ent.Type, Value: w.ent.Value, Collector: strings.Join(pivotModules[w.ent.Type], ", "), Source: w.ent.Source, Why: w.why})
+				hold(w.ent.Type, w.ent.Value, w.ent.Source, trustWeak, w.why)
 			}
 			if len(ps) == 0 {
-				if depth == 0 || len(held) == 0 {
-					stop(round, "no new confirmed lead to follow")
+				if len(held) == 0 && len(weak) == 0 && disc.Skipped == 0 || depth == 0 && len(held) == 0 {
+					stop("no new confirmed lead to follow")
 				} else {
-					stop(round, "only leads that need your approval remain")
+					stop("nothing left that ARGUS may follow without your approval")
 				}
 				break
 			}
-			roundNew, roundFound := 0, 0
+			roundNew, roundFound, roundFollowed := 0, 0, 0
 			for _, p := range ps {
 				if pctx.Err() != nil {
 					break
 				}
 				typ, val, _ := strings.Cut(p.via, ":")
-				trust := "confirmed"
-				if p.lead != "" {
-					trust = "lead"
-				}
 				allowed := p.modules
 				if len(e.cfg.Modules) > 0 { // honour an explicit -modules restriction
 					allowed = intersect(p.modules, e.cfg.Modules)
@@ -392,14 +416,14 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 					if p.lead != "" {
 						why = p.lead + "; " + why
 					}
-					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(p.modules, ", ")})
-					hold(round, typ, val, "", trust, why)
+					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(p.modules, ", "), Source: p.source})
+					hold(typ, val, p.source, p.trust, why)
 					continue
 				}
 				if e.cfg.ApproveLeads && p.lead != "" {
-					why := p.lead + "; not confirmed, so it waits for your approval"
-					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(allowed, ", ")})
-					hold(round, typ, val, "", trust, why)
+					why := p.lead + "; it waits for your approval"
+					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(allowed, ", "), Source: p.source})
+					hold(typ, val, p.source, p.trust, why)
 					continue
 				}
 				pm, _, perr := e.plan(p.target, allowed)
@@ -428,25 +452,27 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 						fresh++
 					}
 				}
-				why := "a confirmed identifier found by an earlier step"
-				if p.lead != "" {
-					why = p.lead
-				}
 				disc.Followed++
 				disc.NewEntity += fresh
 				roundNew += fresh
 				roundFound += found
-				disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "followed", Type: typ, Value: val, Trust: trust, Reason: why, Findings: found, Entities: fresh})
+				roundFollowed++
+				pending = append(pending, models.DiscoveryStep{Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: p.why, Findings: found, Entities: fresh})
 			}
-			disc.Rounds = round
+			flush(roundFollowed > 0)
+			if roundFollowed == 0 {
+				stop("every lead found waits for your approval or cannot be followed with the chosen collectors")
+				break
+			}
 			if depth+1 >= e.cfg.PivotDepth && e.cfg.Adaptive && depth+1 < maxRounds && roundFound == 0 && roundNew == 0 {
-				stop(round, "the last round found nothing new, so the depth was not extended")
+				stop("the last round found nothing new, so the depth was not extended")
 				break
 			}
 			if depth+1 == maxRounds {
-				stop(round, "the maximum depth was reached")
+				stop("the maximum depth was reached")
 			}
 		}
+		flush(false)
 		flushHeld()
 	}
 
@@ -723,6 +749,9 @@ type pivot struct {
 	modules []string
 	via     string
 	lead    string // why it is followed as a lead rather than as a fact about the chosen person ("" = an ordinary pivot)
+	trust   string // confirmed | single source | lead (see leads.go)
+	why     string // the specific reason it is followed, for the discovery log
+	source  string // the finding and collector that produced it, with the lead it came through
 }
 
 // seedSeen marks the identifiers the operator supplied as already investigated.
@@ -797,11 +826,12 @@ func handleDomain(domain string, t models.Target) bool {
 // domain also yields that domain, and so does any e-mail (strong or not) whose domain is named after the typed handle; such a
 // domain is followed as a lead even when the identity filter holds the candidates back, because a domain check reads the domain,
 // not a person. Strong leads the filter refused are returned as held so they can be offered to the operator.
-func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) ([]pivot, []models.Entity, []skippedLead) {
+func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) ([]pivot, []models.Entity, []skippedLead, []weakLead) {
 	byType := map[string][]models.Entity{}
 	var held []models.Entity
 	var skipped []skippedLead
 	leadOf := map[string]string{}
+	idx := leadIndex(rep)
 	add := func(ent models.Entity) {
 		if len(pivotModules[ent.Type]) == 0 {
 			return
@@ -809,6 +839,9 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 		k := ent.Type + ":" + strings.ToLower(ent.Value)
 		if seen[k] {
 			return
+		}
+		if lf := idx[k]; lf != nil && lf.first != "" {
+			ent.Source = lf.first
 		}
 		if ent.Type == models.EntUsername {
 			// A handle a platform made up (a profile slug, a hash) was not chosen by the person: following it only finds strangers.
@@ -827,6 +860,9 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 			}
 		}
 		seen[k] = true
+		if lf := idx[k]; lf != nil && lf.first != "" {
+			ent.Source = lf.first
+		}
 		byType[ent.Type] = append(byType[ent.Type], ent)
 	}
 	for _, ent := range collectEntities(rep) {
@@ -834,6 +870,23 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 			if _, d, ok := strings.Cut(ent.Value, "@"); ok && !intel.IsFreeMail(d) && !intel.IsDisposable(d) && (ent.Strong || handleDomain(d, rep.Target)) {
 				if nd, ok := intel.NormalizeDomain(d); ok {
 					dom := models.Entity{Type: models.EntDomain, Value: nd, Strong: true, Source: "e-mail domain of " + ent.Value}
+					if dk := models.EntDomain + ":" + strings.ToLower(nd); idx[dk] == nil || !idx[dk].strong {
+						if ef := idx[models.EntEmail+":"+strings.ToLower(ent.Value)]; ef != nil {
+							cp := *ef
+							cp.first = "e-mail domain of " + ent.Value + " ← " + ef.first
+							if idx[dk] != nil {
+								cp.modules = map[string]bool{}
+								for m := range ef.modules {
+									cp.modules[m] = true
+								}
+								for m := range idx[dk].modules {
+									cp.modules[m] = true
+								}
+							}
+							idx[dk] = &cp
+							dom.Source = cp.first
+						}
+					}
 					if !ent.Strong {
 						leadOf[models.EntDomain+":"+strings.ToLower(nd)] = "a domain named after the handle you typed, from an e-mail that is not confirmed; followed as a lead"
 					}
@@ -852,7 +905,7 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 	for _, typ := range []string{models.EntEmail, models.EntDomain, models.EntIP, models.EntUsername} {
 		for _, ent := range byType[typ] {
 			if len(out) >= limit {
-				return out, held, skipped
+				return out, held, skipped, e.weakLeads(rep, seen, idx)
 			}
 			var nt models.Target
 			switch typ {
@@ -865,10 +918,41 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 			case models.EntUsername:
 				nt.Username = ent.Value
 			}
-			out = append(out, pivot{target: nt, modules: pivotModules[typ], via: typ + ":" + ent.Value, lead: leadOf[typ+":"+strings.ToLower(ent.Value)]})
+			k := typ + ":" + strings.ToLower(ent.Value)
+			trust, why := classify(typ, idx[k])
+			lead := leadOf[k]
+			if lead != "" {
+				trust, why = trustLead, lead
+			} else if trust != trustConfirmed {
+				lead = why
+			}
+			out = append(out, pivot{target: nt, modules: pivotModules[typ], via: typ + ":" + ent.Value, lead: lead, trust: trust, why: why, source: ent.Source})
 		}
 	}
-	return out, held, skipped
+	return out, held, skipped, e.weakLeads(rep, seen, idx)
+}
+
+// weakLeads lists the domains the run only hinted at (search results, profile website fields, bio links) that nothing else confirms.
+// They are returned so the caller can list them for approval with their source; none is followed on its own.
+func (e *Engine) weakLeads(rep *models.Report, seen map[string]bool, idx map[string]*leadFacts) []weakLead {
+	var keys []string
+	for k, lf := range idx {
+		if strings.HasPrefix(k, models.EntDomain+":") && !lf.strong && !seen[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var out []weakLead
+	for _, k := range keys {
+		lf := idx[k]
+		val := strings.TrimPrefix(k, models.EntDomain+":")
+		if val == strings.ToLower(rep.Target.Domain) {
+			continue
+		}
+		why := "weak lead: only hinted at by " + strings.Join(lf.sources, "; ") + "; nothing confirms it belongs to the person, so it waits for your approval"
+		out = append(out, weakLead{ent: models.Entity{Type: models.EntDomain, Value: val, Source: lf.first}, why: why})
+	}
+	return out
 }
 
 // skippedLead is a lead that is never followed (not offered either), with the reason for the log.
@@ -876,6 +960,9 @@ type skippedLead struct {
 	ent models.Entity
 	why string
 }
+
+// maxWeakOffers caps the weak leads listed for approval in one run.
+const maxWeakOffers = 25
 
 // entityKeys is the set of entities the report mentions, as type:value keys.
 func entityKeys(rep *models.Report) map[string]bool {

@@ -49,7 +49,7 @@ func githubByEmail(ctx context.Context, c *httpx.Client, email string, emit func
 				continue
 			}
 			logins = append(logins, u.Login)
-			ents = append(ents, models.Entity{Type: models.EntUsername, Value: u.Login, Strong: true})
+			ents = append(ents, models.Entity{Type: models.EntUsername, Value: u.Login, Strong: true, Basis: "a GitHub account that publishes exactly this e-mail address"})
 		}
 		if len(logins) > 0 {
 			emit(models.Finding{Source: "GitHub account publishing this e-mail", Category: "email-account",
@@ -96,7 +96,7 @@ func githubByEmail(ctx context.Context, c *httpx.Client, email string, emit func
 		}
 		if it.Author != nil && it.Author.Login != "" && !logins[it.Author.Login] {
 			logins[it.Author.Login] = true
-			ents = append(ents, models.Entity{Type: models.EntUsername, Value: it.Author.Login, Strong: true})
+			ents = append(ents, models.Entity{Type: models.EntUsername, Value: it.Author.Login, Strong: true, Basis: "the GitHub account that authored commits with this e-mail"})
 		}
 		repos = append(repos, it.Repository.FullName)
 	}

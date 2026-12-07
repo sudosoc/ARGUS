@@ -134,7 +134,7 @@ func parseGravatar(h string, body []byte) (models.Finding, bool) {
 		// Gravatar makes a profile slug for every account ("successfulsupernaturally6b1c3cdcc2"). A slug the person chose is a handle;
 		// a generated one is only an address on Gravatar, so it stays a fact of the profile and is not offered as a username.
 		if gen, why := intel.GeneratedHandle(e.PreferredUsername); len(e.PreferredUsername) >= 3 && !gen {
-			ents = append(ents, models.Entity{Type: models.EntUsername, Value: e.PreferredUsername, Strong: true})
+			ents = append(ents, models.Entity{Type: models.EntUsername, Value: e.PreferredUsername, Strong: true}) // no Basis: a slug is the platform's word until another source repeats it
 		} else if gen {
 			d["username note"] = "generated profile slug (" + why + "), not searched as a username"
 		}
@@ -142,13 +142,13 @@ func parseGravatar(h string, body []byte) (models.Finding, bool) {
 		for _, a := range e.Accounts {
 			acc = append(acc, a.Domain+": "+a.Username)
 			if gen, _ := intel.GeneratedHandle(a.Username); len(a.Username) >= 3 && !gen {
-				ents = append(ents, models.Entity{Type: models.EntUsername, Value: a.Username, Strong: a.Verified == "true"})
+				ents = append(ents, models.Entity{Type: models.EntUsername, Value: a.Username, Strong: a.Verified == "true", Basis: map[bool]string{true: "an account Gravatar lists as verified by its owner", false: ""}[a.Verified == "true"]})
 			}
 		}
 		for _, u := range e.URLs {
 			sites = append(sites, u.Value)
 			if dom, ok := intel.NormalizeDomain(u.Value); ok && !strings.Contains(dom, "gravatar.com") {
-				ents = append(ents, models.Entity{Type: models.EntDomain, Value: dom, Strong: true})
+				ents = append(ents, models.Entity{Type: models.EntDomain, Value: dom, Strong: true, Basis: "a website the person listed on their Gravatar profile"})
 			}
 		}
 		put("linked accounts", strings.Join(acc, ", "))

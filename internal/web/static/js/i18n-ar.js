@@ -924,6 +924,7 @@
 "Automatic discovery": "الاكتشاف التلقائي",
 "follows confirmed leads as long as they keep producing evidence; unconfirmed ones wait for your approval; every step is logged": "يتتبع الخيوط المؤكدة طالما بتطلّع أدلة جديدة؛ وغير المؤكدة تستنى موافقتك؛ وكل خطوة بتتسجّل",
 "Skipped": "اتخطّى",
+"Source: ": "المصدر: ",
 "Hits reported by outside tools": "نتائج جاية من أدوات خارجية",
 "hits reported": "نتيجة مُبلَّغ عنها",
 "verified by ARGUS": "اتأكدت بواسطة ARGUS",

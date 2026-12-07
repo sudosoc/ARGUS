@@ -77,10 +77,10 @@ func followLinks(ctx context.Context, c *httpx.Client, f *models.Finding, sp spe
 			}
 			f.Record.Websites = append(f.Record.Websites, l)
 			// What a verified site declares is worth following: its domain, and the handles of its accounts.
-			f.Entities = append(f.Entities, models.Entity{Type: models.EntDomain, Value: h, Strong: true})
+			f.Entities = append(f.Entities, models.Entity{Type: models.EntDomain, Value: h, Strong: true, Basis: "a bio site that links back to the profile"})
 			for _, p := range extract.Social(all) {
 				if p.Handle != "" {
-					f.Entities = append(f.Entities, models.Entity{Type: models.EntUsername, Value: p.Handle, Strong: true})
+					f.Entities = append(f.Entities, models.Entity{Type: models.EntUsername, Value: p.Handle, Strong: true, Basis: "an account listed on a bio site that links back to the profile"})
 				}
 			}
 		} else {
