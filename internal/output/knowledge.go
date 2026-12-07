@@ -119,7 +119,7 @@ func writeMarkdown(w io.Writer, r *models.Report) error {
 			fmt.Fprintf(&b, "- ⚠ %s\n", r.Geo.Conflict)
 		}
 		if tz := r.Geo.TZ; tz != nil {
-			fmt.Fprintf(&b, "- time zone from activity: %s (%.0f%% confidence, %d events)\n", tz.Label, tz.Confidence*100, tz.Events)
+			fmt.Fprintf(&b, "- time zone from activity: %s (%.0f%% confidence, %d events)\n", tz.Shown(), tz.Confidence*100, tz.Events)
 		}
 		b.WriteString("\n")
 	}

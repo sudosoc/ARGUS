@@ -60,8 +60,14 @@
     if ((p.expertise || []).length) page.append(K.panel("Skills and interests", "code", K.bars(p.expertise.map((x) => [x.label, x.n, x.note || ""]))));
     if (p.schedule) {
       const s = p.schedule;
-      const rows = [["Time zone", s.zone_range && s.zone_range !== s.zone ? s.zone + " (range " + s.zone_range + ")" : s.zone], ["Quietest hours (probably asleep)", String(s.sleep_from).padStart(2, "0") + ":00 – " + String(s.sleep_to).padStart(2, "0") + ":00 local"], ["Most active hour", String(s.peak_hour).padStart(2, "0") + ":00 local"],
-        ["Night activity (22:00–05:00)", pct(s.night_share) + "%"], ...(s.quiet_days ? [["Quietest days", s.quiet_days + " (" + pct(s.quiet_share) + "% of activity)"]] : []), ["Based on", UI.n(s.events) + " public events"]];
+      const hh = (h) => String(((h % 24) + 24) % 24).padStart(2, "0") + ":00";
+      // a wide time zone range names no local clock: hours are given in UTC, which assumes nothing
+      const utc = (h) => hh(h - (s.utc_offset || 0));
+      const zone = s.zone_range && s.zone_range !== s.zone ? s.zone + " (range " + s.zone_range + ")" : s.zone;
+      const rows = s.wide
+        ? [["Time zone", zone + ": not narrow enough to name one"], ["Quietest hours", utc(s.sleep_from) + " – " + utc(s.sleep_to) + " UTC"], ["Most active hour", utc(s.peak_hour) + " UTC"], ["Based on", UI.n(s.events) + " public events"]]
+        : [["Time zone", zone], ["Quietest hours (probably asleep)", hh(s.sleep_from) + " – " + hh(s.sleep_to) + " local"], ["Most active hour", hh(s.peak_hour) + " local"],
+          ["Night activity (22:00–05:00)", pct(s.night_share) + "%"], ...(s.quiet_days ? [["Quietest days", s.quiet_days + " (" + pct(s.quiet_share) + "% of activity)"]] : []), ["Based on", UI.n(s.events) + " public events"]];
       page.append(K.panel("Daily rhythm", "clock", K.kv(Object.fromEntries(rows)), K.hint("The person is " + s.pattern + ".")));
     }
     if ((p.habits || []).length) page.append(K.panel("Habits seen", "check", list(p.habits)));

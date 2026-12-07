@@ -388,6 +388,20 @@ type TZEstimate struct {
 	Grid       [7][24]int `json:"grid_utc"`              // weekday (Mon=0) x UTC hour
 	Regions    []string   `json:"regions,omitempty"`
 	Sources    []string   `json:"sources,omitempty"`
+	Wide       bool       `json:"wide,omitempty"`   // the range is wider than 3 hours: no single offset is stated as the time zone
+	Narrow     string     `json:"narrow,omitempty"` // what would narrow it
+}
+
+// MaxPointRange is the widest range (hours, Hi minus Lo) for which one offset may be named as the time zone.
+const MaxPointRange = 3.0
+
+// Shown is how the estimate is named in a headline, a finding or an export: the single offset only when the range is narrow,
+// otherwise the range. The midpoint of a wide range is an arbitrary pick, never a statement.
+func (t TZEstimate) Shown() string {
+	if t.Wide && t.Range != "" {
+		return t.Range
+	}
+	return t.Label
 }
 
 // GeoSummary is the location analysis of a report.
@@ -406,13 +420,27 @@ type GeoSummary struct {
 
 // CommitTZ is the local UTC offset a git client wrote into the author dates of the account's own public commits.
 type CommitTZ struct {
-	Label   string   `json:"label"`   // "UTC+02:00"
-	Offset  float64  `json:"offset"`  // hours
-	Share   float64  `json:"share"`   // of the commits read
-	Commits int      `json:"commits"` // read
-	Detail  string   `json:"detail"`  // every offset seen, with counts
-	Fit     string   `json:"fit,omitempty"`
-	Sources []string `json:"sources,omitempty"`
+	Label      string         `json:"label"`   // "UTC+02:00" when one offset is chosen (Point), else a description of the mix
+	Offset     float64        `json:"offset"`  // hours; meaningful only when Point
+	Share      float64        `json:"share"`   // of the commits read, for the chosen offset
+	Commits    int            `json:"commits"` // read
+	Detail     string         `json:"detail"`  // every offset seen, with counts
+	Fit        string         `json:"fit,omitempty"`
+	Sources    []string       `json:"sources,omitempty"`
+	Point      bool           `json:"point"`              // one offset is stated; false when the commits disagree with the activity range or with each other
+	Confidence float64        `json:"confidence"`         // raised when the offset lies inside the activity range, lowered when every offset lies outside it
+	Distinct   int            `json:"distinct,omitempty"` // how many different offsets the commits carry
+	Offsets    []CommitOffset `json:"offsets,omitempty"`  // every offset with its count and share
+	Conflict   string         `json:"conflict,omitempty"` // when the commits and the activity hours disagree: the possible explanations, not a verdict
+}
+
+// CommitOffset is one UTC offset seen in commit author dates.
+type CommitOffset struct {
+	Label   string  `json:"label"`
+	Offset  float64 `json:"offset"`
+	Commits int     `json:"commits"`
+	Share   float64 `json:"share"`
+	Inside  bool    `json:"inside,omitempty"` // lies inside the range the activity hours allow
 }
 
 // TimelineEvent is one dated fact.

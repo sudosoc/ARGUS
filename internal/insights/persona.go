@@ -354,7 +354,7 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 	}
 	weekSample := geo.Sample{Events: tz.Events, ActiveDays: tz.ActiveDays, SpanDays: tz.SpanDays}
 	weekOK := weekSample.WeekReason() == ""
-	s := &models.Schedule{UTCOffset: tz.Offset, Zone: tz.Label, ZoneRange: tz.Range, SleepFrom: best, SleepTo: (best + 6) % 24, PeakHour: peak, Events: tz.Events}
+	s := &models.Schedule{UTCOffset: tz.Offset, Zone: tz.Shown(), Wide: tz.Wide, ZoneRange: tz.Range, SleepFrom: best, SleepTo: (best + 6) % 24, PeakHour: peak, Events: tz.Events}
 	if tz.Events > 0 {
 		s.NightShare = float64(int(float64(night)/float64(tz.Events)*100)) / 100
 	}
@@ -389,7 +389,11 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 		pat = append(pat, "quieter on "+s.QuietDays)
 	}
 	if tz.Range != "" && tz.Lo != tz.Hi {
-		pat = append(pat, "time zone uncertain ("+tz.Range+"): hours are shown for "+tz.Label)
+		if tz.Wide {
+			pat = append(pat, "time zone not known ("+tz.Range+"): hours are given in UTC, no local clock time is claimed")
+		} else {
+			pat = append(pat, "time zone uncertain ("+tz.Range+"): hours are shown for "+tz.Label)
+		}
 	}
 	if len(pat) == 0 {
 		pat = append(pat, "no strong daily pattern")

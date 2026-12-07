@@ -7,6 +7,21 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "No single offset is stated": "مفيش فرق توقيت واحد متحدد",
+  "Commit dates do not agree with the activity hours (see Location).": "تواريخ الـ commits مش متفقة مع ساعات النشاط (شوف الموقع).",
+  "Time zone from activity hours: {} (too wide to name one time zone)": "المنطقة الزمنية من ساعات النشاط: {} (واسعة أوي ومينفعش نحدد منطقة واحدة)",
+  "{}: not narrow enough to name one": "{}: مش ضيقة كفاية عشان نحدد منطقة واحدة",
+  "The quietest hours are {} UTC, which fit every offset in the range, depending on when the person sleeps. No single time zone is stated. What would narrow it: {}.": "أهدأ الساعات {} UTC، وبتناسب كل فرق توقيت في النطاق حسب وقت نوم الشخص. مفيش منطقة زمنية واحدة متحددة. اللي يضيّق النطاق: {}.",
+  "{} distinct offset(s): {}": "{} فرق توقيت مختلف: {}",
+  "Local time, ASSUMING {} (the range {} is too wide to know) \u00b7 switch to UTC": "التوقيت المحلي بافتراض {} (النطاق {} واسع أوي عشان نعرف) · غيّر لـ UTC",
+  "{} events on {} days over {} days. The estimate assumes a normal sleep pattern; the range is too wide to name one time zone. What would narrow it: {}.": "{} حدث على {} يوم خلال {} يوم. التقدير بيفترض نوم عادي؛ النطاق واسع أوي ومينفعش نحدد منطقة واحدة. اللي يضيّق النطاق: {}.",
+  "{} events on {} days over {} days. The estimate assumes a normal sleep pattern; the range is too wide to name one time zone.": "{} حدث على {} يوم خلال {} يوم. التقدير بيفترض نوم عادي؛ النطاق واسع أوي ومينفعش نحدد منطقة واحدة.",
+  "Quietest hours": "أهدأ ساعات",
+  "looks like an organisation": "شكله منظمة",
+  "It is kept as an account that exists and is not linked to any person.": "محفوظ كحساب موجود ومش مربوط بأي شخص.",
+  "Name from: {}, commit author line": "الاسم من: {}، سطر مؤلف الـ commit",
+  "Name from: {}, self-reported": "الاسم من: {}، ذكره صاحب الحساب بنفسه",
+  "Name from: {} ({})": "الاسم من: {} ({})",
   "ok": "سليم",
   "blocked": "محجوب",
   "not selected": "لم يُختر",

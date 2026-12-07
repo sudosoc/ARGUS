@@ -20,8 +20,10 @@
     render(page, M) {
       const list = M.pick({ mods: ["activity"] });
       if (M.tz) {
-        page.append(K.stats([[M.tz.label, "estimated time zone", { lead: true }], [UI.pct(M.tz.confidence) + "%", "confidence"], [M.tz.events, "public events read"], [(M.tz.regions || []).slice(0, 2).join(", ") || "—", "likely regions"]]));
-        if (M.tz.span_days) page.append(K.hint(M.tz.events + " events on " + M.tz.active_days + " days over " + M.tz.span_days + " days. The estimate is good to about an hour or two and assumes a normal sleep pattern."));
+        page.append(K.stats([[M.tz.wide && M.tz.range ? M.tz.range : M.tz.label, "estimated time zone", { lead: true }], [UI.pct(M.tz.confidence) + "%", "confidence"], [M.tz.events, "public events read"], [(M.tz.regions || []).slice(0, 2).join(", ") || "—", "likely regions"]]));
+        if (M.tz.span_days) page.append(K.hint(M.tz.events + " events on " + M.tz.active_days + " days over " + M.tz.span_days + " days. " + (M.tz.wide
+          ? "The estimate assumes a normal sleep pattern; the range is too wide to name one time zone." + (M.tz.narrow ? " What would narrow it: " + M.tz.narrow + "." : "")
+          : "The estimate is good to about an hour or two and assumes a normal sleep pattern.")));
         const h = UI.heatmap(M.tz); if (h) page.append(K.panel("Weekday × hour", "clock", h));
         const hc = UI.hoursChart(M.tz); if (hc) page.append(K.panel("By hour", "pulse", hc));
       }

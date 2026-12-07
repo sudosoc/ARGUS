@@ -74,8 +74,10 @@
     }
     // timezone band: the estimated offset is a vertical strip 15 degrees wide
     if (geo.timezone) {
-      const c = geo.timezone.utc_offset * 15;
-      g.fillStyle = strong; g.globalAlpha = 0.12; g.fillRect(X(c - 7.5), 0, X(c + 7.5) - X(c - 7.5), H); g.globalAlpha = 1;
+      const tzz = geo.timezone;
+      // a wide range shades every offset it allows; a single offset shades one 15-degree strip
+      const a = (tzz.wide ? (tzz.range_lo || 0) : tzz.utc_offset) * 15 - 7.5, b = (tzz.wide ? (tzz.range_hi || 0) : tzz.utc_offset) * 15 + 7.5;
+      g.fillStyle = strong; g.globalAlpha = 0.12; g.fillRect(X(a), 0, X(b) - X(a), H); g.globalAlpha = 1;
     }
     for (const p of geo.points || []) mark(g, kind(p.kind)[0], X(p.lon), Y(p.lat), 4 + p.weight * 6, text, text, 1.4);
     const top = (geo.clusters || [])[0];
@@ -212,16 +214,17 @@
     if (geo.commit_timezone) {
       const c = geo.commit_timezone;
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from commit dates"),
-        el("p", {}, el("b", { text: c.label }), ` · ${UI.n(c.commits)} commits · ${Math.round(c.share * 100)}% of them`),
-        el("p", { class: "muted", text: "Offsets seen: " + c.detail }),
+        el("p", {}, el("b", { text: c.point ? c.label : "No single offset is stated" }), c.point ? ` · ${UI.n(c.commits)} commits · ${Math.round(c.share * 100)}% of them` : ` · ${UI.n(c.commits)} commits`, ` · confidence ${Math.round((c.confidence || 0) * 100)}%`),
+        el("p", { class: "muted", text: `${c.distinct || (c.offsets || []).length} distinct offset(s): ` + ((c.offsets || []).map((o) => `${o.label} ${o.commits} (${Math.round(o.share * 100)}%)${o.inside ? " inside the activity range" : ""}`).join("; ") || c.detail) }),
+        c.conflict ? el("p", { class: "hint", text: c.conflict }) : null,
         c.fit ? el("p", { class: "muted", text: "Compared with the other evidence: " + c.fit }) : null,
         el("p", { class: "hint", text: "Git writes the author's local UTC offset into each commit. It shows the clock setting of the author's machine on those days: a time zone clue, not an address. It changes with travel and daylight saving time." })));
     }
     if (geo.timezone) {
       const tz = geo.timezone;
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
-        el("p", {}, el("b", { text: tz.range && tz.range !== tz.label ? tz.range : tz.label }), ` · confidence ${Math.round(tz.confidence * 100)}% · ${UI.n(tz.events)} public events (${(tz.sources || []).join(", ")})`),
-        tz.range && tz.range !== tz.label ? el("p", { class: "muted", text: `${tz.label} if the person sleeps around 03:30 local; the quietest hours are ${tz.quiet_utc} UTC, which fit every offset in the range, depending on when they sleep.` }) : null,
+        el("p", {}, el("b", { text: tz.wide || (tz.range && tz.range !== tz.label) ? tz.range : tz.label }), ` · confidence ${Math.round(tz.confidence * 100)}% · ${UI.n(tz.events)} public events (${(tz.sources || []).join(", ")})`),
+        tz.range && tz.range !== tz.label ? el("p", { class: "muted", text: tz.wide ? `The quietest hours are ${tz.quiet_utc} UTC, which fit every offset in the range, depending on when the person sleeps. No single time zone is stated. What would narrow it: ${tz.narrow}.` : `${tz.label} if the person sleeps around 03:30 local; the quietest hours are ${tz.quiet_utc} UTC, which fit every offset in the range, depending on when they sleep.` }) : null,
         tz.fit ? el("p", { class: "muted", text: "Compared with the location evidence: " + tz.fit }) : null,
         tz.span_days ? el("p", { class: "muted", text: `${UI.n(tz.events)} events on ${tz.active_days} days over ${tz.span_days} days` }) : null,
         el("p", { class: "muted", text: "Typical places: " + ((tz.regions || []).join("; ") || "—") }),

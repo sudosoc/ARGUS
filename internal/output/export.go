@@ -213,7 +213,7 @@ func writeTXT(w io.Writer, r *models.Report) error {
 			fmt.Fprintf(&b, "  conflict    : %s\n", g.Conflict)
 		}
 		if g.TZ != nil {
-			fmt.Fprintf(&b, "  timezone    : %s (confidence %.0f%%, %d events)\n", g.TZ.Label, g.TZ.Confidence*100, g.TZ.Events)
+			fmt.Fprintf(&b, "  timezone    : %s (confidence %.0f%%, %d events)\n", g.TZ.Shown(), g.TZ.Confidence*100, g.TZ.Events)
 		}
 		for _, p := range g.Points {
 			fmt.Fprintf(&b, "  - [%s/%s] %s -> %.4f,%.4f  (trust %.0f%%)  %s\n", p.Kind, p.Precision, p.Label, p.Lat, p.Lon, p.Weight*100, strings.Join(p.Sources, "; "))

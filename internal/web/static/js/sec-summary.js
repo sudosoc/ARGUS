@@ -39,6 +39,14 @@
     }
     const I = INS(M);
 
+    // where the best match's name was read, in the words a reader needs: self-reported, page title, commit author, or borrowed
+    const nameFrom = (n) => {
+      const src = (n.sources || []).join(", ") || "unknown";
+      let t = "Name from: " + src;
+      if (n.kind === "commit") t = "Name from: " + src + ", commit author line";
+      else if (n.self) t = "Name from: " + src + ", self-reported";
+      return n.note ? t + " (" + n.note + ")" : t;
+    };
     // ---- best match
     const best = M.primary || (M.ids || []).find((i) => !i.weak) || null;
     if (best) {
@@ -49,7 +57,7 @@
       page.append(K.panel("Best match", "id",
         el("div", { class: "sum-hero" }, el("b", { class: "sum-name", text: best.label || "Unnamed profile" }),
           el("span", { class: "tag" + (level && level !== "strong" ? " bad" : ""), text: `${pct(best.score)}% match to what you gave` })),
-        (best.names || [])[0] ? el("p", { class: "hint", text: "Name from: " + ((best.names[0].sources || []).join(", ") || "unknown") }) : el("p", { class: "hint", text: "No public source of this person states a name." }),
+        (best.names || [])[0] ? el("p", { class: "hint", text: nameFrom(best.names[0]) }) : el("p", { class: "hint", text: "No public source of this person states a name." }),
         why.length ? el("ul", { class: "difflist" }, ...why.map((w) => el("li", { text: w }))) : null,
         (M.rep && M.rep.ambiguity) ? K.hint(M.rep.ambiguity) : null,
         el("p", { class: "hint", text: "This is how well the person fits your input. It is not proof of identity, and each account below has its own score." }),
@@ -96,8 +104,8 @@
     if (g && (g.consensus || g.timezone || g.commit_timezone)) {
       const lines = [];
       if (g.consensus) lines.push(el("p", {}, el("b", { text: g.consensus }), g.clusters && g.clusters[0] ? el("span", { class: "muted", text: `  ${pct(g.clusters[0].score)}% support` }) : null));
-      if (g.timezone) lines.push(el("p", { class: "muted", text: `Time zone from activity hours: ${g.timezone.range || g.timezone.label}` }));
-      if (g.commit_timezone) lines.push(el("p", { class: "muted", text: `Time zone from commit dates: ${g.commit_timezone.label}` }));
+      if (g.timezone) lines.push(el("p", { class: "muted", text: `Time zone from activity hours: ${g.timezone.wide || !g.timezone.label ? g.timezone.range : (g.timezone.range || g.timezone.label)}` + (g.timezone.wide ? " (too wide to name one time zone)" : "") }));
+      if (g.commit_timezone) lines.push(el("p", { class: "muted", text: g.commit_timezone.point ? `Time zone from commit dates: ${g.commit_timezone.label}` : "Commit dates do not agree with the activity hours (see Location)." }));
       if (g.conflict) lines.push(K.hint(g.conflict));
       page.append(K.panel("Where", "map", ...lines, link("Open location", "location", "geo")));
     }
