@@ -158,7 +158,9 @@
     tbl.append(tb);
     const capBtn = UI.btn("Collector capabilities", { cls: "sm", icon: "list" });
     capBtn.addEventListener("click", () => UI.showCapabilities());
-    body.append(head, note, capBtn, el("div", { class: "tablewrap" }, tbl));
+    const stBtn = UI.btn("Run self-test", { cls: "sm", icon: "pulse" });
+    stBtn.addEventListener("click", () => UI.showSelfTest());
+    body.append(head, note, el("div", { class: "row" }, capBtn, stBtn), el("div", { class: "tablewrap" }, tbl));
     const rows = [];
     const draw = (finished) => {
       const down = rows.filter((r) => !r.ok).length;
@@ -191,6 +193,50 @@
       draw(true);
     } catch (e) {
       if (!rows.length) body.replaceChildren(UI.emptyState("alert", "Status check failed", e.message));
+      else draw(true);
+    }
+  };
+
+  // Runs each collector against a well-known public account or domain and shows pass / nothing / blocked / error per collector.
+  UI.showSelfTest = async function showSelfTest() {
+    const body = UI.openDrawer("Self-test", "each collector against a known public account");
+    const head = el("div", { class: "dhead" }, el("b", { class: "num", text: "Running…" }));
+    body.append(head, el("p", { class: "hint", text: "Reads only public pages of well-known accounts and domains (octocat, telegram, example.org, 1.1.1.1). It signs in nowhere and runs no collector that copies content. Pass: the collector returned what it should. Nothing: it answered but found nothing. Blocked: checks failed (the causes are listed). A failure here means this machine or network cannot use that collector, not that the person you search has no data." }));
+    const tbl = el("table", { class: "ctable" }, el("thead", {}, el("tr", {}, ...["Result", "Collector", "Known subject", "Expected", "Found", "Why"].map((h) => el("th", { scope: "col", text: h })))));
+    const tb = el("tbody");
+    tbl.append(tb);
+    body.append(el("div", { class: "tablewrap" }, tbl));
+    const rows = [];
+    const LABEL = { pass: ["Pass", "ok"], empty: ["Nothing found", "mod"], blocked: ["Blocked", "bad"], error: ["Error", "bad"] };
+    const draw = (finished) => {
+      const ok = rows.filter((r) => r.status === "pass").length;
+      head.replaceChildren(el("b", { class: "num", text: `${ok}/${rows.length} pass` }), el("span", { class: "muted", text: finished ? "finished" : "running…" }));
+      tb.replaceChildren(...[...rows].sort((a, b) => (a.status === "pass") - (b.status === "pass") || a.module.localeCompare(b.module)).map((r) => {
+        const [lbl, cls] = LABEL[r.status] || [r.status, ""];
+        return el("tr", {}, el("td", {}, el("span", { class: "tag " + cls, text: lbl })), el("td", { class: "mono", text: r.module }), el("td", { text: r.subject }),
+          el("td", { class: "muted", text: r.want }), el("td", { class: "r num", text: UI.n(r.found) }), el("td", { class: "muted", text: r.error || r.causes || (r.status === "pass" ? "" : "no answer and no error") }));
+      }));
+    };
+    try {
+      const resp = await fetch("/api/selftest", { method: "POST", credentials: "same-origin", headers: { "X-Requested-With": "argus" } });
+      if (!resp.ok || !resp.body) throw new Error("HTTP " + resp.status);
+      const rd = resp.body.getReader(), dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (line) { try { rows.push(JSON.parse(line)); } catch (e) { /* partial line */ } }
+        }
+        draw(false);
+      }
+      draw(true);
+    } catch (e) {
+      if (!rows.length) body.replaceChildren(UI.emptyState("alert", "Self-test failed", e.message));
       else draw(true);
     }
   };

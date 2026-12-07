@@ -44,6 +44,7 @@ import (
 	"github.com/sudosoc/argus/internal/modules/social"
 	"github.com/sudosoc/argus/internal/output"
 	"github.com/sudosoc/argus/internal/plan"
+	"github.com/sudosoc/argus/internal/selftest"
 	"github.com/sudosoc/argus/internal/sensitive"
 	"github.com/sudosoc/argus/internal/settings"
 )
@@ -66,19 +67,20 @@ type Config struct {
 
 // Server is the web UI server.
 type Server struct {
-	cfg      Config
-	token    string
-	mgr      *manager
-	cases    *caseStore
-	modules  []moduleInfo
-	siteCnt  int
-	tiers    map[string]int // username sites per strength level: quick, core, extended, wide, all
-	loopback bool
-	handler  http.Handler
-	img      *httpx.Client // fetches profile pictures for the image proxy
-	imgSlots chan struct{} // bounds how many pictures are fetched at once
-	imgFail  failures
-	settings *settings.Store
+	cfg         Config
+	token       string
+	mgr         *manager
+	cases       *caseStore
+	modules     []moduleInfo
+	siteCnt     int
+	tiers       map[string]int // username sites per strength level: quick, core, extended, wide, all
+	loopback    bool
+	handler     http.Handler
+	img         *httpx.Client // fetches profile pictures for the image proxy
+	imgSlots    chan struct{} // bounds how many pictures are fetched at once
+	imgFail     failures
+	settings    *settings.Store
+	selftestRun selftest.Runner // replaced in tests; the real runner builds one engine per collector
 }
 
 type moduleInfo struct {
@@ -163,6 +165,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	mux.HandleFunc("GET /api/scans", s.handleList)
 	mux.HandleFunc("POST /api/scans", s.handleStart)
 	mux.HandleFunc("POST /api/plan", s.handlePlan)
+	mux.HandleFunc("POST /api/selftest", s.handleSelfTest)
 	mux.HandleFunc("GET /api/scans/{id}", s.handleGet)
 	mux.HandleFunc("POST /api/scans/{id}/cancel", s.handleCancel)
 	mux.HandleFunc("GET /api/scans/{id}/compare", s.handleCompare)

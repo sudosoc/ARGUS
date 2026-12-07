@@ -340,3 +340,32 @@ func TestCapabilitiesAreGeneratedFromTheRegistry(t *testing.T) {
 		}
 	}
 }
+
+func TestSelfTestStreamsOneResultPerCollector(t *testing.T) {
+	ts, srv := newTestServerWith(t)
+	srv.selftestRun = func(_ context.Context, module string, _ models.Target) (*models.Report, error) {
+		return &models.Report{Findings: []models.Finding{{Module: module, Source: "GitHub profile", Status: models.StatusFound}}}, nil
+	}
+	if r := do(t, "POST", ts.URL+"/api/selftest", "", map[string]string{"Cookie": cookieName + "=" + testToken}); r.StatusCode != 403 && r.StatusCode != 400 {
+		t.Errorf("a POST without the CSRF header must be refused, got %d", r.StatusCode)
+	}
+	r := do(t, "POST", ts.URL+"/api/selftest", "", authed())
+	if r.StatusCode != 200 {
+		t.Fatalf("selftest: %d", r.StatusCode)
+	}
+	dec := json.NewDecoder(r.Body)
+	n, pass := 0, 0
+	for dec.More() {
+		var res struct{ Module, Status string }
+		if err := dec.Decode(&res); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		if res.Status == "pass" {
+			pass++
+		}
+	}
+	if n < 8 || pass == 0 {
+		t.Errorf("results %d, passes %d", n, pass)
+	}
+}
