@@ -4,7 +4,6 @@
 package engine
 
 import (
-
 	"github.com/sudosoc/argus/internal/models"
 )
 

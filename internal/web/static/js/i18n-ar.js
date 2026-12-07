@@ -7,6 +7,16 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "Certificate errors by host": "أخطاء الشهادات حسب الخادم",
+  "Failed checks": "فحوصات فاشلة",
+  "Why": "السبب",
+  "Server misconfigured (no intermediate certificate)": "خادم مُعدّ بشكل خاطئ (لا يرسل الشهادة الوسيطة)",
+  "Self-signed": "موقّعة ذاتيًا",
+  "Untrusted chain": "سلسلة غير موثوقة",
+  "Expired": "منتهية",
+  "Certificate for another name": "شهادة لاسم آخر",
+  "Chain verifies now": "السلسلة سليمة الآن",
+  "Could not be probed": "تعذّر فحصه",
   "Belongs to the subject {}%": "تخص الشخص المبحوث عنه {}%",
   "Not linked to any resolved person": "غير مرتبط بأي شخص تم تحديده",
   "Confidence says the page exists; this says whether it is the subject's": "الثقة تقول إن الصفحة موجودة؛ هذا يقول هل هي للشخص المبحوث عنه",

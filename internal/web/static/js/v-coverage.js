@@ -165,6 +165,10 @@
       row("Not readable by design", (c) => BY_DESIGN.has(c), "The site refuses automated readers. ARGUS does not get past bot checks, sign-in walls or 403 pages: open these by hand.");
       row("Dead definitions", (c) => c === "dead_definition", "The site's domain no longer exists; after two confirmed runs the definition is switched off.");
       if (byCause.tls) gp.append(el("p", { class: "hint", text: "Certificate errors are shown with their reason below. ARGUS never turns certificate checking off to get past them: the site's certificate is wrong, expired or not trusted." }));
+      if ((rep.tls_hosts || []).length) {
+        const CLS = { server_misconfigured: "Server misconfigured (no intermediate certificate)", self_signed: "Self-signed", untrusted_chain: "Untrusted chain", expired: "Expired", wrong_name: "Certificate for another name", verifies: "Chain verifies now", unreachable: "Could not be probed", other: "Other" };
+        gp.append(el("h4", { text: "Certificate errors by host" }), UI.kit.table(["Host", "Failed checks", "Why"], rep.tls_hosts.map((h) => [h.host, UI.n(h.count), (CLS[h.class] || h.class) + (h.detail ? ": " + h.detail : "")])));
+      }
       if (byCause.dns) gp.append(el("p", { class: "hint", text: "Sites whose name did not resolve may no longer exist: their definitions can be dead. Run argus -selftest-sites to switch dead ones off." }));
       // only username-site checks that failed for a passing reason can be re-run on their own
       const sites = [...new Set(fails.filter((f) => f.module === "social" && TRANSIENT.has(causeOf(f))).map((f) => f.source))];

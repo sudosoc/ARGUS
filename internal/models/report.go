@@ -100,6 +100,7 @@ type Report struct {
 	Geo          *GeoSummary       `json:"geo,omitempty"`   // where the subject probably is, with evidence
 	ManualLeads  []Lead            `json:"manual_leads,omitempty"`
 	Failures     []Failure         `json:"failures,omitempty"`
+	TLSHosts     []TLSHost         `json:"tls_hosts,omitempty"` // the hosts that failed certificate verification most often, each diagnosed once (never read over a relaxed connection)
 	Coverage     *Coverage         `json:"coverage,omitempty"`  // how many checks gave no answer, split into by-design walls, dead definitions and real failures
 	ToolRuns     []ToolRun         `json:"tool_runs,omitempty"` // the complete, unparsed output of every external tool and raw check list
 	Settings     map[string]string `json:"settings,omitempty"`  // how the run was configured, for reproducibility
@@ -164,6 +165,15 @@ type Failure struct {
 	Via    string `json:"via,omitempty"`
 	Cause  string `json:"cause,omitempty"`  // what stopped the check (see CauseOf), so gaps can be grouped and the transient ones retried
 	Detail string `json:"detail,omitempty"` // a finer reason where one is known (for a TLS error: expired, wrong name, untrusted chain…)
+}
+
+// TLSHost is one host whose certificate was refused, with the diagnosis of why (see package tlsdiag).
+type TLSHost struct {
+	Host   string `json:"host"`
+	Count  int    `json:"count"` // failed checks that named this host
+	Class  string `json:"class"` // server_misconfigured | self_signed | untrusted_chain | expired | wrong_name | verifies | unreachable | other
+	Detail string `json:"detail"`
+	Issuer string `json:"issuer,omitempty"`
 }
 
 // Coverage counts how many checks ended without an answer, and why, so a wall the site put up on purpose is not mixed with a failure.

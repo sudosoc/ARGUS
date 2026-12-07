@@ -66,3 +66,13 @@ Each finding carries a confidence. Rules of thumb: ≥ 80 % is official/cross-ch
 ## Source status
 
 *Source status* asks each public service once (no retry, 8 seconds each, 16 at a time) and lists the answers as they arrive (`GET /api/health?stream=1`, one JSON line per service), so a slow service no longer holds back the page. The badge with the number of coverage gaps in the run strip opens *Collection coverage*. A saved or stopped case counts a collector as finished when its report lists it as run.
+
+## Certificate errors by host
+
+Every certificate failure stays a failure: ARGUS never turns verification off to read a page. After a run, the ten hosts with the most
+certificate failures are diagnosed once each (`internal/tlsdiag`): a handshake that sends no request, followed by verification against the
+system roots. The result is shown under Evidence > Collection coverage as "Certificate errors by host" with one of: *server misconfigured*
+(the server does not send its intermediate certificate; the chain verifies once the issuer is fetched from the certificate's own AIA
+address, which is a fault of the server and what browsers silently repair), *self-signed*, *untrusted chain*, *expired*, *certificate for
+another name*, *chain verifies now* (the failure was transient) or *could not be probed*. Fixture-tested with a local CA, intermediate and
+leaf; not yet checked against the real hosts of a run.

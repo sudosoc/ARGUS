@@ -29,6 +29,7 @@ import (
 	"github.com/sudosoc/argus/internal/plan"
 	"github.com/sudosoc/argus/internal/pool"
 	"github.com/sudosoc/argus/internal/scanner"
+	"github.com/sudosoc/argus/internal/tlsdiag"
 )
 
 const (
@@ -96,10 +97,11 @@ type Enricher struct {
 
 // Engine wires scanners, the HTTP client and the worker pool together.
 type Engine struct {
-	cfg       Config
-	http      *httpx.Client
-	scanners  []scanner.Scanner
-	enrichers []Enricher
+	cfg         Config
+	http        *httpx.Client
+	tlsDiagnose func(context.Context, string) tlsdiag.Result // nil: tlsdiag.Diagnose; set by tests
+	scanners    []scanner.Scanner
+	enrichers   []Enricher
 
 	// Optional live hooks, called from internal goroutines (must be
 	// concurrency-safe). Set before Run.
@@ -372,6 +374,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	rep.Entities = collectEntities(rep) // the accounts and links found since the first pass
 	rep.Insights = insights.Build(rep)
 	rep.ManualLeads = leads.Build(rep.Target)
+	e.tlsStage(ctx, rep)
 	checks := 0
 	for _, m := range rep.Modules {
 		checks += m.Checked
