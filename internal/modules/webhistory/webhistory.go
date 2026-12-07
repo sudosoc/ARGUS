@@ -140,6 +140,16 @@ func spans(shots map[string]map[string][]string) []idSpan {
 
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
 	domain, _ := intel.NormalizeDomain(t.Domain)
+	// the removed/changed-page listing and the Common Crawl index run beside the tracking-ID history; each states its own failure by saying nothing
+	var extra sync.WaitGroup
+	for _, job := range []func(context.Context, *httpx.Client, string, func(models.Finding)){archiveChanges, commonCrawl} {
+		extra.Add(1)
+		if err := d.Pool.Submit(ctx, func() { defer extra.Done(); job(ctx, d.HTTP, domain, emit) }); err != nil {
+			extra.Done()
+			break
+		}
+	}
+	defer extra.Wait()
 	resp, err := d.HTTP.Do(ctx, httpx.Request{
 		URL:     base + "/cdx/search/cdx?url=" + domain + "&output=json&fl=timestamp,statuscode&filter=statuscode:200&collapse=timestamp:6&limit=600",
 		Timeout: 60 * time.Second, MaxBody: 4 << 20,

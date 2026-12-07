@@ -94,7 +94,7 @@ var meta = map[string]Meta{
 	"sitefiles":   {"People a site publishes about itself", []string{"domain"}, "the site itself", "light"},
 	"docmeta":     {"Author and software hidden in published documents", []string{"domain"}, "the site itself", "medium"},
 	"lookalike":   {"Look-alike domains that exist", []string{"domain"}, "DNS", "heavy"},
-	"webhistory":  {"Old versions and tracking IDs of a site", []string{"domain"}, "web archives", "medium"},
+	"webhistory":  {"Old versions, removed pages and tracking IDs of a site", []string{"domain"}, "the Internet Archive and the Common Crawl index", "medium"},
 	"dorks":       {"What search engines show for these details", []string{"name", "email", "username", "phone", "domain"}, "web search engines", "medium"},
 	"syswrap":     {"Output of external tools you have installed", []string{"domain", "username"}, "whatever the installed tools contact", "medium"},
 	"secretscan":  {"Check the typed GitHub user's own public repositories for passwords and keys published by mistake", []string{"username"}, "github.com (a shallow clone of at most 5 of their repositories, scanned locally with gitleaks; secrets are redacted and never stored)", "heavy"},
