@@ -88,7 +88,7 @@ type accInfo struct {
 func newIndex(rep *models.Report) *index {
 	ix := &index{hash: map[string]uint64{}, hashUsed: map[uint64]int{}, style: map[string]*Style{}, styled: map[string]bool{}, byKey: map[string]models.Account{}}
 	for _, p := range rep.Photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			if v, err := strconv.ParseUint(p.DHash, 16, 64); err == nil {
 				ix.hash[p.URL] = v
 			}

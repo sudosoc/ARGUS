@@ -25,7 +25,7 @@ func ResolveFindings(findings []models.Finding, t models.Target, photos []models
 func ResolveFindingsWith(findings []models.Finding, t models.Target, photos []models.Photo, opt Options) Result {
 	hashes := map[string]uint64{}
 	for _, p := range photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			if v, err := strconv.ParseUint(p.DHash, 16, 64); err == nil {
 				hashes[p.URL] = v
 			}

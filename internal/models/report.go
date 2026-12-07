@@ -318,6 +318,7 @@ type Photo struct {
 	Meta        map[string]string `json:"meta,omitempty"`   // extra tags read with exiftool (software, author, serial numbers…)
 	Group       int               `json:"group,omitempty"`
 	Error       string            `json:"error,omitempty"`
+	Brand       string            `json:"brand,omitempty"` // why this is site artwork or a shared default, not a person's picture; such a picture is never compared or grouped
 }
 
 // Lead is a manual follow-up: a source that cannot be queried automatically

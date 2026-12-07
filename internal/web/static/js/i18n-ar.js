@@ -7,6 +7,7 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "{} site logos or default pictures were not treated as portraits (they are never compared or grouped).": "{} شعارات مواقع أو صور افتراضية لم تُعامل كصور أشخاص (لا تُقارن ولا تُجمَّع أبدًا).",
 "A weak lead": "دليل ضعيف",
 "Almost certainly one person": "على الأرجح شخص واحد تمامًا",
 "Likely one person": "غالبًا شخص واحد",

@@ -112,6 +112,24 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 		return
 	}
 
+	// A picture is judged by what was downloaded, not by the address it came from: a resolver's address says nothing about the artwork it
+	// returned. Site artwork and defaults shown for many accounts are kept in the list (with the reason) but never compared or grouped.
+	brand := make([]string, len(imgs))
+	shaSeen := map[string]map[string]bool{}
+	for i, im := range imgs {
+		if im != nil {
+			if shaSeen[im.SHA256] == nil {
+				shaSeen[im.SHA256] = map[string]bool{}
+			}
+			shaSeen[im.SHA256][order[i]] = true
+		}
+	}
+	for i, im := range imgs {
+		if im != nil {
+			brand[i] = pagecheck.BrandImage(order[i], im.Width, im.Height, im.DHashHex(), len(shaSeen[im.SHA256]))
+		}
+	}
+
 	// union-find over similar images
 	parent := make([]int, len(order))
 	for i := range parent {
@@ -127,14 +145,14 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 	}
 	for i := range imgs {
 		for j := i + 1; j < len(imgs); j++ {
-			if imgs[i] != nil && imgs[j] != nil && media.Similar(imgs[i], imgs[j]) {
+			if imgs[i] != nil && imgs[j] != nil && brand[i] == "" && brand[j] == "" && media.Similar(imgs[i], imgs[j]) {
 				parent[find(i)] = find(j)
 			}
 		}
 	}
 	members := map[int][]int{}
 	for i := range imgs {
-		if imgs[i] != nil {
+		if imgs[i] != nil && brand[i] == "" {
 			members[find(i)] = append(members[find(i)], i)
 		}
 	}
@@ -166,7 +184,10 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 			if im.HasGPS {
 				p.GPS = fmt.Sprintf("%.6f,%.6f", im.Lat, im.Lon)
 			}
-			p.Group = groupNo[find(i)]
+			p.Brand = brand[i]
+			if brand[i] == "" {
+				p.Group = groupNo[find(i)]
+			}
 		}
 		rep.Photos = append(rep.Photos, p)
 	}

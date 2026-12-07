@@ -146,7 +146,7 @@ func hiddenLinks(c *ctx) []models.HiddenLink {
 	}
 	var phs []ph
 	for _, p := range c.rep.Photos {
-		if p.DHash == "" {
+		if p.DHash == "" || p.Brand != "" {
 			continue
 		}
 		h, err := strconv.ParseUint(p.DHash, 16, 64)

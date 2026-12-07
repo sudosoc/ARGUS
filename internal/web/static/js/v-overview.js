@@ -101,7 +101,7 @@
     facts.classList.add("d-facts");
     const rows = el("div", { class: "kfacts" });
     let any = false;
-    const photos = UI.photoList().filter((p) => !p.error);
+    const photos = UI.photoList().filter((p) => !p.error && !p.brand);
     if (photos.length) {
       any = true;
       const th = el("div", { class: "thumbs" });

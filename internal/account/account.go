@@ -48,7 +48,7 @@ var idKeys = map[string]string{"numeric id": "numeric id", "steam id": "steam id
 func Build(rep *models.Report, hist *history.Store, now time.Time) []models.Account {
 	hashOf := map[string]string{}
 	for _, p := range rep.Photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			hashOf[p.URL] = p.DHash
 		}
 	}

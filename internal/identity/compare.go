@@ -180,7 +180,7 @@ func closestPhotos(a, b models.Identity, photos []models.Photo) (models.PhotoPai
 	hash := map[string]uint64{}
 	group := map[string]int{}
 	for _, p := range photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			if v, err := strconv.ParseUint(p.DHash, 16, 64); err == nil {
 				hash[p.URL] = v
 			}

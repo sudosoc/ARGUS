@@ -33,10 +33,13 @@
   function photos() {
     const S = UI.S, root = $("tab-photos");
     root.replaceChildren();
-    const all = UI.photoList();
+    const listed = UI.photoList();
+    const all = listed.filter((p) => !p.brand);
+    const hiddenBrand = listed.length - all.length;
     // a picture source that refused (unavatar.io rate limit) is said out loud: "no photos" would read as "none exist"
     const unavailable = ((S.report && S.report.failures) || []).filter((f) => f.module === "images" && /photos unavailable/.test(f.error || ""));
     if (unavailable.length) root.append(el("div", { class: "callout warn" }, UI.icon("alert"), el("span", {}, el("b", { text: "Photos unavailable. " }), unavailable[0].error)));
+    if (hiddenBrand) root.append(el("p", { class: "hint", text: `${hiddenBrand} site logos or default pictures were not treated as portraits (they are never compared or grouped).` }));
     if (!all.length) {
       root.append(UI.emptyState("image", S.state === "running" ? "No pictures yet…" : "No profile pictures were found",
         S.state === "running" ? "Pictures appear as profiles are read." : "Platforms that need a login (Instagram, Facebook, X, LinkedIn) are listed under Coverage → manual leads."));
