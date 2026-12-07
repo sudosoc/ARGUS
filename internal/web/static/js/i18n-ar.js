@@ -16,6 +16,8 @@
   "Phone number check": "فحص رقم الهاتف",
   "E-mail and phone footprint": "أثر البريد والهاتف",
   "Published OpenPGP keys": "مفاتيح OpenPGP المنشورة",
+  "Identity statements of a domain (WebFinger, NIP-05)": "إقرارات الهوية المنشورة على دومين العنوان (WebFinger وNIP-05)",
+  "e-mail or name@server": "إيميل أو name@server",
   "Dates inside IDs and links": "التواريخ داخل المعرّفات والروابط",
   "Wallet activity": "نشاط المحفظة",
   "Username on thousands of sites": "اسم المستخدم على آلاف المواقع",

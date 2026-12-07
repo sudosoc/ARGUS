@@ -27,11 +27,11 @@ var explicitOnly = []string{"uploads", "iddecode", "crypto", "context"}
 // Goals in display order. The first is the default.
 var Goals = []Goal{
 	{ID: "identify", Label: "Identify who this is", Question: "Which public accounts and details belong to this person?",
-		Modules: append([]string{"social", "profiles", "profilecard", "people", "images", "activity", "devtrace", "keys", "bskygraph", "footprint", "phone"}, explicitOnly...)},
+		Modules: append([]string{"social", "profiles", "profilecard", "people", "images", "activity", "devtrace", "keys", "idproofs", "bskygraph", "footprint", "phone"}, explicitOnly...)},
 	{ID: "verify", Label: "Check a claimed identity", Question: "Is this person who they say they are, and is anything against them?",
-		Modules: append([]string{"people", "profiles", "profilecard", "social", "records", "sanctions", "mentions", "bizreg", "company", "devtrace", "keys"}, explicitOnly...)},
+		Modules: append([]string{"people", "profiles", "profilecard", "social", "records", "sanctions", "mentions", "bizreg", "company", "devtrace", "keys", "idproofs"}, explicitOnly...)},
 	{ID: "exposure", Label: "See what is exposed", Question: "What can anyone find about this account, address or number?",
-		Modules: append([]string{"social", "profiles", "profilecard", "footprint", "phone", "breach", "images", "keys", "devtrace", "codesearch", "mentions", "activity"}, explicitOnly...)},
+		Modules: append([]string{"social", "profiles", "profilecard", "footprint", "phone", "breach", "images", "keys", "idproofs", "devtrace", "codesearch", "mentions", "activity"}, explicitOnly...)},
 	{ID: "infrastructure", Label: "Investigate a domain, IP or company", Question: "Who runs this site, network or organisation, and what is exposed?",
 		Modules: append([]string{"domain", "ip", "asn", "sitefiles", "docmeta", "lookalike", "webhistory", "company", "bizreg", "records", "syswrap", "dorks"}, explicitOnly...)},
 	{ID: "everything", Label: "Everything available", Question: "Run every collector that applies to what I entered (slowest, sends the most).", Modules: nil},
@@ -77,6 +77,7 @@ var meta = map[string]Meta{
 	"activity":    {"When this username is active (time zone)", []string{"username"}, "GitHub, Hacker News, Reddit, Wikipedia, Bluesky, Mastodon, Lichess public activity", "medium"},
 	"devtrace":    {"Developer traces of this username or address", []string{"username", "email"}, "GitHub, package registries and public keyservers", "medium"},
 	"keys":        {"A published OpenPGP key", []string{"email", "username"}, "public keyservers and the address's own domain", "light"},
+	"idproofs":    {"Identity statements the address's own domain publishes (WebFinger, Nostr NIP-05)", []string{"email", "username"}, "two well-known files on the address's own domain (not free mail providers)", "light"},
 	"bskygraph":   {"Who a Bluesky account follows and is followed by", []string{"username"}, "the public Bluesky API", "light"},
 	"footprint":   {"Whether this address or number has a public footprint", []string{"email", "phone"}, "DNS, Gravatar and web search", "light"},
 	"phone":       {"Number validity, country and carrier type", []string{"phone"}, "", "light"},

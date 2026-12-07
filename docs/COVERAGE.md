@@ -83,3 +83,9 @@ A username-site hit whose page matched neither the "found" nor the "missing" sig
 hits". The collector now asks the site about a random username too: the same status and a page of the same shape (title, size within 15 %)
 means the site says nothing about the name and the hit is dropped; a clearly different page lifts it to 50 % (still unverified).
 Fixture-tested; on real sites the effect is not measured yet.
+
+## Sources added in this round
+
+| Source | Needs | Cost | Notes |
+|---|---|---|---|
+| `idproofs`: WebFinger and Nostr NIP-05 | an e-mail (or `name@server`) on its own domain | 2 requests per address, 15 s each, 256 KB cap | Free mail providers are skipped. A WebFinger answer about another subject is ignored. Fixture-tested only. |
