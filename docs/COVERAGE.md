@@ -90,3 +90,4 @@ Fixture-tested; on real sites the effect is not measured yet.
 |---|---|---|---|
 | `idproofs`: WebFinger and Nostr NIP-05 | an e-mail (or `name@server`) on its own domain | 2 requests per address, 15 s each, 256 KB cap | Free mail providers are skipped. A WebFinger answer about another subject is ignored. Fixture-tested only. |
 | `domain` mail policy: BIMI, MTA-STS (+ policy file), TLS-RPT, SRV service records, CAA | a domain | about 20 DNS lookups (6 s each), 1 policy page (10 s), 1 DoH request to `dns.google` for CAA | The domain name is sent to that resolver. Report addresses in TLS-RPT become e-mail leads. Fixture-tested only. |
+| `profiles`: NuGet owner, Packagist vendor, Bitbucket workspace | a username | 1 request each (15 s) | Existence only: a package registry having a name says nothing about who owns the name elsewhere (confidence 0.5). NuGet's fuzzy search is filtered to packages that list the name as owner. Fixture-tested only. |
