@@ -269,7 +269,7 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 	for i, nd := range nodes {
 		for _, k := range nd.keys {
 			if j, ok := first[k]; ok {
-				union(i, j, fmt.Sprintf("%s and %s share %s", nodes[j].in.Rec.Platform, nd.in.Rec.Platform, describeKey(k)), "identifier", keyStrength(k), !strings.HasPrefix(k, "id:"))
+				union(i, j, pairWhy(nodes[j].in.Rec.Platform, nd.in.Rec.Platform, "share "+describeKey(k), "agree"), "identifier", keyStrength(k), !strings.HasPrefix(k, "id:"))
 			} else {
 				first[k] = i
 			}
@@ -292,7 +292,7 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 		}
 		for j := i + 1; j < n; j++ {
 			if near(i, j) {
-				union(i, j, fmt.Sprintf("%s and %s use the same profile picture", nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform), "picture", 0.6, true)
+				union(i, j, pairWhy(nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform, "use the same profile picture", "agree"), "picture", 0.6, true)
 			}
 		}
 	}
@@ -661,4 +661,13 @@ func recordKey(in Input) string {
 		return u
 	}
 	return strings.ToLower(in.Rec.Platform) + "|" + strings.ToLower(in.Source)
+}
+
+// pairWhy words a merge reason. Two readings of one platform (a profile and the commits or README of the same account) are
+// said as such, not as "GitHub and GitHub share…".
+func pairWhy(a, b, what, same string) string {
+	if strings.EqualFold(a, b) {
+		return "Several readings of the same " + a + " account " + same + ": " + what
+	}
+	return a + " and " + b + " " + what
 }

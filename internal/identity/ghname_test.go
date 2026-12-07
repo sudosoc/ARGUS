@@ -24,3 +24,12 @@ func TestNameFallbackFindingJoinsTheSameAccount(t *testing.T) {
 		t.Errorf("label %q names %+v", id.Label, id.Names)
 	}
 }
+
+func TestSamePlatformMergeReasonIsNotDuplicated(t *testing.T) {
+	if got := pairWhy("GitHub", "GitHub", "share the github account sam", "agree"); got == "GitHub and GitHub share the github account sam" {
+		t.Errorf("duplicated platform name: %q", got)
+	}
+	if got := pairWhy("GitHub", "Keybase", "share the github account sam", "agree"); got != "GitHub and Keybase share the github account sam" {
+		t.Errorf("%q", got)
+	}
+}
