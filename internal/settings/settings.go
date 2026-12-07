@@ -45,6 +45,15 @@ var Providers = []Provider{
 	{ID: "openai", Label: "OpenAI", Kind: "llm", EnvVar: "OPENAI_API_KEY", NeedsKey: true, DefaultModel: "gpt-4o-mini", Help: "platform.openai.com → API keys"},
 	{ID: "gemini", Label: "Google Gemini", Kind: "llm", EnvVar: "GEMINI_API_KEY", NeedsKey: true, DefaultModel: "gemini-1.5-flash", Help: "aistudio.google.com → Get API key"},
 	{ID: "local", Label: "Local model (Ollama or any OpenAI-compatible server)", Kind: "llm", EnvVar: "", NeedsKey: false, DefaultModel: "llama3", DefaultBase: "http://127.0.0.1:11434", Help: "no key; give the server address"},
+	{ID: "shodan", Label: "Shodan", Kind: "tool", EnvVar: "SHODAN_API_KEY", NeedsKey: true, Help: "account.shodan.io → API key; sends the IP you typed to Shodan"},
+	{ID: "censys", Label: "Censys (Search API v2: API-ID:SECRET)", Kind: "tool", EnvVar: "CENSYS_API_KEY", NeedsKey: true, Help: "search.censys.io/account/api → write the key as API-ID:SECRET; sends the IP you typed to Censys"},
+	{ID: "securitytrails", Label: "SecurityTrails", Kind: "tool", EnvVar: "SECURITYTRAILS_API_KEY", NeedsKey: true, Help: "securitytrails.com → API; sends the domain you typed"},
+	{ID: "virustotal", Label: "VirusTotal", Kind: "tool", EnvVar: "VT_API_KEY", NeedsKey: true, Help: "virustotal.com → profile → API key; sends the domain or IP you typed"},
+	{ID: "hunter", Label: "Hunter", Kind: "tool", EnvVar: "HUNTER_API_KEY", NeedsKey: true, Help: "hunter.io → API; sends the domain you typed"},
+	{ID: "hibp", Label: "Have I Been Pwned", Kind: "tool", EnvVar: "HIBP_API_KEY", NeedsKey: true, Help: "haveibeenpwned.com/API/Key; sends the e-mail address you typed"},
+	{ID: "greynoise", Label: "GreyNoise (full context)", Kind: "tool", EnvVar: "GREYNOISE_API_KEY", NeedsKey: true, Help: "viz.greynoise.io → account; sends the IP you typed"},
+	{ID: "companieshouse", Label: "Companies House (UK)", Kind: "tool", EnvVar: "COMPANIES_HOUSE_API_KEY", NeedsKey: true, Help: "developer.company-information.service.gov.uk → a free REST key; sends the company or person name you typed"},
+	{ID: "opencorporates", Label: "OpenCorporates", Kind: "tool", EnvVar: "OPENCORPORATES_API_KEY", NeedsKey: true, Help: "opencorporates.com/api_accounts/new; sends the company name you typed"},
 	{ID: "google", Label: "Google API key (used by The 3rd Eye)", Kind: "tool", EnvVar: "GOOGLE_API_KEY", NeedsKey: true, Help: "console.cloud.google.com → Credentials"},
 }
 

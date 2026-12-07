@@ -33,6 +33,7 @@ import (
 	"github.com/sudosoc/argus/internal/modules/idproofs"
 	"github.com/sudosoc/argus/internal/modules/images"
 	"github.com/sudosoc/argus/internal/modules/ip"
+	"github.com/sudosoc/argus/internal/modules/keyed"
 	"github.com/sudosoc/argus/internal/modules/keys"
 	"github.com/sudosoc/argus/internal/modules/lookalike"
 	"github.com/sudosoc/argus/internal/modules/mentions"
@@ -195,6 +196,7 @@ func Build(o Options) (*Built, error) {
 	eng.Register(iddecode.New())
 	eng.Register(keys.New())
 	eng.Register(idproofs.New())
+	eng.Register(keyed.New(o.Keys))
 	eng.Register(lookalike.New())
 	eng.Register(uploads.New())
 	eng.Register(contextual.New())

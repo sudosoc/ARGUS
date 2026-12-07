@@ -28,7 +28,8 @@
           el("td", {}, el("span", { text: c.question }), c.sends_to ? el("div", { class: "muted", text: "Sends to: " + c.sends_to }) : el("div", { class: "muted", text: "Sends nothing off this machine" })),
           el("td", { class: "num", text: c.requests }),
           el("td", {}, el("span", { class: "tag " + cls, text: st }), c.missing && c.missing.length ? el("div", { class: "muted", text: "not installed: " + c.missing.join(", ") }) : null,
-            c.key ? el("div", { class: "muted", text: "optional key " + c.key + ": " + c.key_note }) : null)));
+            c.key && !c.keyed ? el("div", { class: "muted", text: "optional key " + c.key + ": " + c.key_note }) : null,
+            ...(c.keyed || []).map((k) => el("div", {}, el("span", { class: "tag " + (k.state === "on" ? "ok" : "mod"), text: k.state === "on" ? "key on" : k.state === "saved, off" ? "key saved, off" : "needs key" }), " " + k.label)))));
       }
       tbl.append(tb);
       body.append(el("h4", { text: g }), el("div", { class: "tablewrap" }, tbl));

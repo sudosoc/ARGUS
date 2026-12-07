@@ -369,3 +369,32 @@ func TestSelfTestStreamsOneResultPerCollector(t *testing.T) {
 		t.Errorf("results %d, passes %d", n, pass)
 	}
 }
+
+func TestCapabilitiesShowKeyStateNeverTheKey(t *testing.T) {
+	ts := newTestServer(t)
+	r := do(t, "GET", ts.URL+"/api/capabilities", "", authed())
+	b, _ := io.ReadAll(r.Body)
+	var out struct {
+		Collectors []struct {
+			Name  string
+			Keyed []struct{ Provider, State string }
+		} `json:"collectors"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, c := range out.Collectors {
+		if c.Name == "keyed" {
+			n = len(c.Keyed)
+			for _, k := range c.Keyed {
+				if k.State != "no key" && k.State != "saved, off" && k.State != "on" {
+					t.Errorf("state %q", k.State)
+				}
+			}
+		}
+	}
+	if n < 9 {
+		t.Errorf("keyed services listed: %d", n)
+	}
+}

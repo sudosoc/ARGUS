@@ -39,6 +39,7 @@ building on it.
 | `mentions` | news titles, dates, sources | none |
 | `records`, `sanctions`, `bizreg`, `company` | filings, list matches, register entries, officers (FR), GLEIF relations | OpenCorporates and Companies House need a key (offered as keyed sources); GLEIF "direct parent exception" reasons |
 | `domain` | A/AAAA/MX/NS/TXT, SPF/DMARC/DKIM, mail provider, BIMI/MTA-STS/TLS-RPT/SRV/CAA (new), RDAP registrar and dates, certificate names (crt.sh with certspotter fallback), security.txt, site metadata, Wayback, takeover candidates | favicon hash, analytics and ad IDs, technology fingerprints (httpx/whatweb when installed), TLS certificate chain details beyond names, reverse-IP neighbours |
+| `keyed` (new) | per service (see docs/COVERAGE.md) | Shodan banners per port, Censys certificates, VirusTotal per-engine verdicts and resolutions, SecurityTrails DNS history, Hunter department/seniority, HIBP pastes |
 | `ip` | Shodan InternetDB ports, hostnames, CPEs, tags, vulns; RDAP; geolocation; GreyNoise community | cloud-provider ranges (AWS/GCP/Azure JSON files, public) to name the provider exactly |
 | `asn` | prefixes, peers | PeeringDB network record (name, website, NOC e-mail, IX presence): added in this round |
 | `sitefiles` | robots.txt, sitemap, security.txt, humans.txt authors | `ads.txt` (names of ad sellers), `.well-known/` listing |
