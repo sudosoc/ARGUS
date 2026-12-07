@@ -136,12 +136,29 @@
       const ran = new Map(M.modules.map((m) => [m.name, m]));
       const skipped = new Map((M.rep.skipped || []).map((s) => { const [n, ...r] = s.split(": "); return [n, r.join(": ")]; }));
       const names = (UI.info ? UI.info.modules.map((m) => m.name) : []).sort((a, b) => UI.modRank(a) - UI.modRank(b));
-      const rows = names.map((n) => { const r = ran.get(n), live = M.S.mod.get(n); return { n, needs: UI.MODULE_NEEDS[n] || "any input", status: r || live ? "ran" : skipped.has(n) ? skipped.get(n) : M.done ? "not run" : "waiting", checked: r ? r.checked : live ? live.n : 0, found: r ? r.found : live ? live.hit : 0, err: r ? r.errors : live ? live.err : 0 }; });
-      const ranN = rows.filter((r) => r.status === "ran").length;
+      const BLOCKED = new Set(["bot_check", "sign_in", "forbidden", "rate_limited"]);
+      const causeOf = (f) => f.cause || "other";
+      const rows = names.map((n) => {
+        const r = ran.get(n), live = M.S.mod.get(n);
+        const checked = r ? r.checked : live ? live.n : 0, found = r ? r.found : live ? live.hit : 0, err = r ? r.errors : live ? live.err : 0;
+        const fails = M.failures.filter((f) => f.module === n);
+        const causes = new Map();
+        for (const f of fails) causes.set(causeOf(f), (causes.get(causeOf(f)) || 0) + 1);
+        const top = [...causes.entries()].sort((a, b) => b[1] - a[1])[0];
+        const keyless = M.hits.some((f) => f.module === n && /API key|switched off/.test((f.details || {}).skipped || ""));
+        let status, cause = "";
+        if (keyless) status = "needs key";
+        else if (!(r || live)) { status = M.done ? "not selected" : "waiting"; cause = skipped.get(n) || ""; }
+        else if (top && BLOCKED.has(top[0]) && top[1] >= Math.max(1, Math.floor(fails.length / 2))) { status = "blocked"; cause = top[0].replace(/_/g, " ") + " (" + top[1] + ")"; }
+        else if (err > 0 && checked > 0 && err >= checked && found === 0) { status = "failed"; cause = top ? top[0].replace(/_/g, " ") + " (" + top[1] + ")" : "see Collection coverage"; }
+        else { status = "ok"; if (err > 0 && top) cause = err + " checks failed, mostly " + top[0].replace(/_/g, " "); }
+        return { n, needs: UI.MODULE_NEEDS[n] || "any input", status, cause, checked, found, err };
+      });
+      const ranN = rows.filter((r) => ["ok", "blocked", "failed"].includes(r.status)).length;
       const health = UI.btn("Check which public services are reachable now", { cls: "sm", icon: "pulse" });
       health.addEventListener("click", () => UI.showHealth());
-      page.append(K.stats([[ranN + " / " + names.length, "collectors ran", { lead: true }], [rows.filter((r) => r.err > 0).length, "with errors", { warn: rows.some((r) => r.err > 0) }], [rows.filter((r) => r.status !== "ran").length, "did not run"]]));
-      page.append(K.panel("Every collector", "server", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (r) => r.n }, { label: "Needs", get: (r) => r.needs }, { label: "State", get: (r) => r.status }, { label: "Checks", cls: "r", get: (r) => UI.n(r.checked) }, { label: "Hits", cls: "r", get: (r) => UI.n(r.found) }, { label: "Errors", cls: "r", get: (r) => (r.err ? UI.n(r.err) : "") }], rows), health));
+      page.append(K.stats([[ranN + " / " + names.length, "collectors ran", { lead: true }], [rows.filter((r) => r.err > 0).length, "with errors", { warn: rows.some((r) => r.err > 0) }], [rows.filter((r) => !["ok", "blocked", "failed"].includes(r.status)).length, "did not run"]]));
+      page.append(K.panel("Every collector", "server", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (r) => r.n }, { label: "Needs", get: (r) => r.needs }, { label: "State", get: (r) => r.status }, { label: "Cause", get: (r) => r.cause }, { label: "Checks", cls: "r", get: (r) => UI.n(r.checked) }, { label: "Hits", cls: "r", get: (r) => UI.n(r.found) }, { label: "Errors", cls: "r", get: (r) => (r.err ? UI.n(r.err) : "") }], rows), health));
     } };
 
   const missing = { id: "missing", label: "Missing data", icon: "uncertain", group: "Coverage & integrity", always: true,

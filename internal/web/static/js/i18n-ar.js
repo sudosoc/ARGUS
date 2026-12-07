@@ -7,6 +7,12 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "ok": "سليم",
+  "blocked": "محجوب",
+  "not selected": "لم يُختر",
+  "failed": "فشل",
+  "waiting": "في الانتظار",
+  "Cause": "السبب",
   "Person dossier": "ملف الشخص",
   "Name": "الاسم",
   "Handle": "المعرّف",
