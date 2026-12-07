@@ -159,6 +159,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/info", s.handleInfo)
+	mux.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	mux.HandleFunc("GET /api/scans", s.handleList)
 	mux.HandleFunc("POST /api/scans", s.handleStart)
 	mux.HandleFunc("POST /api/plan", s.handlePlan)

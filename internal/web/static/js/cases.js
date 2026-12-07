@@ -156,7 +156,9 @@
     const tbl = el("table", { class: "ctable" }, el("thead", {}, el("tr", {}, ...["Status", "Service", "Used by", "Time"].map((h) => el("th", { scope: "col", text: h })))));
     const tb = el("tbody");
     tbl.append(tb);
-    body.append(head, note, el("div", { class: "tablewrap" }, tbl));
+    const capBtn = UI.btn("Collector capabilities", { cls: "sm", icon: "list" });
+    capBtn.addEventListener("click", () => UI.showCapabilities());
+    body.append(head, note, capBtn, el("div", { class: "tablewrap" }, tbl));
     const rows = [];
     const draw = (finished) => {
       const down = rows.filter((r) => !r.ok).length;

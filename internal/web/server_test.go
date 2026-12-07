@@ -315,3 +315,28 @@ func TestCompareEndpointOnASavedCase(t *testing.T) {
 		t.Errorf("unknown person: %d", r.StatusCode)
 	}
 }
+
+func TestCapabilitiesAreGeneratedFromTheRegistry(t *testing.T) {
+	ts := newTestServer(t)
+	r := do(t, "GET", ts.URL+"/api/capabilities", "", authed())
+	if r.StatusCode != 200 {
+		t.Fatalf("capabilities: %d", r.StatusCode)
+	}
+	var out struct {
+		Groups     []string `json:"groups"`
+		Collectors []struct {
+			Name, Label, Group, Status, Requests string
+		} `json:"collectors"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Groups) == 0 || len(out.Collectors) == 0 {
+		t.Fatalf("empty: %+v", out)
+	}
+	for _, c := range out.Collectors {
+		if c.Label == "" || c.Group == "" || c.Status == "" {
+			t.Errorf("incomplete entry: %+v", c)
+		}
+	}
+}

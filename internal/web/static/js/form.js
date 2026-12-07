@@ -139,27 +139,95 @@
     );
     $("proxiesInfo").replaceChildren(UI.infoBtn("proxies"));
 
-    // Collectors
+    const OPT_NAMES = ["aggressive", "verify", "derive", "no_pivot", "browser"];
+    const form = $("form");
+    // Collectors: grouped by purpose with human names. The server describes them (/api/capabilities); until it answers, or if it cannot,
+    // the plain list is shown, so the form always works.
     const box = $("modules");
     box.replaceChildren();
     const mods = [...info.modules].sort((a, b) => UI.modRank(a.name) - UI.modRank(b.name) || a.name.localeCompare(b.name));
     const count = $("modCount");
+    let caps = {}, order = [];
+    const form0 = $("form");
+    const FIELD_OF = { name: ["full_name"], username: ["username", "alias"], email: ["email"], phone: ["phone"], domain: ["domain"], ip: ["ip"], asn: ["asn"], company: ["company"], wallet: ["wallet"], location: ["location"], coords: ["coords"], period: ["date_from"], notes: ["notes"], files: [] };
+    const has = (field) => { const e = form0.elements[field]; return !!(e && String(e.value || "").trim()); };
+    const unlocked = (name) => { const c = caps[name]; if (!c || !(c.needs || []).length) return true; return c.needs.some((n) => n === "files" ? (UI.uploads || []).length > 0 : (FIELD_OF[n] || []).some(has)); };
+    const REQ = { light: [1, 10], medium: [10, 100], heavy: [100, 1000] };
     const sync = () => {
       const all = [...box.querySelectorAll('input[name="mod"]')];
-      count.textContent = all.filter((c) => c.checked).length + "/" + all.length + " selected";
+      const on = all.filter((c) => c.checked);
+      count.textContent = on.length + "/" + all.length + " selected";
+      // what the run would do with what is filled in now: collectors that have something to read, and a rough request range
+      const use = on.filter((c) => unlocked(c.value));
+      let lo = 0, hi = 0;
+      for (const c of use) { const r = REQ[(caps[c.value] || {}).weight] || REQ.medium; lo += r[0]; hi += r[1]; }
+      const pv = $("modPreview");
+      if (pv) pv.textContent = use.length ? `With what you entered: ${use.length} collectors have something to read, roughly ${UI.n(lo)} to ${UI.n(hi)}+ requests. You see the exact plan before anything is sent.` : "Nothing selected has an input to read yet.";
+      box.querySelectorAll("label.mod").forEach((l) => l.classList.toggle("idle", !unlocked(l.querySelector("input").value)));
+      box.querySelectorAll("details.mgroup").forEach((d) => {
+        const ins = [...d.querySelectorAll('input[name="mod"]')];
+        const k = ins.filter((i) => unlocked(i.value)).length;
+        d.querySelector(".mg-n").textContent = `${k}/${ins.length} can run`;
+      });
     };
-    for (const m of mods) {
+    const modLabel = (m) => {
+      const c = caps[m.name];
+      const label = c ? c.label : m.name;
+      const need = m.optional ? "opt-in · " + (UI.MODULE_NEEDS[m.name] || "username") : UI.MODULE_NEEDS[m.name] || "any input";
       const cb = el("input", { type: "checkbox", name: "mod", value: m.name, id: "m_" + m.name, checked: m.optional ? null : "" });
-      box.append(el("label", { class: "check mod", for: "m_" + m.name, title: m.description }, cb,
-        el("span", { class: "t" }, el("b", { text: m.name }), el("span", { class: "need", text: m.optional ? "opt-in · " + (UI.MODULE_NEEDS[m.name] || "username") : UI.MODULE_NEEDS[m.name] || "any input" })),
-        UI.infoBtn("mod:" + m.name)));
-    }
+      return el("label", { class: "check mod", for: "m_" + m.name, title: (c ? c.question + " — " : "") + m.description }, cb,
+        el("span", { class: "t" }, el("b", { text: label }), el("span", { class: "need", text: need })),
+        UI.infoBtn("mod:" + m.name));
+    };
+    const draw = () => {
+      box.replaceChildren();
+      const groups = order.length ? order : [""];
+      for (const g of groups) {
+        const list = g ? mods.filter((m) => (caps[m.name] || {}).group === g) : mods;
+        if (!list.length) continue;
+        if (!g) { list.forEach((m) => box.append(modLabel(m))); continue; }
+        const det = el("details", { class: "mgroup", open: "" }, el("summary", {}, UI.icon("chevron"), el("span", { class: "g-title", text: g }), el("span", { class: "mg-n muted" })));
+        list.forEach((m) => det.append(modLabel(m)));
+        box.append(det);
+      }
+      for (const m of mods) if (order.length && !(caps[m.name] || {}).group) box.append(modLabel(m));
+      restore();
+      sync();
+    };
+    draw();
+    UI.api("/api/capabilities").then((c) => {
+      for (const x of c.collectors) caps[x.name] = x;
+      order = c.groups;
+      const saved = [...box.querySelectorAll('input[name="mod"]')].map((i) => [i.value, i.checked]);
+      draw();
+      for (const [v, on] of saved) { const i = box.querySelector(`input[name="mod"][value="${v}"]`); if (i) i.checked = on; }
+      sync();
+    }).catch(() => { /* the plain list stays */ });
     $("modAll").onclick = () => { box.querySelectorAll('input[name="mod"]').forEach((c) => (c.checked = true)); saveOpts(); };
     $("modNone").onclick = () => { box.querySelectorAll('input[name="mod"]').forEach((c) => (c.checked = false)); saveOpts(); };
 
+    // Presets: how much to read. They set the strength level and which collectors are ticked; opt-in collectors (they copy content) are never ticked by a preset.
+    const preset = (name) => {
+      const optional = new Set(mods.filter((m) => m.optional).map((m) => m.name));
+      const quick = (n) => !optional.has(n) && ((caps[n] || {}).weight !== "heavy" || n === "social");
+      const set = { quick: { tier: "quick", mod: quick, aggressive: false, verify: false }, standard: { tier: "extended", mod: (n) => !optional.has(n), aggressive: false, verify: false }, deep: { tier: "all", mod: (n) => !optional.has(n), aggressive: true, verify: true } }[name];
+      box.querySelectorAll('input[name="mod"]').forEach((c) => { c.checked = set.mod(c.value); });
+      form0.elements["site_tier"].value = set.tier;
+      form0.elements["site_tier"].dispatchEvent(new Event("change"));
+      form0.elements["aggressive"].checked = set.aggressive;
+      form0.elements["verify"].checked = set.verify;
+      UI.store.set("preset", name);
+      saveOpts();
+      document.querySelectorAll("#presets .seg").forEach((b) => b.classList.toggle("on", b.dataset.preset === name));
+    };
+    $("presets").replaceChildren(...[["quick", "Quick", "popular sites and light collectors, a minute or two"], ["standard", "Standard", "everything that applies, a faster site pass"], ["deep", "Deep", "all sites, canary checks, maximum coverage; slowest"]].map(([id, label, tip]) => {
+      const b = el("button", { type: "button", class: "seg", "data-preset": id, title: tip, text: label });
+      b.addEventListener("click", () => preset(id));
+      return b;
+    }));
+    form0.addEventListener("input", () => sync());
+
     // Remember options and collector selection (never the subject's details).
-    const OPT_NAMES = ["aggressive", "verify", "derive", "no_pivot", "browser"];
-    const form = $("form");
     function saveOpts() {
       const o = { mods: [...box.querySelectorAll('input[name="mod"]')].filter((c) => c.checked).map((c) => c.value) };
       for (const n of OPT_NAMES) o[n] = form.elements[n].checked;
@@ -167,15 +235,18 @@
       UI.store.set("opts", JSON.stringify(o));
       sync();
     }
-    try {
-      const o = JSON.parse(UI.store.get("opts", "null"));
-      if (o) {
-        for (const n of OPT_NAMES) if (typeof o[n] === "boolean") form.elements[n].checked = o[n];
-        if (["quick", "core", "extended", "wide", "all"].includes(o.site_tier)) form.elements["site_tier"].value = o.site_tier;
-        if (Array.isArray(o.mods) && o.mods.length) box.querySelectorAll('input[name="mod"]').forEach((c) => { c.checked = o.mods.includes(c.value); });
-      }
-    } catch (e) { /* ignore a corrupt saved value */ }
+    function restore() {
+      try {
+        const o = JSON.parse(UI.store.get("opts", "null"));
+        if (o) {
+          for (const n of OPT_NAMES) if (typeof o[n] === "boolean") form.elements[n].checked = o[n];
+          if (["quick", "core", "extended", "wide", "all"].includes(o.site_tier)) form.elements["site_tier"].value = o.site_tier;
+          if (Array.isArray(o.mods) && o.mods.length) box.querySelectorAll('input[name="mod"]').forEach((c) => { c.checked = o.mods.includes(c.value); });
+        }
+      } catch (e) { /* ignore a corrupt saved value */ }
+    }
     for (const id of ["intensity", "tier", "options", "modules"]) $(id).addEventListener("change", saveOpts);
+    restore();
     sync();
   };
 
