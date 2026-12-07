@@ -99,6 +99,7 @@
   "Show hidden pictures ({})": "إظهار الصور المخفية ({})",
   "{} site logos or default pictures are hidden: they are not portraits and are never compared or grouped. ": "{} شعار موقع أو صورة افتراضية مخفية: مش صور أشخاص ومش بتتقارن ولا بتتجمّع. ",
   "No commit offset was read: ": "ما اتقراش إزاحة توقيت من الـ commits: ",
+  "{} certificate errors, but no host could be named from them, so none was diagnosed. The error texts are in the list below.": "{} أخطاء شهادات، بس ما قدرناش نستخرج منها اسم المضيف فما اتشخّصش ولا واحد. نصوص الأخطاء في القايمة تحت.",
   "Unnamed profile": "ملف بلا اسم",
   "{}% match to what you gave": "تطابق {}% مع ما أدخلته",
   "This is how well the person fits your input. It is not proof of identity, and each account below has its own score.": "هذا مدى توافق الشخص مع مدخلاتك. هو ليس إثباتًا للهوية، ولكل حساب أدناه درجته الخاصة.",

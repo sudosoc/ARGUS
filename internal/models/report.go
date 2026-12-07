@@ -163,6 +163,7 @@ type Failure struct {
 	Source string `json:"source"`
 	Error  string `json:"error"`
 	Via    string `json:"via,omitempty"`
+	URL    string `json:"url,omitempty"`    // the address that was asked, when the collector knew it (the host behind a certificate error)
 	Cause  string `json:"cause,omitempty"`  // what stopped the check (see CauseOf), so gaps can be grouped and the transient ones retried
 	Detail string `json:"detail,omitempty"` // a finer reason where one is known (for a TLS error: expired, wrong name, untrusted chain…)
 }

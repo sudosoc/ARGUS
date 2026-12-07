@@ -51,3 +51,17 @@ func TestTLSStageNamesTopHostsAndKeepsChecksFailed(t *testing.T) {
 		t.Errorf("the diagnosis should reach the 5 failures of the host, got %d", n)
 	}
 }
+
+// The error text of some collectors names no address (Go reports only the x509 reason); the failure's own address is used then.
+func TestTLSStageUsesTheFailureAddressWhenTheErrorNamesNone(t *testing.T) {
+	err := "tls: failed to verify certificate: x509: certificate has expired or is not yet valid"
+	rep := &models.Report{Failures: []models.Failure{
+		{Module: "social", Source: "Site", Error: err, Cause: models.CauseOf(err), URL: "https://old.example/u/x"},
+		{Module: "photos", Source: "https://pics.example/a.png", Error: err, Cause: models.CauseOf(err)},
+	}}
+	e := &Engine{tlsDiagnose: func(_ context.Context, h string) tlsdiag.Result { return tlsdiag.Result{Host: h, Class: tlsdiag.Expired} }}
+	e.tlsStage(context.Background(), rep)
+	if len(rep.TLSHosts) != 2 {
+		t.Fatalf("hosts: %+v", rep.TLSHosts)
+	}
+}

@@ -27,8 +27,8 @@ func (e *Engine) tlsStage(ctx context.Context, rep *models.Report) {
 		if f.Cause != models.CauseTLS {
 			continue
 		}
-		if m := tlsHostRe.FindStringSubmatch(f.Error); m != nil {
-			counts[strings.ToLower(m[1])]++
+		if h := tlsHostOf(f); h != "" {
+			counts[h]++
 		}
 	}
 	if len(counts) == 0 || ctx.Err() != nil {
@@ -74,10 +74,21 @@ func (e *Engine) tlsStage(ctx context.Context, rep *models.Report) {
 		if f.Cause != models.CauseTLS {
 			continue
 		}
-		if m := tlsHostRe.FindStringSubmatch(f.Error); m != nil {
-			if t, ok := byHost[strings.ToLower(m[1])]; ok && t.Detail != "" && t.Class != tlsdiag.Unreachable && t.Class != tlsdiag.Verifies {
+		if h := tlsHostOf(*f); h != "" {
+			if t, ok := byHost[h]; ok && t.Detail != "" && t.Class != tlsdiag.Unreachable && t.Class != tlsdiag.Verifies {
 				f.Detail = t.Detail
 			}
 		}
 	}
+}
+
+// tlsHostOf names the host a certificate failure was about: the address in the error text, else the address the collector
+// asked, else the failure's source when that is an address (picture downloads).
+func tlsHostOf(f models.Failure) string {
+	for _, s := range []string{f.Error, f.URL, f.Source} {
+		if m := tlsHostRe.FindStringSubmatch(s); m != nil {
+			return strings.ToLower(m[1])
+		}
+	}
+	return ""
 }

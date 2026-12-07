@@ -175,6 +175,7 @@
       row("Not readable by design", (c) => BY_DESIGN.has(c), "The site refuses automated readers. ARGUS does not get past bot checks, sign-in walls or 403 pages: open these by hand.");
       row("Dead definitions", (c) => c === "dead_definition", "The site's domain no longer exists; after two confirmed runs the definition is switched off.");
       if (byCause.tls) gp.append(el("p", { class: "hint", text: "Certificate errors are shown with their reason below. ARGUS never turns certificate checking off to get past them: the site's certificate is wrong, expired or not trusted." }));
+      if (byCause.tls && !(rep.tls_hosts || []).length) gp.append(el("p", { class: "hint", text: `${UI.n(byCause.tls)} certificate errors, but no host could be named from them, so none was diagnosed. The error texts are in the list below.` }));
       if ((rep.tls_hosts || []).length) {
         const CLS = { server_misconfigured: "Server misconfigured (no intermediate certificate)", self_signed: "Self-signed", untrusted_chain: "Untrusted chain", expired: "Expired", wrong_name: "Certificate for another name", verifies: "Chain verifies now", unreachable: "Could not be probed", other: "Other" };
         gp.append(el("h4", { text: "Certificate errors by host" }), UI.kit.table(["Host", "Failed checks", "Why"], rep.tls_hosts.map((h) => [h.host, UI.n(h.count), (CLS[h.class] || h.class) + (h.detail ? ": " + h.detail : "")])));

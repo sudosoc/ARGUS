@@ -484,7 +484,7 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 			case models.StatusError:
 				c.errors++
 				if len(failed) < maxFailures {
-					failed = append(failed, models.Failure{Module: f.Module, Source: f.Source, Via: f.Via,
+					failed = append(failed, models.Failure{Module: f.Module, Source: f.Source, Via: f.Via, URL: f.URL,
 						Error: f.Details["error"], Cause: models.CauseOf(f.Details["error"])})
 					if l := &failed[len(failed)-1]; l.Cause == models.CauseTLS {
 						l.Detail = models.TLSDetail(l.Error)
