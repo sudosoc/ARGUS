@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sudosoc/argus/internal/httpx"
@@ -72,10 +73,20 @@ func TestScanEndToEnd(t *testing.T) {
 	c, _ := httpx.New(httpx.Options{Retries: 0})
 	p := pool.New(4, 4)
 	defer p.Close()
-	var got []models.Finding
-	if err := New().Scan(context.Background(), models.Target{Domain: "example.com"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { got = append(got, f) }); err != nil {
+	// emit may be called from several workers at once (see scanner.Module), so the collector must guard its slice
+	var (
+		mu  sync.Mutex
+		got []models.Finding
+	)
+	if err := New().Scan(context.Background(), models.Target{Domain: "example.com"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, f)
+	}); err != nil {
 		t.Fatal(err)
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(got) != 1 || got[0].Status != models.StatusFound {
 		t.Fatalf("%+v", got)
 	}

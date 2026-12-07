@@ -54,7 +54,7 @@
     const d = rep && rep.discovery;
     if (!d || !(d.steps || []).length) return null;
     const K = UI.kit;
-    const label = { followed: "Followed", held: "Waiting for approval", stopped: "Stopped" };
+    const label = { followed: "Followed", held: "Waiting for approval", skipped: "Skipped", stopped: "Stopped" };
     return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("graph"), "Discovery log", el("span", { class: "count", text: String(d.steps.length) })),
       el("p", { class: "hint", text: d.mode === "adaptive" ? "Automatic discovery: rounds continued while they produced new evidence, up to the depth limit. Unconfirmed leads were not followed without your approval." : "Fixed number of rounds. Each lead below was followed or held back for the reason shown." }),
       K.stats([[d.rounds, "rounds"], [d.followed, "leads followed"], [d.held, "waiting for approval", { warn: d.held > 0 }], [d.new_entities, "new entities"]]),
@@ -175,6 +175,12 @@
       root.append(rp);
     }
 
+    const wr = rep.wrapped;
+    if (wr && wr.hits) {
+      root.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("shield"), "Hits reported by outside tools"),
+        UI.kit.stats([[wr.hits, "hits reported"], [wr.verified, "verified by ARGUS"], [wr.unverified, "tool claims, not verified", { warn: wr.unverified > 0 }], [wr.sensitive, "on sensitive kinds of site"]]),
+        el("p", { class: "hint", text: "A hit an outside tool reports is only a claim until ARGUS's own check agrees (a random name is not served at the same address, or the page names the handle). Unverified hits are capped at 45%, nothing is followed from them, and those on sensitive kinds of site are left out of account lists." })));
+    }
     const discP = UI.discoveryPanel(rep);
     if (discP) root.append(discP);
     const offersP = UI.offersPanel(rep);

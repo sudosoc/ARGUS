@@ -8,6 +8,7 @@ package syswrap
 import (
 	"context"
 	"fmt"
+	"github.com/sudosoc/argus/internal/httpx"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -200,7 +201,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			case <-ctx.Done():
 				return
 			}
-			s.run(ctx, in, j, emit)
+			s.run(ctx, d.HTTP, in, j, emit)
 		})
 		if err != nil {
 			wg.Done()
@@ -211,7 +212,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	return ctx.Err()
 }
 
-func (s *Scanner) run(ctx context.Context, in Inputs, j job, emit func(models.Finding)) {
+func (s *Scanner) run(ctx context.Context, hc *httpx.Client, in Inputs, j job, emit func(models.Finding)) {
 	timeout := j.tool.Timeout
 	if timeout <= 0 {
 		timeout = time.Minute
@@ -268,6 +269,7 @@ func (s *Scanner) run(ctx context.Context, in Inputs, j job, emit func(models.Fi
 		findings = j.tool.Parse(in, args, out)
 	}
 	cmd := j.bin + " " + strings.Join(redactDir(args, dir), " ")
+	findings = vetWrapped(ctx, hc, in, findings)
 	for _, f := range findings {
 		emit(withProvenance(f, j.tool.Name, cmd))
 	}

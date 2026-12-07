@@ -109,3 +109,57 @@ func TestTimeBudgetEndsFollowingNotTheFirstPass(t *testing.T) {
 		t.Fatal("the first pass must be kept")
 	}
 }
+
+// A platform's auto-made profile slug is logged as skipped and never searched; a chosen handle next to it still is.
+func TestGeneratedHandleIsNotFollowedAndIsLogged(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{Pivot: true}, c)
+	e.Register(&fake{name: "footprint", can: func(t models.Target) bool { return t.Email != "" }, run: func(_ models.Target, f func(models.Finding)) {
+		f(models.Finding{Source: "Gravatar profile", Status: models.StatusFound, Confidence: 0.9, Entities: []models.Entity{
+			{Type: models.EntUsername, Value: "successfulsupernaturally6b1c3cdcc2", Strong: true},
+			{Type: models.EntUsername, Value: "sudosoc", Strong: true}}})
+	}})
+	social := &fake{name: "social", can: func(t models.Target) bool { return t.Username != "" }}
+	e.Register(social)
+	e.Register(&fake{name: "profiles", can: func(t models.Target) bool { return t.Username != "" }})
+	rep, err := e.Run(context.Background(), models.Target{Email: "ceo@sudosoc.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range social.seen {
+		if strings.Contains(s.Username, "successful") {
+			t.Fatalf("the generated slug was searched: %+v", social.seen)
+		}
+	}
+	if len(social.seen) != 1 || social.seen[0].Username != "sudosoc" {
+		t.Fatalf("the chosen handle should be followed once: %+v", social.seen)
+	}
+	d := rep.Discovery
+	found := false
+	for _, s := range d.Steps {
+		if s.Action == "skipped" && strings.Contains(s.Value, "successful") && strings.Contains(s.Reason, "generated handle") {
+			found = true
+		}
+	}
+	if !found || d.Skipped != 1 {
+		t.Errorf("the log lacks the skipped slug: %+v", d)
+	}
+}
+
+func TestWrappedSummaryCountsVerifiedAndSensitiveHits(t *testing.T) {
+	mk := func(v, kind string) models.Finding {
+		d := map[string]string{"verification": v}
+		if kind != "" {
+			d["sensitive category"] = kind
+		}
+		return models.Finding{Category: "social", Details: d}
+	}
+	rep := &models.Report{Findings: []models.Finding{mk("verified by ARGUS: x", ""), mk("tool claim, not verified by ARGUS: y", ""), mk("tool claim, not verified by ARGUS: z", "adult"), {Category: "social"}}}
+	w := wrappedSummary(rep)
+	if w == nil || w.Hits != 3 || w.Verified != 1 || w.Unverified != 2 || w.Sensitive != 1 {
+		t.Errorf("%+v", w)
+	}
+	if wrappedSummary(&models.Report{}) != nil {
+		t.Error("no wrapped hits, no summary")
+	}
+}

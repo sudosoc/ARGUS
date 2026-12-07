@@ -68,6 +68,27 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 	sum := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(email)))) //nolint:gosec
 	h := hex.EncodeToString(sum[:])
 
+	if resp, err := c.Do(ctx, httpx.Request{URL: "https://gravatar.com/" + h + ".json", Timeout: 15 * time.Second,
+		Headers: map[string]string{"Accept": "application/json"}}); err == nil && resp.StatusCode == 200 {
+		if f, ok := parseGravatar(h, resp.Body); ok {
+			emit(f)
+			return
+		}
+	}
+	resp, err := c.Do(ctx, httpx.Request{URL: "https://www.gravatar.com/avatar/" + h + "?d=404&s=64"})
+	if err != nil || resp.StatusCode != 200 {
+		return
+	}
+	emit(models.Finding{
+		Source: "Gravatar", Category: "email-account", URL: "https://gravatar.com/" + h,
+		Status: models.StatusFound, Confidence: 0.95,
+		Details: map[string]string{"note": "an avatar is registered for this exact email", "md5": h,
+			"avatar": "https://www.gravatar.com/avatar/" + h + "?s=512&d=404"},
+	})
+}
+
+// parseGravatar reads the public profile JSON of a Gravatar address into a finding (name, location, linked accounts, sites).
+func parseGravatar(h string, body []byte) (models.Finding, bool) {
 	var prof struct {
 		Entry []struct {
 			DisplayName       string `json:"displayName"`
@@ -91,9 +112,7 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 			} `json:"accounts"`
 		} `json:"entry"`
 	}
-	if resp, err := c.Do(ctx, httpx.Request{URL: "https://gravatar.com/" + h + ".json", Timeout: 15 * time.Second,
-		Headers: map[string]string{"Accept": "application/json"}}); err == nil && resp.StatusCode == 200 &&
-		json.Unmarshal(resp.Body, &prof) == nil && len(prof.Entry) > 0 {
+	if json.Unmarshal(body, &prof) == nil && len(prof.Entry) > 0 {
 		e := prof.Entry[0]
 		d := map[string]string{"md5": h}
 		put := func(k, v string) {
@@ -112,13 +131,17 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 				ents = append(ents, models.Entity{Type: models.EntName, Value: n})
 			}
 		}
-		if len(e.PreferredUsername) >= 3 {
+		// Gravatar makes a profile slug for every account ("successfulsupernaturally6b1c3cdcc2"). A slug the person chose is a handle;
+		// a generated one is only an address on Gravatar, so it stays a fact of the profile and is not offered as a username.
+		if gen, why := intel.GeneratedHandle(e.PreferredUsername); len(e.PreferredUsername) >= 3 && !gen {
 			ents = append(ents, models.Entity{Type: models.EntUsername, Value: e.PreferredUsername, Strong: true})
+		} else if gen {
+			d["username note"] = "generated profile slug (" + why + "), not searched as a username"
 		}
 		var acc, sites []string
 		for _, a := range e.Accounts {
 			acc = append(acc, a.Domain+": "+a.Username)
-			if len(a.Username) >= 3 {
+			if gen, _ := intel.GeneratedHandle(a.Username); len(a.Username) >= 3 && !gen {
 				ents = append(ents, models.Entity{Type: models.EntUsername, Value: a.Username, Strong: a.Verified == "true"})
 			}
 		}
@@ -135,20 +158,10 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 		} else {
 			put("avatar", "https://www.gravatar.com/avatar/"+h+"?s=512&d=404")
 		}
-		emit(models.Finding{Source: "Gravatar profile", Category: "email-account", URL: "https://gravatar.com/" + h,
-			Status: models.StatusFound, Confidence: 0.95, Details: d, Entities: ents})
-		return
+		return models.Finding{Source: "Gravatar profile", Category: "email-account", URL: "https://gravatar.com/" + h,
+			Status: models.StatusFound, Confidence: 0.95, Details: d, Entities: ents}, true
 	}
-	resp, err := c.Do(ctx, httpx.Request{URL: "https://www.gravatar.com/avatar/" + h + "?d=404&s=64"})
-	if err != nil || resp.StatusCode != 200 {
-		return
-	}
-	emit(models.Finding{
-		Source: "Gravatar", Category: "email-account", URL: "https://gravatar.com/" + h,
-		Status: models.StatusFound, Confidence: 0.95,
-		Details: map[string]string{"note": "an avatar is registered for this exact email", "md5": h,
-			"avatar": "https://www.gravatar.com/avatar/" + h + "?s=512&d=404"},
-	})
+	return models.Finding{}, false
 }
 
 // infostealer asks Hudson Rock's free public index whether the address shows up

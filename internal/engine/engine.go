@@ -351,7 +351,11 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				break
 			}
 			round := depth + 1
-			ps, held := e.pivots(rep, seen, budget, e.pivotFilter(rep))
+			ps, held, skipped := e.pivots(rep, seen, budget, e.pivotFilter(rep))
+			for _, sk := range skipped {
+				disc.Skipped++
+				disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "skipped", Type: sk.ent.Type, Value: sk.ent.Value, Source: sk.ent.Source, Trust: "generated", Reason: sk.why})
+			}
 			for _, h := range held {
 				heldBack[h.Type+":"+h.Value] = true
 				why := "several people plausibly match, or it belongs to another candidate"
@@ -475,6 +479,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	if cov := models.CoverageOf(checks, rep.Failures); cov.Failed > 0 {
 		rep.Coverage = &cov
 	}
+	rep.Wrapped = wrappedSummary(rep)
 	rep.Interrupted = ctx.Err() != nil
 	rep.FinishedAt = time.Now().UTC()
 	rep.Settings = e.settings()
@@ -792,9 +797,10 @@ func handleDomain(domain string, t models.Target) bool {
 // domain also yields that domain, and so does any e-mail (strong or not) whose domain is named after the typed handle; such a
 // domain is followed as a lead even when the identity filter holds the candidates back, because a domain check reads the domain,
 // not a person. Strong leads the filter refused are returned as held so they can be offered to the operator.
-func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) ([]pivot, []models.Entity) {
+func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) ([]pivot, []models.Entity, []skippedLead) {
 	byType := map[string][]models.Entity{}
 	var held []models.Entity
+	var skipped []skippedLead
 	leadOf := map[string]string{}
 	add := func(ent models.Entity) {
 		if len(pivotModules[ent.Type]) == 0 {
@@ -803,6 +809,14 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 		k := ent.Type + ":" + strings.ToLower(ent.Value)
 		if seen[k] {
 			return
+		}
+		if ent.Type == models.EntUsername {
+			// A handle a platform made up (a profile slug, a hash) was not chosen by the person: following it only finds strangers.
+			if gen, why := intel.GeneratedHandle(ent.Value); gen {
+				seen[k] = true
+				skipped = append(skipped, skippedLead{ent: ent, why: "generated handle (" + why + "); not a handle the person chose, so it was not searched"})
+				return
+			}
 		}
 		if !allow(ent) {
 			if ent.Type == models.EntDomain && handleDomain(ent.Value, rep.Target) {
@@ -838,7 +852,7 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 	for _, typ := range []string{models.EntEmail, models.EntDomain, models.EntIP, models.EntUsername} {
 		for _, ent := range byType[typ] {
 			if len(out) >= limit {
-				return out, held
+				return out, held, skipped
 			}
 			var nt models.Target
 			switch typ {
@@ -854,7 +868,13 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 			out = append(out, pivot{target: nt, modules: pivotModules[typ], via: typ + ":" + ent.Value, lead: leadOf[typ+":"+strings.ToLower(ent.Value)]})
 		}
 	}
-	return out, held
+	return out, held, skipped
+}
+
+// skippedLead is a lead that is never followed (not offered either), with the reason for the log.
+type skippedLead struct {
+	ent models.Entity
+	why string
 }
 
 // entityKeys is the set of entities the report mentions, as type:value keys.
@@ -928,4 +948,28 @@ func firstLine(s string) string {
 		s = s[:200]
 	}
 	return s
+}
+
+// wrappedSummary counts the verification outcome of the username hits outside tools reported.
+func wrappedSummary(rep *models.Report) *models.WrappedSummary {
+	var w models.WrappedSummary
+	for _, f := range rep.Findings {
+		v := f.Details["verification"]
+		if v == "" || f.Category != "social" {
+			continue
+		}
+		w.Hits++
+		if strings.HasPrefix(v, "verified by ARGUS") {
+			w.Verified++
+		} else {
+			w.Unverified++
+		}
+		if f.Details["sensitive category"] != "" {
+			w.Sensitive++
+		}
+	}
+	if w.Hits == 0 {
+		return nil
+	}
+	return &w
 }

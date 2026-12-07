@@ -115,6 +115,7 @@ type Report struct {
 	Dossiers     []Dossier         `json:"dossiers,omitempty"`   // one merged, sourced fact list per resolved person (a view, no new information)
 	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
 	Offers       []Offer           `json:"offers,omitempty"`     // leads found but not followed, each with a reason and the collector that would follow it
+	Wrapped      *WrappedSummary   `json:"wrapped,omitempty"`    // how many username hits reported by outside tools ARGUS checked itself
 	Discovery    *Discovery        `json:"discovery,omitempty"`  // the log of the automatic discovery rounds: what was followed, held back, and why the run stopped
 }
 
@@ -127,6 +128,7 @@ type Discovery struct {
 	Budget    string          `json:"budget,omitempty"`  // time allowed for the following phase, if one was set
 	Stopped   string          `json:"stopped,omitempty"` // why the following ended
 	Followed  int             `json:"followed"`          // leads followed
+	Skipped   int             `json:"skipped,omitempty"` // leads never followed because they are not a person's own choice (a generated handle)
 	Held      int             `json:"held"`              // leads kept for the operator's approval
 	NewEntity int             `json:"new_entities"`      // entities first found by the following rounds
 	Steps     []DiscoveryStep `json:"steps,omitempty"`
@@ -135,7 +137,7 @@ type Discovery struct {
 // DiscoveryStep is one decision of the discovery engine.
 type DiscoveryStep struct {
 	Round    int    `json:"round"`
-	Action   string `json:"action"`         // followed | held | stopped
+	Action   string `json:"action"`         // followed | held | skipped | stopped
 	Type     string `json:"type,omitempty"` // entity type
 	Value    string `json:"value,omitempty"`
 	Source   string `json:"source,omitempty"` // where the lead came from
@@ -480,4 +482,13 @@ type TimelineEvent struct {
 	Event  string `json:"event"`
 	Source string `json:"source"`
 	URL    string `json:"url,omitempty"`
+}
+
+// WrappedSummary counts the username hits that outside tools (sherlock, maigret…) reported and what ARGUS's own check said about them.
+// An unverified hit is a tool claim: capped at 45% and followed nowhere.
+type WrappedSummary struct {
+	Hits       int `json:"hits"`
+	Verified   int `json:"verified"`
+	Unverified int `json:"unverified"`
+	Sensitive  int `json:"sensitive"` // hits on adult, dating, medical or political sites; hidden from account lists unless verified
 }

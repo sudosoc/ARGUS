@@ -124,3 +124,41 @@ func TestOrganisationPageIsNoPersonButAStudentIs(t *testing.T) {
 		t.Errorf("a person whose bio mentions a university was dropped: %+v", res.Identities)
 	}
 }
+
+// PayPal.Me says "Seif Alsayed", Gravatar says "Seif Alsayed Ali": first name and family name agree, so two platforms corroborate the
+// name, the longer form is shown and the fact says so. Same-platform variants and different surnames are not joined.
+func TestNamesFromTwoPlatformsCorroborateAndTheLongerWins(t *testing.T) {
+	pay := models.Finding{Module: "profilecard", Category: "profile", Status: models.StatusFound, Source: "PayPal.Me profile card", URL: "https://www.paypal.me/sudosoc", Confidence: 0.55,
+		Record: &models.Record{Platform: "PayPal.Me", URL: "https://www.paypal.me/sudosoc", Name: "Seif Alsayed", NameKind: "title", Self: true, Emails: []string{"ceo@sudosoc.com"}}}
+	grav := models.Finding{Module: "footprint", Category: "email-account", Status: models.StatusFound, Source: "Gravatar profile", URL: "https://gravatar.com/abc", Confidence: 0.95,
+		Details: map[string]string{"full name": "Seif Alsayed Ali", "md5": "b834b02c9b982502336126f40193bb99", "location": "Egypt"}}
+	res := ResolveFindings([]models.Finding{pay, grav}, models.Target{Email: "ceo@sudosoc.com"}, nil)
+	if len(res.Identities) == 0 {
+		t.Fatal("no identity")
+	}
+	id := res.Identities[0]
+	if len(id.Names) != 1 || id.Names[0].Value != "Seif Alsayed Ali" || !strings.HasPrefix(id.Label, "Seif Alsayed Ali") {
+		t.Fatalf("names %+v label %q", id.Names, id.Label)
+	}
+	n := id.Names[0]
+	if !n.Confirmed || len(n.Sources) != 2 || !strings.Contains(n.Note, "stated by 2 platforms") || !strings.Contains(n.Note, "PayPal.Me as “Seif Alsayed”") || !strings.Contains(n.Note, "Gravatar as “Seif Alsayed Ali”") || n.Kind != "profile" {
+		t.Errorf("fact: %+v", n)
+	}
+}
+
+func TestNameCorroborationNeedsIndependentPlatformsAndTheSameWords(t *testing.T) {
+	mk := func(a, b string, sa, sb []string) *models.Identity {
+		return &models.Identity{Names: []models.Fact{{Value: a, Sources: sa, Kind: "title"}, {Value: b, Sources: sb, Kind: "profile"}}}
+	}
+	for _, c := range []*models.Identity{
+		mk("Seif Alsayed", "Seif Alsayed Ali", []string{"GitHub"}, []string{"GitHub"}), // one platform stating two forms
+		mk("Seif Alsayed", "Seif Alsaeed Ali", []string{"A"}, []string{"B"}),           // different family name
+		mk("Seif", "Seif Alsayed Ali", []string{"A"}, []string{"B"}),                   // a first name alone
+		mk("John Smith", "John Smithson", []string{"A"}, []string{"B"}),                // a prefix of letters, not of words
+	} {
+		corroborateNames(c)
+		if len(c.Names) != 2 {
+			t.Errorf("wrongly joined: %+v", c.Names)
+		}
+	}
+}

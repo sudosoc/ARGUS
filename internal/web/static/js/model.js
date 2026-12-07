@@ -91,6 +91,7 @@
     const seenAcc = new Set();
     M.accounts = hits.filter((f) => (f.module === "social" && f.status === "found") || (f.module === "profiles" && f.category === "profile") ||
       (f.module === "profiles" && f.category === "social") || (f.module === "syswrap" && f.category === "social") || (f.module === "people" && f.category === "profile"))
+      .filter((f) => !(f.module === "syswrap" && f.details && f.details["sensitive category"] && !/^verified by ARGUS/.test(f.details.verification || "")))
       .filter((f) => { const k = UI.normUrl(f.url) || f.source; if (seenAcc.has(k)) return false; seenAcc.add(k); return true; });
 
     // Username each account was found under.

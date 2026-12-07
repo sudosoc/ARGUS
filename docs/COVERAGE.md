@@ -114,3 +114,10 @@ Fixture-tested; on real sites the effect is not measured yet.
 - **Organisation pages** (for example a society page on a social site) stay as accounts with a "looks like an organisation" tag and are not turned into people or compared; a person whose bio mentions a university is still a person.
 - **Time zone**: activity hours alone give a range. A range wider than 3 hours is shown as a range with what would narrow it, never as one offset. Commit dates are compared with the range; disagreeing offsets are listed with counts and possible reasons, not a verdict.
 - **Slow sites**: the username scan shows its phase (scan, then retrying N slow sites with a countdown). The retry phase stops after 90 s (`ARGUS_RETRY_BUDGET_S`) and the unfinished sites appear as "retry budget exhausted" gaps. Other collectors are served in turn while it runs.
+
+## Sixth round: wrapped tools, commit authors, names
+
+- **Outside tool hits** (sherlock, maigret, and the other username wrappers): each hit is checked by ARGUS itself (a random name must not be served at the same address, or the page must name the handle and not the random one). Unchecked hits are shown as "tool claim, not verified by ARGUS", capped at 45%, and nothing is followed from them; hits on adult, dating, medical or political sites are left out of the account lists unless verified. Evidence > Collection coverage counts them.
+- **Commit authors**: the newest-pushed own, non-fork repositories (default 40, 30 commits each; `ARGUS_COMMIT_REPOS`, `ARGUS_COMMIT_COMMITS`) are read, so two runs give the same names and e-mails; each author shows its repositories and commit count, whether the e-mail is linked to the account, and how many repositories were not read. A commit GitHub attributes to another account is left out.
+- **Names**: two independent platforms stating the same first and family name (one longer than the other) corroborate it; the longer form is shown with "stated by N platforms".
+- **Search results**: a result's address and title come from the same result node; the search engine's own pages are dropped.

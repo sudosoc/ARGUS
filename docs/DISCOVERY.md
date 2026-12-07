@@ -15,6 +15,10 @@ Every run records `Report.Discovery` (JSON key `discovery`), shown as **Discover
 mode (`fixed` or `adaptive`), rounds run, leads followed, leads waiting for approval, entities first found by the following, why it stopped, and one step per decision
 (`followed`, `held`, `stopped`) with the lead, its trust (`confirmed` or `lead`), the reason, and how many results and new entities that step produced.
 
+## Handles that are not followed
+
+A username lead must be a handle the person chose (written in a bio, a verified linked account, an exact match). A handle a platform made up, such as a Gravatar profile slug like `successfulsupernaturally6b1c3cdcc2` (words followed by a hex-like tail), a hash or a UUID, is logged as `skipped` with the reason "generated handle" and is never searched: a scan of thousands of sites for a random string only finds strangers. The name, location and avatar of that same profile are still used as facts.
+
 ## What it does not do
 
 - It does not decide that two accounts are one person: the identity resolver and the correlation engine keep their rules (a shared handle never merges).

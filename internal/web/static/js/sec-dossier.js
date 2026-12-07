@@ -14,7 +14,14 @@
     publication: "Publication", event: "Public event", style: "Writing style (weak lead)",
   };
   let picked = 0, kind = "";
-  const dossiers = (M) => (M.rep && M.rep.dossiers) || [];
+  // Placeholder people ("Unnamed profile": one account with no name, found by a handle only) are not offered in the selector while a named
+  // person exists; they stay in the report and in the identity views.
+  const PLACEHOLDER = "Unnamed profile";
+  const dossiers = (M) => {
+    const all = (M.rep && M.rep.dossiers) || [];
+    const named = all.filter((d) => d.label !== PLACEHOLDER);
+    return named.length ? named : all;
+  };
 
   const section = {
     id: "dossier", label: "Person dossier", icon: "id", count: (M) => dossiers(M).filter((d) => (d.facts || []).length).length,

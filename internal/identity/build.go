@@ -4,6 +4,7 @@
 package identity
 
 import (
+	"fmt"
 	"net/url"
 	"sort"
 	"strings"
@@ -15,8 +16,9 @@ type acc struct {
 	display   string
 	platforms map[string]bool
 	self      bool
-	extra     int // tie-breaker: insertion order
-	rank      int // for names: 0 profile name, 1 page or payment title, 2 commit author (lowest wins)
+	extra     int                        // tie-breaker: insertion order
+	rank      int                        // for names: 0 profile name, 1 page or payment title, 2 commit author (lowest wins)
+	forms     map[string]map[string]bool // the different spellings that were joined into this one, with the platforms that wrote each
 }
 
 type accList struct {
@@ -35,6 +37,18 @@ func (l *accList) addRank(val, platform string, self bool, rank int) {
 	}
 	for _, it := range l.items {
 		if l.same(it.display, val) {
+			if !exact(it.display, val) {
+				if it.forms == nil {
+					it.forms = map[string]map[string]bool{it.display: {}}
+					for p := range it.platforms {
+						it.forms[it.display][p] = true
+					}
+				}
+				if it.forms[val] == nil {
+					it.forms[val] = map[string]bool{}
+				}
+				it.forms[val][platform] = true
+			}
 			it.platforms[platform] = true
 			it.self = it.self || self
 			if rank < it.rank {
@@ -70,7 +84,11 @@ func (l *accList) facts() []models.Fact {
 			src = append(src, p)
 		}
 		sort.Strings(src)
-		out = append(out, models.Fact{Value: it.display, Sources: src, Confirmed: len(src) >= 2, Self: it.self, Trust: factTrust(src, it.self), Kind: rankKind[min(it.rank, 2)]})
+		f := models.Fact{Value: it.display, Sources: src, Confirmed: len(src) >= 2, Self: it.self, Trust: factTrust(src, it.self), Kind: rankKind[min(it.rank, 2)]}
+		if len(it.forms) > 1 && len(src) >= 2 {
+			f.Note = formsNote(it)
+		}
+		out = append(out, f)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Confirmed != out[j].Confirmed {
@@ -204,6 +222,7 @@ func build(nodes []*node, members []int, a Anchors, reasons []string, edges []ed
 	id.Names, id.Headlines, id.Employers, id.Locations = names.facts(), heads.facts(), emps.facts(), locs.facts()
 	id.Education, id.Interests, id.Emails, id.Phones = edu.facts(), ints.facts(), emails.facts(), phones.facts()
 	id.Usernames, id.Websites = users.facts(), sites.facts()
+	corroborateNames(&id)
 	orderNames(&id)
 	id.Bio = bioBest
 	id.Reasons = reasons
@@ -522,4 +541,98 @@ func minF(a, b float64) float64 {
 		return a
 	}
 	return b
+}
+
+// corroborateNames joins names two independent platforms state in different lengths when the shorter is the first words of the
+// longer ("Seif Alsayed" on a payment page, "Seif Alsayed Ali" on a profile): a first name and family name that agree. The longer form
+// is kept, the sources of both count, the fact says which platform gave which form, and it is marked as stated by several platforms.
+// A name is never joined with one from the same platform (that is a variant, not a second source), nor with a handle.
+func corroborateNames(id *models.Identity) {
+	toks := func(s string) []string { return strings.Fields(fold(s)) }
+	prefix := func(short, long []string) bool {
+		if len(short) < 2 || len(long) <= len(short) {
+			return false
+		}
+		for i := range short {
+			if short[i] != long[i] {
+				return false
+			}
+		}
+		return true
+	}
+	disjoint := func(a, b []string) bool {
+		for _, x := range a {
+			for _, y := range b {
+				if x == y {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	rk := func(k string) int {
+		for i, r := range rankKind {
+			if k == r {
+				return i
+			}
+		}
+		return 0
+	}
+	drop := map[int]bool{}
+	for i := range id.Names {
+		for j := range id.Names {
+			if i == j || drop[i] || drop[j] {
+				continue
+			}
+			s, l := &id.Names[i], &id.Names[j]
+			if handleLike(s.Value, id) || handleLike(l.Value, id) || !prefix(toks(s.Value), toks(l.Value)) || !disjoint(s.Sources, l.Sources) {
+				continue
+			}
+			own := append([]string{}, l.Sources...)
+			l.Sources = append(append([]string{}, l.Sources...), s.Sources...)
+			sort.Strings(l.Sources)
+			l.Confirmed, l.Self = true, l.Self || s.Self
+			l.Trust = factTrust(l.Sources, l.Self)
+			if rk(s.Kind) < rk(l.Kind) {
+				l.Kind = s.Kind
+			}
+			l.Note = fmt.Sprintf("stated by %d platforms: %s as “%s”, %s as “%s”; the longer form is shown",
+				len(l.Sources), strings.Join(s.Sources, "/"), s.Value, strings.Join(own, "/"), l.Value)
+			drop[i] = true
+		}
+	}
+	if len(drop) == 0 {
+		return
+	}
+	kept := id.Names[:0:0]
+	for i, f := range id.Names {
+		if !drop[i] {
+			kept = append(kept, f)
+		}
+	}
+	id.Names = kept
+}
+
+// formsNote says which platform wrote which spelling of a name that several platforms stated in different lengths.
+func formsNote(it *acc) string {
+	var forms []string
+	for v := range it.forms {
+		forms = append(forms, v)
+	}
+	sort.Slice(forms, func(i, j int) bool {
+		if len(forms[i]) != len(forms[j]) {
+			return len(forms[i]) < len(forms[j])
+		}
+		return forms[i] < forms[j]
+	})
+	var parts []string
+	for _, v := range forms {
+		var ps []string
+		for p := range it.forms[v] {
+			ps = append(ps, p)
+		}
+		sort.Strings(ps)
+		parts = append(parts, fmt.Sprintf("%s as “%s”", strings.Join(ps, "/"), v))
+	}
+	return fmt.Sprintf("stated by %d platforms: %s; the longer form is shown", len(it.platforms), strings.Join(parts, ", "))
 }
