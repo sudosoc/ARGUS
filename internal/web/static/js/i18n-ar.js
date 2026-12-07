@@ -7,6 +7,9 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "Errors in this table: {} · gaps listed below: {}": "الأخطاء في هذا الجدول: {} · الفجوات المعروضة أدناه: {}",
+  "({} real, {} by design, {} dead definitions)": "({} حقيقية، {} بحكم التصميم، {} تعريفات ميتة)",
+  "· {} come from stages without their own row": "· {} من مراحل ليس لها صف خاص",
   "Certificate errors by host": "أخطاء الشهادات حسب الخادم",
   "Failed checks": "فحوصات فاشلة",
   "Why": "السبب",

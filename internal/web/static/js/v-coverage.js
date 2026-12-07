@@ -108,6 +108,16 @@
     }
     table.append(tb);
     const mp = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("layers"), "Collectors"), el("div", { class: "tablewrap" }, table));
+    {
+      // one definition: a check "with no answer" is an error row here AND a gap below, whatever the cause (real, by design, dead)
+      const c = rep.coverage;
+      const known = new Set(mods.map((m) => m.name));
+      const outside = fails.filter((f) => !known.has(f.module)).length;
+      const p = el("p", { class: "hint" }, el("span", { text: `Errors in this table: ${UI.n(tot.errors)} · gaps listed below: ${UI.n(fails.length)}` }));
+      if (c) p.append(" ", el("span", { text: `(${UI.n(c.real)} real, ${UI.n(c.by_design)} by design, ${UI.n(c.dead || 0)} dead definitions)` }));
+      if (outside) p.append(" ", el("span", { text: `· ${UI.n(outside)} come from stages without their own row` }));
+      mp.append(p);
+    }
     if ((rep.skipped || []).length) mp.append(el("p", { class: "hint", text: "Not run: " + rep.skipped.join(" · ") }));
     root.append(mp);
 
