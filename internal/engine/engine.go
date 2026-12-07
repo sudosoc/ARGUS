@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sudosoc/argus/internal/dossier"
 	"runtime/debug"
 	"sort"
 	"strconv"
@@ -373,6 +374,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.correlateStage(rep)
 	rep.Entities = collectEntities(rep) // the accounts and links found since the first pass
 	rep.Insights = insights.Build(rep)
+	rep.Dossiers = dossier.Build(rep)
 	rep.ManualLeads = leads.Build(rep.Target)
 	e.tlsStage(ctx, rep)
 	checks := 0

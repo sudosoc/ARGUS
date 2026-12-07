@@ -112,6 +112,7 @@ type Report struct {
 	Relations    []Relation        `json:"relations,omitempty"`    // who mentions, replies to, forwards or links to whom
 	Evidence     []Evidence        `json:"evidence,omitempty"`     // every page fetched: when, status, access result, hash
 	PostSources  []PostSource      `json:"post_sources,omitempty"`
+	Dossiers     []Dossier         `json:"dossiers,omitempty"`   // one merged, sourced fact list per resolved person (a view, no new information)
 	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
 	Offers       []Offer           `json:"offers,omitempty"`     // leads found but not followed, each with a reason and the collector that would follow it
 }
