@@ -10,7 +10,8 @@
 // would fill them when opened.
 (function () {
   const { $, el } = UI;
-  const TABS = [];
+  const TABS = []; // the original views (identity, accounts, evidence…): the material the five pages are built from
+  let PAGES = null; // the five pages, built on first use from TABS
 
   /**
    * Register a main view.
@@ -20,35 +21,70 @@
   UI.defineTab = function defineTab(def) {
     const i = TABS.findIndex((t) => t.id === def.id);
     if (i >= 0) TABS[i] = def; else TABS.push(def);
+    PAGES = null;
   };
-  // The main views are gathered into six groups (the top bar); a group's pages are the original main views (a row under the bar);
-  // each page keeps its left rail of sections. UI.TAB_ORDER follows the groups, so the palette and the number keys agree with them.
-  UI.GROUPS = [
-    { id: "g-overview", label: "Overview", icon: "layers", tabs: ["overview", "insights"] },
-    { id: "g-subject", label: "Subject", icon: "id", tabs: ["identity", "accounts", "posts"] },
-    { id: "g-presence", label: "Digital presence", icon: "globe", tabs: ["footprint", "infrastructure", "exposure"] },
-    { id: "g-media", label: "Media & place", icon: "image", tabs: ["media", "location", "timeline"] },
-    { id: "g-analysis", label: "Analysis", icon: "graph", tabs: ["graph", "findings"] },
-    { id: "g-case", label: "Case file", icon: "shield", tabs: ["evidence", "reports"] },
+  // Five pages, two levels: the top bar holds the pages; each page has one left rail whose headings are the original views
+  // (Identity, Accounts, Posts…). `parts` lists the views a page is made of, in order; `only`/`skip` pick sections of a view.
+  // Old calls such as UI.go("accounts", "list") still work: they are translated to the page and section that now hold them.
+  const sumCount = (...ids) => (M) => ids.reduce((n, id) => { const t = TABS.find((x) => x.id === id); return n + (t && t.count ? (t.count(M) || 0) : 0); }, 0);
+  const PAGE_DEFS = [
+    { id: "pg-summary", label: "Summary", icon: "layers", parts: [{ tab: "summary" }, { tab: "overview", label: "Counts" }, { tab: "insights", only: ["brief", "actions"], label: "Next steps" }] },
+    { id: "pg-people", label: "People & accounts", icon: "id", title: "accounts found", count: sumCount("accounts"),
+      parts: [{ tab: "identity" }, { tab: "accounts" }, { tab: "posts" }, { tab: "insights", skip: ["brief", "actions"], label: "Insights" }, { tab: "footprint", skip: ["accounts"], label: "Web footprint" }] },
+    { id: "pg-infra", label: "Infrastructure", icon: "server", title: "domains, IPs and exposures", count: sumCount("infrastructure", "exposure"), warn: true, parts: [{ tab: "infrastructure" }, { tab: "exposure" }] },
+    { id: "pg-media", label: "Media & places", icon: "image", title: "pictures and places", count: sumCount("media", "location"), parts: [{ tab: "media", skip: ["timeline"] }, { tab: "location" }, { tab: "timeline" }] },
+    { id: "pg-evidence", label: "Evidence & report", icon: "shield", title: "checks that gave no answer", count: sumCount("evidence"), warn: true,
+      parts: [{ tab: "graph", label: "Explore: graph" }, { tab: "findings", label: "Explore: findings" }, { tab: "evidence", composed: true, label: "Evidence" }, { tab: "reports" }] },
   ];
+  UI.GROUPS = PAGE_DEFS.map((p) => ({ id: p.id, label: p.label, icon: p.icon, tabs: [p.id] }));
+  const PAGE_OF = {};
+  for (const p of PAGE_DEFS) for (const part of p.parts) PAGE_OF[part.tab] = p.id;
   /** Append sections to a page that was defined by an earlier script (a section belongs where a person looks for it, not where it was written). */
   UI.extendTab = function extendTab(id, sections) {
     const t = TABS.find((x) => x.id === id);
     if (t) for (const s of sections) if (!t.sections.some((x) => x.id === s.id)) t.sections.push(s);
+    PAGES = null;
   };
-  UI.TAB_ORDER = UI.GROUPS.flatMap((g) => g.tabs);
-  const groupOf = (tab) => UI.GROUPS.find((g) => g.tabs.includes(tab)) || UI.GROUPS[0];
-  const ordered = () => [...TABS].sort((a, b) => UI.TAB_ORDER.indexOf(a.id) - UI.TAB_ORDER.indexOf(b.id));
-  Object.defineProperty(UI, "TABS", { get: () => ordered().map((t) => ({ id: t.id, label: t.label, icon: t.icon })) });
+  UI.TAB_ORDER = PAGE_DEFS.map((p) => p.id);
+  /** The views the pages are made of, for the command palette. */
+  UI.legacyViews = () => TABS.filter((t) => t.id !== "summary").map((t) => ({ id: t.id, label: t.label, icon: t.icon, page: PAGE_OF[t.id] }));
+  const groupOf = (tab) => UI.GROUPS.find((g) => g.id === tab) || UI.GROUPS[0];
+
+  /** Compose the five pages from the registered views. */
+  function pages() {
+    if (PAGES) return PAGES;
+    PAGES = PAGE_DEFS.map((d) => {
+      const sections = [];
+      for (const part of d.parts) {
+        const t = TABS.find((x) => x.id === part.tab);
+        if (!t) continue;
+        const label = part.label || t.label;
+        if (part.composed) {
+          const inner = t.sections;
+          sections.push({ id: t.id + ".all", label: "All evidence on one page", icon: t.icon, group: label, always: true, count: t.count, composedOf: inner, render: (page, M) => composeEvidence(page, M, inner) });
+          continue;
+        }
+        for (const s of t.sections) {
+          if (part.only && !part.only.includes(s.id)) continue;
+          if (part.skip && part.skip.includes(s.id)) continue;
+          sections.push(Object.assign({}, s, { id: t.id + "." + s.id, group: label, _tab: t.id, _sec: s.id }));
+        }
+      }
+      return { id: d.id, label: d.label, icon: d.icon, title: d.title, warn: d.warn, count: d.count, sections };
+    });
+    return PAGES;
+  }
+  const ordered = () => pages();
+  Object.defineProperty(UI, "TABS", { get: () => pages().map((t) => ({ id: t.id, label: t.label, icon: t.icon })) });
 
   // Old tab names (used by links elsewhere in the UI) -> [tab, section].
   const ALIAS = {
-    identity: ["identity", "profile"], overview: ["overview", "summary"], tree: ["graph", "tree"], graph: ["graph", "connections"], location: ["location", "geo"],
+    identity: ["identity", "profile"], overview: ["summary", "main"], tree: ["graph", "tree"], graph: ["graph", "connections"], location: ["location", "geo"],
     photos: ["media", "collection"], findings: ["findings", "all"], coverage: ["evidence", "coverage"],
   };
 
   const state = { tab: null, sec: {}, key: "" };
-  const tabDef = (id) => TABS.find((t) => t.id === id);
+  const tabDef = (id) => pages().find((t) => t.id === id);
   const sectionsOf = (t) => t.sections;
 
   function secCount(s, M) {
@@ -64,27 +100,30 @@
     return s;
   }
 
-  /** Go to a main view / section. `name` may be an old tab name. */
+  /** Go to a page / section. `name` may be one of the original view names ("accounts", "tree"…): it is translated to the page that now holds it. */
   UI.go = function go(name, sec, silent) {
-    let tab = name;
-    if (ALIAS[name] && !sec) [tab, sec] = ALIAS[name];
-    if (!tabDef(tab)) tab = "overview";
+    let tab = name, anchor = null;
+    const asked = sec;
+    if (ALIAS[name] && !sec) [name, sec] = ALIAS[name];
+    if (PAGE_OF[name] && !pages().some((p) => p.id === name)) {
+      const page = pages().find((p) => p.id === PAGE_OF[name]);
+      tab = page.id;
+      const composed = page.sections.find((x) => x.composedOf && x.id === name + ".all");
+      if (composed) { sec = composed.id; anchor = asked || null; }
+      else sec = sec ? name + "." + sec : (page.sections.find((x) => x._tab === name) || page.sections[0]).id;
+    } else if (!tabDef(tab)) { tab = "pg-summary"; sec = null; }
     state.tab = tab;
     UI.tab = tab;
+    state.anchor = anchor;
     if (sec) { state.sec[tab] = sec; UI.session.set("sec_" + tab, sec); }
     UI.session.set("tab", tab);
-    UI.session.set("grp_" + groupOf(tab).id, tab);
     if (!silent && $("workspace")) $("workspace").scrollTop = 0;
     UI.scheduleRender(true);
   };
   UI.selectTab = (name, silent) => UI.go(name, null, silent);
   /** Open a group: the page last used in it, else its first page. */
-  UI.goGroup = function goGroup(id, silent) {
-    const g = UI.GROUPS.find((x) => x.id === id) || UI.GROUPS[0];
-    const last = UI.session.get("grp_" + g.id);
-    UI.go(g.tabs.includes(last) ? last : g.tabs[0], null, silent);
-  };
-  UI.groupOf = (tab) => groupOf(tab).id;
+  UI.goGroup = function goGroup(id, silent) { UI.go(groupOf(id).id, null, silent); };
+  UI.groupOf = (tab) => groupOf(PAGE_OF[tab] || tab).id;
 
   UI.currentSection = () => { const t = tabDef(state.tab); return t ? pickSection(t, UI.M()).id : null; };
 
@@ -131,6 +170,9 @@
   function drawPages(M) {
     const row = $("pages");
     if (!row) return;
+    row.hidden = true; // the second row is gone: one rail, two levels
+    return;
+    // eslint-disable-next-line no-unreachable
     const g = groupOf(state.tab);
     const sig = g.id + "|" + state.tab + "|" + g.tabs.map((id) => { const t = tabDef(id); return t ? tabCount(t, M) : ""; }).join(",");
     if (row.dataset.sig === sig) return;
@@ -172,14 +214,16 @@
       nav.append(mk(s, false));
     }
     if (empties.length) {
-      const d = el("details", { class: "sn-empty" }, el("summary", {}, UI.icon("chevron", "caret"), `Not available yet (${empties.length})`));
+      const d = el("details", { class: "sn-empty" }, el("summary", {}, UI.icon("chevron", "caret"), `Not collected (${empties.length})`));
       for (const s of empties) d.append(mk(s, true));
       nav.append(d);
     }
   }
 
   let mountedLegacy = null;
+  const borrowed = []; // legacy roots a composed page took into itself; they go back to #legacy before the next page is drawn
   function unmountLegacy() {
+    while (borrowed.length) { const r = borrowed.pop(); r.hidden = true; $("legacy").append(r); }
     if (!mountedLegacy) return;
     const root = $("tab-" + mountedLegacy);
     root.hidden = true;
@@ -187,10 +231,37 @@
     mountedLegacy = null;
   }
 
+  /** Every section of the evidence view on one scrolling page, with a table of contents at the top. */
+  function composeEvidence(page, M, inner) {
+    const toc = el("nav", { class: "ev-toc", "aria-label": "On this page" });
+    const body = el("div", { class: "ev-all" });
+    for (const s of inner) {
+      const n = secCount(s, M);
+      const id = "ev-" + s.id;
+      const b = el("button", { type: "button", class: "btn sm ev-link" }, s.label, n ? el("span", { class: "count", text: UI.n(n) }) : null);
+      b.addEventListener("click", () => { const t = document.getElementById(id); if (t) t.scrollIntoView({ block: "start" }); });
+      toc.append(b);
+      const host = el("div", { class: "ev-body" });
+      const sec = el("section", { class: "ev-sec", id }, el("h3", { class: "sec-title" }, s.icon ? UI.icon(s.icon) : null, s.label, n ? el("span", { class: "count", text: UI.n(n) }) : null), host);
+      body.append(sec);
+      try {
+        if (s.legacy) {
+          const root = $("tab-" + s.legacy);
+          root.hidden = false;
+          host.append(root);
+          if (!borrowed.includes(root)) borrowed.push(root);
+          const v = UI.views[s.legacy];
+          if (v) v();
+        } else s.render(host, M);
+      } catch (e) { host.append(UI.kit.hint(String(e && e.message || e))); console.error(e); }
+    }
+    page.append(toc, body);
+  }
+
   UI.navRender = function navRender() {
     const M = UI.M();
     if (!M) return;
-    if (!state.tab || !tabDef(state.tab)) state.tab = tabDef(UI.session.get("tab")) ? UI.session.get("tab") : "overview";
+    if (!state.tab || !tabDef(state.tab)) state.tab = tabDef(UI.session.get("tab")) ? UI.session.get("tab") : "pg-summary";
     UI.tab = state.tab;
     const t = tabDef(state.tab);
     const cur = pickSection(t, M);
@@ -222,6 +293,11 @@
     catch (e) { page.replaceChildren(UI.kit.panel("This section could not be drawn", "alert", UI.kit.hint(String(e && e.message || e)))); console.error(e); }
     host.replaceChildren(page);
     host.scrollTop = keep;
+    if (state.anchor) {
+      const t = document.getElementById("ev-" + state.anchor);
+      state.anchor = null;
+      if (t) t.scrollIntoView({ block: "start" });
+    }
   };
 
   UI.navReset = function navReset() { const h = $("subhost"); if (h) { unmountLegacy(); h.replaceChildren(); h.dataset.key = ""; } const n = $("subnav"); if (n) n.dataset.sig = ""; const r = $("pages"); if (r) r.dataset.sig = ""; };

@@ -9,7 +9,7 @@
   const lc = (s) => String(s || "").toLowerCase();
 
   // ---- Overview: the dashboard stays as it was
-  UI.defineTab({ id: "overview", label: "Overview", icon: "layers", sections: [{ id: "summary", label: "Summary", icon: "layers", legacy: "overview", always: true }] });
+  UI.defineTab({ id: "overview", label: "Overview", icon: "layers", sections: [{ id: "summary", label: "Counts and key facts", icon: "layers", legacy: "overview", always: true }] });
 
   // ---------------------------------------------------------------- helpers
   const usernameRows = (M) => {

@@ -236,5 +236,5 @@
   }
 
   UI.views.location = location;
-  window.addEventListener("resize", UI.debounce(() => { if (UI.S && UI.tab === "location") UI.scheduleRender(true); }, 200));
+  window.addEventListener("resize", UI.debounce(() => { if (UI.S && (UI.currentSection() || "").startsWith("location.")) UI.scheduleRender(true); }, 200));
 })();

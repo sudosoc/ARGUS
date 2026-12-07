@@ -14,7 +14,7 @@
   UI.exportLog = {
     add(fmt, label) {
       try { const h = readHist(); h.unshift({ at: Date.now(), fmt, label: label || fmt }); localStorage.setItem(histKey(), JSON.stringify(h.slice(0, 100))); } catch (e) { /* storage unavailable */ }
-      if (UI.tab === "reports") UI.scheduleRender(true);
+      if (UI.currentSection && (UI.currentSection() || "").startsWith("reports.")) UI.scheduleRender(true);
     },
     list: readHist,
   };

@@ -413,3 +413,16 @@ tr.detail > td { background: var(--well); padding: var(--sp-3) var(--sp-4) var(-
 .acct-name { font-size: var(--fs-lg); }
 .corr-h { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding-bottom: var(--sp-2); }
 .corr-h .grow { flex: 1; }
+
+/* Summary page */
+.sum-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; }
+.sum-name { font-size: 1.35rem; line-height: 1.2; }
+.sum-accts { display: grid; gap: 6px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.tag.attr { background: var(--surface-2); }
+
+/* Evidence on one page: contents list, then every part in turn */
+.ev-toc { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 0 12px; position: sticky; top: var(--runhead-h, 0); background: var(--bg); z-index: 2; }
+.ev-sec { padding-top: 14px; border-top: 1px solid var(--line); margin-top: 14px; scroll-margin-top: 90px; }
+.ev-sec:first-child { border-top: 0; margin-top: 0; }
+.ev-link .count { margin-inline-start: 6px; }

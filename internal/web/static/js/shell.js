@@ -118,7 +118,7 @@
     const add = (label, icon, run, keys, group, extra) => list.push({ label, icon, run, keys, group: group || "Commands", hay: (label + " " + (extra || "")).toLowerCase() });
     if (S) {
       UI.GROUPS.forEach((g, i) => add("Go to " + g.label, g.icon, () => UI.goGroup(g.id), String(i + 1), "Navigate", "group " + g.tabs.join(" ")));
-      UI.TABS.forEach((t) => add("Go to " + t.label, t.icon, () => UI.selectTab(t.id), "", "Navigate", "page view " + UI.groupOf(t.id).replace("g-", "")));
+      UI.legacyViews().forEach((t) => add("Go to " + t.label, t.icon, () => UI.selectTab(t.id), "", "Navigate", "page view " + t.page.replace("pg-", "")));
     }
     add("New investigation", "plus", () => { UI.showPanel(true); UI.panelTab("new"); setTimeout(() => $("f_full_name") && $("f_full_name").focus(), 30); }, "n", "Commands", "start form");
     add("Saved cases", "folder", () => UI.showCases(), "", "Commands", "open compare history");

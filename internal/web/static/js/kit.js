@@ -44,7 +44,8 @@
 
   /** Empty state that also says what would fill the page. */
   K.empty = (icon, title, text, unlock) => el("div", { class: "empty-state" }, UI.icon(icon, "big"), el("h3", { text: title }), el("p", { text }),
-    unlock ? el("p", { class: "unlock" }, el("b", { text: "To fill this page: " }), unlock) : null);
+    unlock ? el("p", { class: "unlock" }, el("b", { text: "To fill this page: " }), unlock) : null,
+    unlock ? (() => { const b = el("button", { type: "button", class: "btn sm", text: "Add it and search again" }); b.addEventListener("click", () => { UI.showPanel(true); UI.panelTab("new"); }); return b; })() : null);
 
   /** Meter + percent. */
   K.conf = (c) => UI.meter ? UI.meter(UI.pct(c), true) : el("span", { text: UI.pct(c) + "%" });
