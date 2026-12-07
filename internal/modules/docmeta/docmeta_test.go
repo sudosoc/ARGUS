@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/pool"
 	"github.com/sudosoc/argus/internal/scanner"
@@ -43,6 +44,8 @@ func TestOOXMLMeta(t *testing.T) {
 }
 
 func TestScanReadsSiteDocuments(t *testing.T) {
+	media.AllowPrivateHostsForTests(true)
+	defer media.AllowPrivateHostsForTests(false)
 	pdf := []byte("%PDF-1.4 << /Author (jsmith) /Producer (Acme PDF) >>")
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -70,5 +73,22 @@ func TestScanReadsSiteDocuments(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("author not reported: %+v", got)
+	}
+}
+
+// A document link that points into a private network is never requested.
+func TestScanSkipsPrivateDocumentLinks(t *testing.T) {
+	hit := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
+	defer srv.Close()
+	c, _ := httpx.New(httpx.Options{Timeout: 5 * time.Second})
+	p := pool.New(2, 8)
+	defer p.Close()
+	err := (&Scanner{}).Scan(context.Background(), models.Target{Links: []string{srv.URL + "/secret.pdf"}}, scanner.Deps{HTTP: c, Pool: p}, func(models.Finding) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hit {
+		t.Fatal("private address was fetched")
 	}
 }

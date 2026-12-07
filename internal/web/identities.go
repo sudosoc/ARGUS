@@ -52,14 +52,13 @@ func (s *Server) handleIdentitySplit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "too many undone merges")
 		return
 	default:
-		rep.Splits = append(rep.Splits, models.Split{A: req.A, B: req.B})
+		rep.Splits = append(append([]models.Split(nil), rep.Splits...), models.Split{A: req.A, B: req.B})
 	}
 	res := identity.ResolveFindingsWith(rep.Findings, rep.Target, rep.Photos, identity.Options{Never: rep.Splits})
 	rep.Identities, rep.Ambiguity = res.Identities, res.Note
 	sc.idents = res.Identities
-	id := sc.caseID
-	splits := rep.Splits
+	splits := append([]models.Split(nil), rep.Splits...)
+	s.cases.update(sc.caseID, rep)
 	sc.mu.Unlock()
-	s.cases.update(id, rep)
 	writeJSON(w, http.StatusOK, map[string]any{"identities": res.Identities, "ambiguity": res.Note, "splits": splits, "same_name": res.SameName})
 }

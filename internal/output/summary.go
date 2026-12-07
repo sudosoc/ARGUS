@@ -29,7 +29,7 @@ func writeTimelineCSV(w io.Writer, r *models.Report) error {
 		if len(e.Date) < 10 {
 			continue // a year or month alone is not a point in time
 		}
-		_ = cw.Write([]string{e.Event, e.Date[:10] + "T00:00:00Z", "Date reported by the source (day precision)", e.Source, e.URL})
+		_ = cw.Write([]string{csvSafe(e.Event), e.Date[:10] + "T00:00:00Z", "Date reported by the source (day precision)", csvSafe(e.Source), csvSafe(e.URL)})
 	}
 	cw.Flush()
 	return cw.Error()

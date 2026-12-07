@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
 )
@@ -96,6 +97,9 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			if i >= 3 {
 				break
 			}
+			if media.CheckURL(ctx, sm) != nil { // a robots.txt line is data from the site, not a trusted address
+				continue
+			}
 			if resp, err := d.HTTP.Do(ctx, httpx.Request{URL: sm, Timeout: 20 * time.Second, MaxBody: 4 << 20}); err == nil && resp.StatusCode == 200 {
 				for _, m := range locRe.FindAllStringSubmatch(string(resp.Body), -1) {
 					add(m[1])
@@ -120,6 +124,9 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		u := u
 		if err := d.Pool.Submit(ctx, func() {
 			defer wg.Done()
+			if media.CheckURL(ctx, u) != nil { // links come from the site's own pages: never follow one into a private network
+				return
+			}
 			resp, err := d.HTTP.Do(ctx, httpx.Request{URL: u, Timeout: 40 * time.Second, MaxBody: maxBytes})
 			if err != nil || resp.StatusCode != 200 {
 				return

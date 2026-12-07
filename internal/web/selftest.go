@@ -28,6 +28,11 @@ func (s *Server) selftestRunner(ctx context.Context, module string, t models.Tar
 // handleSelfTest runs the self-test and streams one JSON object per collector, as each finishes. It is a POST because it
 // sends requests to public services; it signs in nowhere and runs no opt-in collector.
 func (s *Server) handleSelfTest(w http.ResponseWriter, r *http.Request) {
+	if !s.selftestOn.CompareAndSwap(false, true) {
+		writeErr(w, http.StatusTooManyRequests, "a self-test is already running")
+		return
+	}
+	defer s.selftestOn.Store(false)
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
 	fl, _ := w.(http.Flusher)

@@ -111,7 +111,7 @@ func CheckURL(ctx context.Context, raw string) error {
 		return errUnsafe
 	}
 	if a, err := netip.ParseAddr(h); err == nil {
-		if !intel.PublicIP(a) {
+		if !publicAddr(a) {
 			return errUnsafe
 		}
 		return nil
@@ -122,11 +122,35 @@ func CheckURL(ctx context.Context, raw string) error {
 	}
 	for _, ip := range ips {
 		a, ok := netip.AddrFromSlice(ip.IP)
-		if !ok || !intel.PublicIP(a.Unmap()) {
+		if !ok || !publicAddr(a.Unmap()) {
 			return errUnsafe
 		}
 	}
 	return nil
+}
+
+// extraNonPublic lists ranges that intel.PublicIP calls global unicast but that are not the public internet:
+// carrier-grade NAT, protocol assignments, benchmarking, NAT64 (can embed a private IPv4) and the old IPv6 site-local range.
+var extraNonPublic = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("fec0::/10"),
+}
+
+func publicAddr(a netip.Addr) bool {
+	a = a.Unmap()
+	if !intel.PublicIP(a) {
+		return false
+	}
+	for _, p := range extraNonPublic {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
 }
 
 // ------------------------------------------------------------------ cache
@@ -183,7 +207,7 @@ func Fetch(ctx context.Context, c *httpx.Client, rawURL string) (*Image, error) 
 			return nil, err
 		}
 		resp, err := c.Do(ctx, httpx.Request{
-			URL: cur, NoRedirect: true,
+			URL: cur, NoRedirect: true, MaxBody: MaxBytes + 1, // the client default (512 KiB) would silently cut larger pictures
 			Headers: map[string]string{"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Sec-Fetch-Dest": "image"},
 		})
 		if err != nil {

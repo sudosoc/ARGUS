@@ -103,9 +103,13 @@ func writeAccountsCSV(w io.Writer, r *models.Report) error {
 			}
 		}
 		sort.Strings(corr[a.Key])
-		_ = cw.Write([]string{a.Key, a.Platform, a.Handle, a.URL, a.Name, strings.ReplaceAll(a.Bio, "\n", " "), a.Photo, a.Created, fmt.Sprint(a.Verified), fmt.Sprint(a.Private),
+		row := []string{a.Key, a.Platform, a.Handle, a.URL, a.Name, strings.ReplaceAll(a.Bio, "\n", " "), a.Photo, a.Created, fmt.Sprint(a.Verified), fmt.Sprint(a.Private),
 			a.Numbers["followers"], a.Numbers["following"], posts, first, last, rate, strings.Join(claimed, "; "), strings.Join(links, "; "), strings.Join(changes, "; "),
-			strings.Join(corr[a.Key], "; "), strings.Join(a.Evidence, " ")})
+			strings.Join(corr[a.Key], "; "), strings.Join(a.Evidence, " ")}
+		for i := range row {
+			row[i] = csvSafe(row[i]) // scraped text is attacker-controlled
+		}
+		_ = cw.Write(row)
 	}
 	cw.Flush()
 	return cw.Error()

@@ -166,7 +166,19 @@ func hiddenLinks(c *ctx) []models.HiddenLink {
 		}
 	}
 
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Strength > out[j].Strength })
+	sort.SliceStable(out, func(i, j int) bool { // full tie-break: the input order comes from map iteration
+		x, y := out[i], out[j]
+		if x.Strength != y.Strength {
+			return x.Strength > y.Strength
+		}
+		if x.Kind != y.Kind {
+			return x.Kind < y.Kind
+		}
+		if x.A != y.A {
+			return x.A < y.A
+		}
+		return x.B < y.B
+	})
 	if len(out) > 60 {
 		out = out[:60]
 	}

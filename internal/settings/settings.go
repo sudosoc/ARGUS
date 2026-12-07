@@ -7,12 +7,16 @@
 // and win when no key was stored.
 //
 // The encryption key is a random 32-byte file next to the settings (0600), or
-// the value of ARGUS_SETTINGS_KEY when set. This protects the file from being
-// read by accident (backups, a stray commit, a copied directory); it does not
-// protect against someone who can already read the key file as the same user.
+// derived from the passphrase in ARGUS_SETTINGS_KEY when set (scrypt with a
+// random salt stored in the file; files written by older versions, which used
+// a bare SHA-256 of the passphrase, are still read and are upgraded on open).
+// This protects the file from being read by accident (backups, a stray commit,
+// a copied directory); it does not protect against someone who can already
+// read the key file as the same user.
 package settings
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -20,11 +24,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+
+	"golang.org/x/crypto/scrypt"
 )
 
 // Provider describes one API the tool can use.
@@ -91,8 +98,19 @@ type Store struct {
 	mu   sync.Mutex
 	path string
 	key  []byte
+	pass string // ARGUS_SETTINGS_KEY when it is the source of the key
+	salt []byte // scrypt salt of the current file (passphrase mode only)
 	data fileData
 	env  func(string) string
+}
+
+// v2Magic starts a file whose key is derived from a passphrase with scrypt; 16 bytes of salt follow it.
+var v2Magic = []byte("ARGUSv2\x00")
+
+const saltLen = 16
+
+func deriveKey(pass string, salt []byte) ([]byte, error) {
+	return scrypt.Key([]byte(pass), salt, 1<<15, 8, 1, 32)
 }
 
 // DefaultDir is where settings live: $ARGUS_SETTINGS_DIR or <user config dir>/argus.
@@ -116,19 +134,22 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	s.path = filepath.Join(dir, "settings.enc")
-	key, err := loadKey(dir)
-	if err != nil {
-		return nil, err
+	s.pass = os.Getenv("ARGUS_SETTINGS_KEY")
+	if s.pass == "" {
+		key, err := loadKey(dir)
+		if err != nil {
+			return nil, err
+		}
+		s.key = key
 	}
-	s.key = key
 	raw, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
-		return s, nil
+		return s, s.prepareSalt(nil)
 	}
 	if err != nil {
 		return nil, err
 	}
-	plain, err := decrypt(key, raw)
+	plain, err := s.open(raw)
 	if err != nil {
 		return nil, errors.New("settings file could not be decrypted (wrong ARGUS_SETTINGS_KEY or a damaged file)")
 	}
@@ -138,26 +159,94 @@ func Open(dir string) (*Store, error) {
 	if s.data.Entries == nil {
 		s.data.Entries = map[string]Entry{}
 	}
+	if s.pass != "" && !bytes.HasPrefix(raw, v2Magic) {
+		// written by an older version with a bare SHA-256 of the passphrase: upgrade it now
+		if err := s.prepareSalt(nil); err != nil {
+			return nil, err
+		}
+		if err := s.save(); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
-func loadKey(dir string) ([]byte, error) {
-	if v := os.Getenv("ARGUS_SETTINGS_KEY"); v != "" {
-		sum := sha256.Sum256([]byte(v))
-		return sum[:], nil
+// prepareSalt makes the key for passphrase mode, with the given salt or a new random one.
+func (s *Store) prepareSalt(salt []byte) error {
+	if s.pass == "" {
+		return nil
 	}
+	if salt == nil {
+		salt = make([]byte, saltLen)
+		if _, err := rand.Read(salt); err != nil {
+			return err
+		}
+	}
+	k, err := deriveKey(s.pass, salt)
+	if err != nil {
+		return err
+	}
+	s.salt, s.key = salt, k
+	return nil
+}
+
+// open decrypts a settings file in any of its formats.
+func (s *Store) open(raw []byte) ([]byte, error) {
+	if s.pass == "" {
+		return decrypt(s.key, raw)
+	}
+	if bytes.HasPrefix(raw, v2Magic) {
+		if len(raw) < len(v2Magic)+saltLen {
+			return nil, errors.New("short")
+		}
+		salt := raw[len(v2Magic) : len(v2Magic)+saltLen]
+		k, err := deriveKey(s.pass, salt)
+		if err != nil {
+			return nil, err
+		}
+		plain, err := decrypt(k, raw[len(v2Magic)+saltLen:])
+		if err != nil {
+			return nil, err
+		}
+		s.salt, s.key = append([]byte(nil), salt...), k
+		return plain, nil
+	}
+	sum := sha256.Sum256([]byte(s.pass)) // legacy format
+	return decrypt(sum[:], raw)
+}
+
+// loadKey reads the random key file, creating it (0600, never over an existing file) on first use.
+func loadKey(dir string) ([]byte, error) {
 	p := filepath.Join(dir, "settings.key")
-	if b, err := os.ReadFile(p); err == nil {
+	b, err := os.ReadFile(p)
+	if err == nil {
 		if k, err := hex.DecodeString(strings.TrimSpace(string(b))); err == nil && len(k) == 32 {
+			_ = os.Chmod(p, 0o600) // a key file that was copied or restored with looser rights is tightened
 			return k, nil
 		}
 		return nil, errors.New("settings.key is damaged")
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("settings.key cannot be read: %w", err) // never replace a key that exists but could not be read
 	}
 	k := make([]byte, 32)
 	if _, err := rand.Read(k); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(p, []byte(hex.EncodeToString(k)), 0o600); err != nil {
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) { // another process created it a moment ago
+		return loadKey(dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.WriteString(hex.EncodeToString(k)); err != nil {
+		f.Close()
+		os.Remove(p)
+		return nil, err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(p)
 		return nil, err
 	}
 	return k, nil
@@ -206,6 +295,9 @@ func (s *Store) save() error {
 	if err != nil {
 		return err
 	}
+	if s.pass != "" {
+		enc = append(append(append([]byte(nil), v2Magic...), s.salt...), enc...)
+	}
 	tmp := s.path + ".tmp"
 	if err := os.WriteFile(tmp, enc, 0o600); err != nil {
 		return err
@@ -234,9 +326,15 @@ func (s *Store) Update(id string, enabled *bool, key *string, model, baseURL *st
 	}
 	if model != nil {
 		e.Model = strings.TrimSpace(*model)
+		if len(e.Model) > 120 || strings.ContainsAny(e.Model, "\r\n\x00") {
+			return errors.New("that does not look like a model name")
+		}
 	}
 	if baseURL != nil {
 		e.BaseURL = strings.TrimSpace(*baseURL)
+		if len(e.BaseURL) > 300 || strings.ContainsAny(e.BaseURL, "\r\n\x00") {
+			return errors.New("that does not look like a server address")
+		}
 	}
 	s.data.Entries[p.ID] = e
 	return s.save()

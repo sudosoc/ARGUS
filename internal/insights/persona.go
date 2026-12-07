@@ -199,7 +199,12 @@ func languages(texts []string) []models.Labelled {
 		}
 		out = append(out, models.Labelled{Label: k, Share: float64(int(share*100)) / 100, N: n})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].N > out[j].N })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].N != out[j].N {
+			return out[i].N > out[j].N
+		}
+		return out[i].Label < out[j].Label
+	})
 	return out
 }
 

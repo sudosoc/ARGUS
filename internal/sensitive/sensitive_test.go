@@ -52,3 +52,18 @@ func TestKeepAndScrub(t *testing.T) {
 		t.Fatalf("unexpected %+v", v)
 	}
 }
+
+func TestScrubMapOfInterfaceAndStruct(t *testing.T) {
+	type inner struct{ Text string }
+	probe := "he is a devout muslim"
+	if !Is(probe) {
+		t.Skip("probe not in word list")
+	}
+	v := struct {
+		A map[string]any
+		B map[string]inner
+	}{A: map[string]any{"x": probe}, B: map[string]inner{"y": {Text: probe}}}
+	if n := Scrub(&v); n != 2 || v.A["x"] == probe || v.B["y"].Text == probe {
+		t.Fatalf("not scrubbed: n=%d %+v", n, v)
+	}
+}

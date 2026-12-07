@@ -4,7 +4,10 @@
 package settings
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -116,5 +119,103 @@ func TestLLMConnectionProviders(t *testing.T) {
 	}
 	if err := testLLM(ctx, "google", "k", "m", srv.URL); err == nil {
 		t.Fatal("non-LLM provider accepted")
+	}
+}
+
+func TestPassphraseFileIsSaltedAndLegacyIsUpgraded(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ARGUS_SETTINGS_KEY", "a passphrase")
+
+	// a file as older versions wrote it: AES-GCM under a bare SHA-256 of the passphrase
+	legacyKey := sha256.Sum256([]byte("a passphrase"))
+	plain, _ := json.Marshal(fileData{Entries: map[string]Entry{"openai": {Enabled: true, Key: "sk-legacy-1234"}}})
+	enc, err := encrypt(legacyKey[:], plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "settings.enc")
+	if err := os.WriteFile(path, enc, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatalf("legacy file should still open: %v", err)
+	}
+	if k, _ := s.Resolve("openai"); k != "sk-legacy-1234" {
+		t.Fatalf("legacy content lost: %q", k)
+	}
+	raw, _ := os.ReadFile(path)
+	if !bytes.HasPrefix(raw, v2Magic) {
+		t.Fatal("the legacy file was not upgraded to the salted format")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "settings.key")); err == nil {
+		t.Fatal("a key file is not needed when a passphrase is given")
+	}
+	// reopen and save again: still readable, and a second file with the same content has a different salt
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := s2.Resolve("openai"); k != "sk-legacy-1234" {
+		t.Fatalf("v2 round trip: %q", k)
+	}
+	if err := s2.Update("openai", nil, ptr("sk-new-5678"), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	o, _ := Open(other)
+	_ = o.Update("openai", ptr(true), ptr("sk-legacy-1234"), nil, nil)
+	r1, _ := os.ReadFile(path)
+	r2, _ := os.ReadFile(filepath.Join(other, "settings.enc"))
+	if bytes.Equal(r1[len(v2Magic):len(v2Magic)+saltLen], r2[len(v2Magic):len(v2Magic)+saltLen]) {
+		t.Fatal("two files share a salt")
+	}
+	t.Setenv("ARGUS_SETTINGS_KEY", "wrong")
+	if _, err := Open(dir); err == nil {
+		t.Fatal("wrong passphrase accepted")
+	}
+}
+
+func TestKeyFileIsNeverReplacedAndIsTightened(t *testing.T) {
+	t.Setenv("ARGUS_SETTINGS_KEY", "")
+	dir := t.TempDir()
+	if _, err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	kp := filepath.Join(dir, "settings.key")
+	before, _ := os.ReadFile(kp)
+	if err := os.Chmod(kp, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(kp); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("key file mode %v", fi.Mode().Perm())
+	}
+	after, _ := os.ReadFile(kp)
+	if !bytes.Equal(before, after) {
+		t.Fatal("the key file was replaced")
+	}
+	// a damaged key file is an error, never silently replaced
+	if err := os.WriteFile(kp, []byte("garbage"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(dir); err == nil {
+		t.Fatal("damaged key accepted")
+	}
+	if b, _ := os.ReadFile(kp); string(b) != "garbage" {
+		t.Fatal("damaged key file was overwritten")
+	}
+}
+
+func TestUpdateRejectsOversizedFields(t *testing.T) {
+	s, _ := Open("")
+	if err := s.Update("local", nil, nil, ptr(strings.Repeat("m", 500)), nil); err == nil {
+		t.Fatal("long model accepted")
+	}
+	if err := s.Update("local", nil, nil, nil, ptr("http://x\nHost: y")); err == nil {
+		t.Fatal("newline in address accepted")
 	}
 }

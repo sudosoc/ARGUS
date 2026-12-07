@@ -167,27 +167,10 @@
     }
   }
 
-  // The row under the bar: the pages of the current group.
-  function drawPages(M) {
+  // The second row is gone: one rail, two levels. Keep the element hidden.
+  function drawPages() {
     const row = $("pages");
-    if (!row) return;
-    row.hidden = true; // the second row is gone: one rail, two levels
-    return;
-    // eslint-disable-next-line no-unreachable
-    const g = groupOf(state.tab);
-    const sig = g.id + "|" + state.tab + "|" + g.tabs.map((id) => { const t = tabDef(id); return t ? tabCount(t, M) : ""; }).join(",");
-    if (row.dataset.sig === sig) return;
-    row.dataset.sig = sig;
-    row.replaceChildren();
-    for (const id of g.tabs) {
-      const t = tabDef(id);
-      if (!t) continue;
-      const n = tabCount(t, M);
-      const on = id === state.tab;
-      const b = el("button", { type: "button", class: "page" + (on ? " active" : ""), "data-tab": id, "aria-current": on ? "page" : null }, UI.icon(t.icon), el("span", { class: "pl", text: t.label }), n ? el("span", { class: "count" + (t.warn ? " warn" : ""), text: UI.n(n) }) : null);
-      b.addEventListener("click", () => UI.go(id));
-      row.append(b);
-    }
+    if (row) row.hidden = true;
   }
 
   function drawSubnav(t, cur, M) {
@@ -236,6 +219,7 @@
   function composeEvidence(page, M, inner) {
     const toc = el("nav", { class: "ev-toc", "aria-label": "On this page" });
     const body = el("div", { class: "ev-all" });
+    page.append(toc, body); // in the document before the borrowed views draw: they find their roots by id
     for (const s of inner) {
       const n = secCount(s, M);
       const id = "ev-" + s.id;
@@ -256,7 +240,6 @@
         } else s.render(host, M);
       } catch (e) { host.append(UI.kit.hint(String(e && e.message || e))); console.error(e); }
     }
-    page.append(toc, body);
   }
 
   UI.navRender = function navRender() {
@@ -290,9 +273,9 @@
     }
     const keep = host.scrollTop;
     const page = el("div", { class: "secpage" });
+    host.replaceChildren(page); // attach first: composed pages borrow views that look their root up by id
     try { cur.render(page, M); }
     catch (e) { page.replaceChildren(UI.kit.panel("This section could not be drawn", "alert", UI.kit.hint(String(e && e.message || e)))); console.error(e); }
-    host.replaceChildren(page);
     host.scrollTop = keep;
     if (state.anchor) {
       const t = document.getElementById("ev-" + state.anchor);
