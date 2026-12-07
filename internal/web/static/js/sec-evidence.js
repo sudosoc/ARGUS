@@ -214,5 +214,5 @@
       page.append(K.panel("How the score is built", "list", K.table([{ label: "Component", get: (p) => p[0] }, { label: "Value", get: (p) => K.conf(p[1]) }, { label: "Weight", cls: "r", get: (p) => Math.round((p[2] / w) * 100) + "%" }, { label: "Based on", get: (p) => p[3] }], parts)));
     } };
 
-  UI.defineTab({ id: "evidence", label: "Evidence", icon: "shield", count: (M) => M.failures.length, warn: true, sections: [registry, library, reliability, confidence, timestamps, provenance, hashes, coverage, sources, missing, validation, conflicts, duplicates, score] });
+  UI.defineTab({ id: "evidence", label: "Evidence", icon: "shield", count: () => UI.gapCount(), warn: true, sections: [registry, library, reliability, confidence, timestamps, provenance, hashes, coverage, sources, missing, validation, conflicts, duplicates, score] });
 })();

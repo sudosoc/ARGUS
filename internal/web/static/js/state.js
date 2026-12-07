@@ -165,6 +165,15 @@
     UI.refreshHistory();
   };
 
+  /** One definition of the run's gaps, used by the header, the Evidence badge, the Summary and the coverage page:
+   * real = checks that failed for a reason worth retrying or fixing; byDesign = walls the site put up on purpose (never worked around);
+   * dead = definitions whose site no longer exists; all = every check that gave no answer. */
+  UI.gapSummary = () => {
+    const S = UI.S, r = S && S.report;
+    if (!r) return { real: S ? S.errs : 0, byDesign: 0, dead: 0, all: S ? S.errs : 0 };
+    const all = (r.failures || []).length, c = r.coverage;
+    return c ? { real: c.real, byDesign: c.by_design, dead: c.dead || 0, all } : { real: all, byDesign: 0, dead: 0, all };
+  };
   UI.gapCount = () => {
     const S = UI.S;
     if (!S) return 0;

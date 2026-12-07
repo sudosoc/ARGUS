@@ -7,6 +7,10 @@
 (function () {
   window.UI = window.UI || {};
   UI.AR = {
+  "{}% exists": "{}% موجود",
+  "place": "مكان",
+  "site": "موقع",
+  "{} checks failed and could be retried or fixed; {} sites refuse automated readers (not worked around); {} site definitions are dead. A missing result is not evidence that nothing exists.": "{} فحصًا فشل ويمكن إعادته أو إصلاحه؛ {} موقعًا يرفض القراءة الآلية (لا يتم الالتفاف عليه)؛ {} تعريف موقع ميت. غياب النتيجة ليس دليلًا على عدم الوجود.",
   "Nothing to summarise": "لا يوجد ما يُلخَّص",
   "The summary fills in as results arrive.": "يمتلئ الملخص كلما وصلت النتائج.",
   "This investigation produced no findings. Check Evidence & report for checks that could not run.": "لم ينتج هذا التحقيق أي نتائج. راجع «الأدلة والتقرير» لمعرفة الفحوصات التي لم تعمل.",
@@ -30,7 +34,6 @@
   "Open location": "افتح الموقع",
   "Do this next": "افعل هذا بعد ذلك",
   "All next actions": "كل الإجراءات التالية",
-  "{} checks gave no answer. A missing result is not evidence that nothing exists.": "{} فحصًا لم يعطِ إجابة. غياب النتيجة ليس دليلًا على عدم الوجود.",
   "What could not be checked": "ما تعذّر فحصه",
   "Not collected ({})": "لم يُجمَع ({})",
   "Counts": "الأعداد",

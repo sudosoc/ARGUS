@@ -107,10 +107,10 @@
       page.append(K.panel("Do this next", "list", el("ol", { class: "difflist" }, ...acts.map((a) => el("li", {}, el("b", { text: a.title }), el("span", { class: "muted", text: "  " + a.why })))), link("All next actions", "insights", "actions")));
     }
 
-    // ---- honesty line: what could not be checked
-    const gaps = UI.gapCount ? UI.gapCount() : 0;
-    if (gaps) {
-      page.append(K.hint(`${UI.n(gaps)} checks gave no answer. A missing result is not evidence that nothing exists.`));
+    // ---- honesty line: what could not be checked (the same numbers as the header and the coverage page)
+    const gp = UI.gapSummary();
+    if (gp.all) {
+      page.append(K.hint(`${UI.n(gp.real)} checks failed and could be retried or fixed; ${UI.n(gp.byDesign)} sites refuse automated readers (not worked around); ${UI.n(gp.dead)} site definitions are dead. A missing result is not evidence that nothing exists.`));
       page.append(link("What could not be checked", "evidence", "coverage"));
     }
   }
