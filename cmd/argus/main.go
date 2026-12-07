@@ -78,6 +78,9 @@ func run() int {
 		useBrowser = flag.Bool("browser", false, "read LinkedIn public profiles with your installed Chrome/Edge (headless, logged out) when plain HTTP is refused")
 		aggress    = flag.Bool("aggressive", false, "maximum coverage: derive usernames, verify hits, deeper and wider pivoting, more dorks")
 		depth      = flag.Int("pivot-depth", def.PivotDepth, "rounds of following discovered leads")
+		discover   = flag.Bool("discover", false, "automatic discovery: keep following confirmed leads while they produce new evidence (up to -max-depth); unconfirmed leads wait for your approval; everything is logged")
+		maxDepth   = flag.Int("max-depth", 5, "with -discover: most rounds of following")
+		discBudget = flag.Duration("discover-budget", 0, "with -discover: time allowed for the following rounds, e.g. 10m (0 = no limit)")
 
 		webAddr  = flag.String("web", "", "start the web UI on this address instead of scanning (e.g. 127.0.0.1:8080)")
 		webToken = flag.String("web-token", "", "access token for the web UI (default: random, printed at startup)")
@@ -197,7 +200,7 @@ func run() int {
 	opts := app.Options{
 		Workers: *workers, Timeout: *timeout, Retries: *retries, Proxies: proxyList, Insecure: *insecure, InFlight: *inflight,
 		Modules: splitCSV(*modules), Derive: *derive, KeepAll: *verbose,
-		NoPivot: *noPivot, MaxPivots: *maxPivots, PivotDepth: *depth, NoWayback: *noWayback, Aggressive: *aggress, Browser: *useBrowser,
+		NoPivot: *noPivot, MaxPivots: *maxPivots, PivotDepth: *depth, Discover: *discover, MaxDepth: *maxDepth, DiscoverBudget: *discBudget, NoWayback: *noWayback, Aggressive: *aggress, Browser: *useBrowser,
 		SiteTier: parseTier(*siteTier), SitesFile: *sitesFile, Categories: splitCSV(*categories), Verify: *verify,
 		DorkEngines: splitCSV(*dorkEngine), DorkDelay: *dorkDelay, MaxDorks: *maxDorks,
 		Tools: splitCSV(*tools), ToolsFile: *toolsFile, ToolTimeout: *toolCap,

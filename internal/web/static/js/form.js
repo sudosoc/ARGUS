@@ -134,12 +134,13 @@
     $("options").replaceChildren(
       check("verify", "Verify social hits", "canary test removes false positives", false),
       check("derive", "Derive usernames from the name", "jdoe, john.doe, johnd…", false),
+      check("discover", "Automatic discovery", "follows confirmed leads as long as they keep producing evidence; unconfirmed ones wait for your approval; every step is logged", false),
       check("no_pivot", "Don't follow discovered leads", "first pass only", false),
       check("browser", "Use local browser for LinkedIn", "headless Chrome/Edge, logged-out view", false),
     );
     $("proxiesInfo").replaceChildren(UI.infoBtn("proxies"));
 
-    const OPT_NAMES = ["aggressive", "verify", "derive", "no_pivot", "browser"];
+    const OPT_NAMES = ["aggressive", "verify", "derive", "discover", "no_pivot", "browser"];
     const form = $("form");
     // Collectors: grouped by purpose with human names. The server describes them (/api/capabilities); until it answers, or if it cannot,
     // the plain list is shown, so the form always works.
@@ -271,7 +272,7 @@
         coords: v("coords"), date_from: v("date_from"), date_to: v("date_to"), files: (UI.uploads || []).map((u) => u.id),
         modules: chosen.length === mods.length ? [] : chosen,
         aggressive: f.elements["aggressive"].checked, verify: f.elements["verify"].checked,
-        derive: f.elements["derive"].checked, browser: f.elements["browser"].checked, no_pivot: f.elements["no_pivot"].checked,
+        derive: f.elements["derive"].checked, browser: f.elements["browser"].checked, no_pivot: f.elements["no_pivot"].checked, discover: f.elements["discover"].checked,
         site_tier: f.elements["site_tier"].value,
         proxies: f.elements["proxies"].value.split("\n").map((s) => s.trim()).filter(Boolean),
       };

@@ -57,20 +57,23 @@ type Options struct {
 	// HistoryPath is where earlier readings of each public profile are kept (empty: no history is kept or compared).
 	HistoryPath string
 	// engine / transport
-	Workers    int
-	Timeout    time.Duration
-	Retries    int
-	Proxies    []string
-	Insecure   bool
-	InFlight   int // max simultaneous HTTP requests (0 = default)
-	Modules    []string
-	Derive     bool
-	KeepAll    bool
-	NoPivot    bool // do not follow discovered emails/domains/IPs/usernames
-	MaxPivots  int
-	PivotDepth int
-	Browser    bool // read LinkedIn public profiles with the local headless browser when HTTP is refused
-	Aggressive bool // maximum coverage: derive usernames, verify hits, deeper/wider pivoting, more dorks
+	Workers        int
+	Timeout        time.Duration
+	Retries        int
+	Proxies        []string
+	Insecure       bool
+	InFlight       int // max simultaneous HTTP requests (0 = default)
+	Modules        []string
+	Derive         bool
+	KeepAll        bool
+	NoPivot        bool // do not follow discovered emails/domains/IPs/usernames
+	MaxPivots      int
+	Discover       bool          // automatic discovery: adaptive depth, unconfirmed leads wait for approval
+	MaxDepth       int           // ceiling for adaptive rounds
+	DiscoverBudget time.Duration // time allowed for the following rounds
+	PivotDepth     int
+	Browser        bool // read LinkedIn public profiles with the local headless browser when HTTP is refused
+	Aggressive     bool // maximum coverage: derive usernames, verify hits, deeper/wider pivoting, more dorks
 
 	// social
 	SitesFile  string
@@ -123,6 +126,7 @@ func Build(o Options) (*Built, error) {
 	eng := engine.New(engine.Config{
 		Workers: o.Workers, Modules: o.Modules, DeriveFromName: o.Derive, KeepAll: o.KeepAll,
 		Pivot: !o.NoPivot, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
+		Adaptive: o.Discover, MaxDepth: o.MaxDepth, TimeBudget: o.DiscoverBudget, ApproveLeads: o.Discover,
 	}, httpClient)
 
 	eng.Meta = map[string]string{

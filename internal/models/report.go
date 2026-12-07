@@ -115,6 +115,34 @@ type Report struct {
 	Dossiers     []Dossier         `json:"dossiers,omitempty"`   // one merged, sourced fact list per resolved person (a view, no new information)
 	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
 	Offers       []Offer           `json:"offers,omitempty"`     // leads found but not followed, each with a reason and the collector that would follow it
+	Discovery    *Discovery        `json:"discovery,omitempty"`  // the log of the automatic discovery rounds: what was followed, held back, and why the run stopped
+}
+
+// Discovery is the complete record of the automatic following of leads. Every decision is a step with its reason, so the way from
+// the typed input to each discovered entity can be read back.
+type Discovery struct {
+	Mode      string          `json:"mode"`              // "fixed" (a set number of rounds) or "adaptive" (rounds continue while they keep producing evidence)
+	MaxDepth  int             `json:"max_depth"`         // the most rounds this run could take
+	Rounds    int             `json:"rounds"`            // rounds actually run
+	Budget    string          `json:"budget,omitempty"`  // time allowed for the following phase, if one was set
+	Stopped   string          `json:"stopped,omitempty"` // why the following ended
+	Followed  int             `json:"followed"`          // leads followed
+	Held      int             `json:"held"`              // leads kept for the operator's approval
+	NewEntity int             `json:"new_entities"`      // entities first found by the following rounds
+	Steps     []DiscoveryStep `json:"steps,omitempty"`
+}
+
+// DiscoveryStep is one decision of the discovery engine.
+type DiscoveryStep struct {
+	Round    int    `json:"round"`
+	Action   string `json:"action"`         // followed | held | stopped
+	Type     string `json:"type,omitempty"` // entity type
+	Value    string `json:"value,omitempty"`
+	Source   string `json:"source,omitempty"` // where the lead came from
+	Trust    string `json:"trust,omitempty"`  // confirmed (a strong identifier) | lead (plausible, not confirmed)
+	Reason   string `json:"reason"`
+	Findings int    `json:"findings,omitempty"` // results this step produced (followed steps)
+	Entities int    `json:"entities,omitempty"` // entities this step added that were not known before
 }
 
 // Offer is a lead the run found and did not follow: the collector that would follow it was not chosen, or several people

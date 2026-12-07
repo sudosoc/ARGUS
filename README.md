@@ -259,6 +259,7 @@ Other flags worth knowing (`argus -h` lists all):
 | `-v` | keep not-found and error records in exported reports |
 | `-no-color` | plain console output |
 | `-pivot-depth N`, `-max-pivots N` | rounds of following discovered leads (default 3; `-aggressive` 4) / leads followed (default 30; `-aggressive` 80) |
+| `-discover`, `-max-depth N`, `-discover-budget 10m` | automatic discovery: adaptive depth, unconfirmed leads wait for approval, time budget for the following rounds; see docs/DISCOVERY.md |
 | `-retries N`, `-tool-timeout D` | retries on transient errors (default 1) / cap on any external tool's runtime |
 | `-proxy-file F` | one proxy URL per line, rotated |
 | `-insecure` | skip TLS verification (use only for broken targets you are allowed to test) |

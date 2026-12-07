@@ -49,6 +49,26 @@
     return det;
   }
 
+  // The log of the automatic following: every lead followed or held back, with its reason and what it produced.
+  UI.discoveryPanel = function discoveryPanel(rep) {
+    const d = rep && rep.discovery;
+    if (!d || !(d.steps || []).length) return null;
+    const K = UI.kit;
+    const label = { followed: "Followed", held: "Waiting for approval", stopped: "Stopped" };
+    return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("graph"), "Discovery log", el("span", { class: "count", text: String(d.steps.length) })),
+      el("p", { class: "hint", text: d.mode === "adaptive" ? "Automatic discovery: rounds continued while they produced new evidence, up to the depth limit. Unconfirmed leads were not followed without your approval." : "Fixed number of rounds. Each lead below was followed or held back for the reason shown." }),
+      K.stats([[d.rounds, "rounds"], [d.followed, "leads followed"], [d.held, "waiting for approval", { warn: d.held > 0 }], [d.new_entities, "new entities"]]),
+      d.stopped ? el("p", { class: "hint", text: "Ended: " + d.stopped }) : null,
+      K.table([
+        { label: "Round", get: (s) => s.round, cls: "num" },
+        { label: "Action", get: (s) => label[s.action] || s.action },
+        { label: "Lead", get: (s) => (s.type ? s.type + ": " : "") + (s.value || "") , cls: "mono" },
+        { label: "Trust", get: (s) => s.trust || "" },
+        { label: "Why", get: (s) => s.reason },
+        { label: "Results", get: (s) => (s.action === "followed" ? s.findings + " found, " + s.entities + " new" : ""), cls: "num" },
+      ], d.steps, { page: 30 }));
+  };
+
   // Leads the run found and did not follow, each with the reason and a one-click "check this" that shows the plan first.
   const OFFER_GOAL = { domain: "infrastructure", ip: "infrastructure", email: "exposure", username: "identify" };
   const OFFER_VERB = { domain: "Check this domain", ip: "Check this address", email: "Check this e-mail", username: "Check this username" };
@@ -155,6 +175,8 @@
       root.append(rp);
     }
 
+    const discP = UI.discoveryPanel(rep);
+    if (discP) root.append(discP);
     const offersP = UI.offersPanel(rep);
     if (offersP) root.append(offersP);
 

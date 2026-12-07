@@ -61,16 +61,20 @@ var pivotModules = map[string][]string{
 
 // Config controls an engine run.
 type Config struct {
-	Workers        int      // concurrent tasks in the shared pool (default 200)
-	QueueSize      int      // pending-task buffer (default 4*Workers)
-	Modules        []string // restrict to these module names; empty = all applicable
-	DeriveFromName bool     // derive candidate usernames from the full name
-	MaxAliases     int      // cap on derived usernames (default 6)
-	KeepAll        bool     // retain not_found/error findings in the report
-	Pivot          bool     // follow strong discovered entities
-	MaxPivots      int      // cap on followed entities over the whole run (default 10)
-	PivotDepth     int      // how many rounds of following (default 2: input -> lead -> lead of the lead)
-	HistoryPath    string   // where earlier readings of each public profile are kept, to say what changed; empty keeps no history
+	Workers        int           // concurrent tasks in the shared pool (default 200)
+	QueueSize      int           // pending-task buffer (default 4*Workers)
+	Modules        []string      // restrict to these module names; empty = all applicable
+	DeriveFromName bool          // derive candidate usernames from the full name
+	MaxAliases     int           // cap on derived usernames (default 6)
+	KeepAll        bool          // retain not_found/error findings in the report
+	Pivot          bool          // follow strong discovered entities
+	MaxPivots      int           // cap on followed entities over the whole run (default 10)
+	PivotDepth     int           // how many rounds of following (default 2: input -> lead -> lead of the lead)
+	Adaptive       bool          // keep following past PivotDepth while a round still produces new confirmed entities, up to MaxDepth
+	MaxDepth       int           // ceiling for adaptive rounds (default 5)
+	TimeBudget     time.Duration // time allowed for the following rounds (0 = none); the first pass is never cut short by it
+	ApproveLeads   bool          // an unconfirmed lead is offered for approval instead of followed
+	HistoryPath    string        // where earlier readings of each public profile are kept, to say what changed; empty keeps no history
 }
 
 // ModuleLive is the live state of one collector in the current run.
@@ -136,6 +140,9 @@ func New(cfg Config, c *httpx.Client) *Engine {
 	}
 	if cfg.MaxPivots <= 0 {
 		cfg.MaxPivots = 10
+	}
+	if cfg.MaxDepth <= 0 {
+		cfg.MaxDepth = 5
 	}
 	if cfg.PivotDepth <= 0 {
 		cfg.PivotDepth = 2
@@ -308,21 +315,68 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 			}
 		}
 		budget := e.cfg.MaxPivots
-		for depth := 0; depth < e.cfg.PivotDepth && budget > 0 && ctx.Err() == nil; depth++ {
+		maxRounds, mode := e.cfg.PivotDepth, "fixed"
+		if e.cfg.Adaptive {
+			maxRounds, mode = max(e.cfg.MaxDepth, e.cfg.PivotDepth), "adaptive"
+		}
+		disc := &models.Discovery{Mode: mode, MaxDepth: maxRounds}
+		rep.Discovery = disc
+		pctx := ctx
+		if e.cfg.TimeBudget > 0 {
+			var cancelB context.CancelFunc
+			pctx, cancelB = context.WithTimeout(ctx, e.cfg.TimeBudget)
+			defer cancelB()
+			disc.Budget = e.cfg.TimeBudget.String()
+		}
+		known := entityKeys(rep)
+		stop := func(round int, why string) {
+			disc.Stopped = why
+			disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "stopped", Reason: why})
+		}
+		hold := func(round int, typ, val, src, trust, why string) {
+			disc.Held++
+			disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "held", Type: typ, Value: val, Source: src, Trust: trust, Reason: why})
+		}
+		for depth := 0; depth < maxRounds; depth++ {
+			if budget <= 0 {
+				stop(depth+1, "the limit on followed leads was reached")
+				break
+			}
+			if ctx.Err() != nil {
+				stop(depth+1, "the run was cancelled")
+				break
+			}
+			if pctx.Err() != nil {
+				stop(depth+1, "the time budget for discovery ran out")
+				break
+			}
+			round := depth + 1
 			ps, held := e.pivots(rep, seen, budget, e.pivotFilter(rep))
 			for _, h := range held {
 				heldBack[h.Type+":"+h.Value] = true
+				why := "several people plausibly match, or it belongs to another candidate"
 				if m := pivotModules[h.Type]; len(m) > 0 {
-					addOffer(rep, models.Offer{Type: h.Type, Value: h.Value, Collector: strings.Join(m, ", "), Source: h.Source,
-						Why: "several people plausibly match, or it belongs to another candidate"})
+					addOffer(rep, models.Offer{Type: h.Type, Value: h.Value, Collector: strings.Join(m, ", "), Source: h.Source, Why: why})
 				}
+				hold(round, h.Type, h.Value, h.Source, "lead", why+"; offered for your approval")
 			}
 			if len(ps) == 0 {
+				if depth == 0 || len(held) == 0 {
+					stop(round, "no new confirmed lead to follow")
+				} else {
+					stop(round, "only leads that need your approval remain")
+				}
 				break
 			}
+			roundNew, roundFound := 0, 0
 			for _, p := range ps {
-				if ctx.Err() != nil {
+				if pctx.Err() != nil {
 					break
+				}
+				typ, val, _ := strings.Cut(p.via, ":")
+				trust := "confirmed"
+				if p.lead != "" {
+					trust = "lead"
 				}
 				allowed := p.modules
 				if len(e.cfg.Modules) > 0 { // honour an explicit -modules restriction
@@ -330,12 +384,18 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				}
 				if len(allowed) == 0 {
 					// The collector that follows this lead was not chosen: say so, and let the operator follow it with one click.
-					typ, val, _ := strings.Cut(p.via, ":")
 					why := "the collector that follows it (" + strings.Join(p.modules, ", ") + ") was not chosen for this question"
 					if p.lead != "" {
 						why = p.lead + "; " + why
 					}
 					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(p.modules, ", ")})
+					hold(round, typ, val, "", trust, why)
+					continue
+				}
+				if e.cfg.ApproveLeads && p.lead != "" {
+					why := p.lead + "; not confirmed, so it waits for your approval"
+					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(allowed, ", ")})
+					hold(round, typ, val, "", trust, why)
 					continue
 				}
 				pm, _, perr := e.plan(p.target, allowed)
@@ -344,17 +404,43 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				}
 				budget--
 				from := len(rep.Findings)
-				e.runTarget(ctx, p.target, pm, p.via, rep)
-				if p.lead != "" { // say on every finding of this run that it was followed as a lead, not as a confirmed fact about the person
-					for i := from; i < len(rep.Findings); i++ {
-						if rep.Findings[i].Via == p.via {
-							if rep.Findings[i].Details == nil {
-								rep.Findings[i].Details = map[string]string{}
-							}
-							rep.Findings[i].Details["lead"] = p.lead
+				e.runTarget(pctx, p.target, pm, p.via, rep)
+				found := 0
+				for i := from; i < len(rep.Findings); i++ {
+					if rep.Findings[i].Via == p.via && rep.Findings[i].Status == models.StatusFound {
+						found++
+					}
+					if p.lead != "" && rep.Findings[i].Via == p.via { // say on every finding of this run that it was followed as a lead, not as a confirmed fact
+						if rep.Findings[i].Details == nil {
+							rep.Findings[i].Details = map[string]string{}
 						}
+						rep.Findings[i].Details["lead"] = p.lead
 					}
 				}
+				fresh := 0
+				for k := range entityKeys(rep) {
+					if !known[k] {
+						known[k] = true
+						fresh++
+					}
+				}
+				why := "a confirmed identifier found by an earlier step"
+				if p.lead != "" {
+					why = p.lead
+				}
+				disc.Followed++
+				disc.NewEntity += fresh
+				roundNew += fresh
+				roundFound += found
+				disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: round, Action: "followed", Type: typ, Value: val, Trust: trust, Reason: why, Findings: found, Entities: fresh})
+			}
+			disc.Rounds = round
+			if depth+1 >= e.cfg.PivotDepth && e.cfg.Adaptive && depth+1 < maxRounds && roundFound == 0 && roundNew == 0 {
+				stop(round, "the last round found nothing new, so the depth was not extended")
+				break
+			}
+			if depth+1 == maxRounds {
+				stop(round, "the maximum depth was reached")
 			}
 		}
 		flushHeld()
@@ -769,6 +855,15 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 		}
 	}
 	return out, held
+}
+
+// entityKeys is the set of entities the report mentions, as type:value keys.
+func entityKeys(rep *models.Report) map[string]bool {
+	m := map[string]bool{}
+	for _, ent := range collectEntities(rep) {
+		m[ent.Type+":"+strings.ToLower(ent.Value)] = true
+	}
+	return m
 }
 
 // collectEntities returns every distinct entity mentioned by the report's
