@@ -69,7 +69,9 @@ func TestScanEndToEnd(t *testing.T) {
 	defer srv.Close()
 	old := base
 	base = srv.URL
-	defer func() { base = old }()
+	oldCC := ccBase
+	ccBase = srv.URL // never reach the real Common Crawl from a test
+	defer func() { base = old; ccBase = oldCC }()
 	c, _ := httpx.New(httpx.Options{Retries: 0})
 	p := pool.New(4, 4)
 	defer p.Close()
@@ -81,7 +83,9 @@ func TestScanEndToEnd(t *testing.T) {
 	if err := New().Scan(context.Background(), models.Target{Domain: "example.com"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) {
 		mu.Lock()
 		defer mu.Unlock()
-		got = append(got, f)
+		if f.Source == "Tracking-ID history" { // the other sources of this module are not under test here
+			got = append(got, f)
+		}
 	}); err != nil {
 		t.Fatal(err)
 	}
