@@ -513,6 +513,13 @@ func printPlan(run []scanner.Scanner, skipped []string) {
 		}
 		fmt.Printf("  %-10s %s\n             reads: %s · sends to: %s · %s\n", sc.Name(), m.Question, strings.Join(m.Uses, ", "), to, m.Weight)
 	}
+	var chosen []string
+	for _, sc := range run {
+		chosen = append(chosen, sc.Name())
+	}
+	if nm := plan.NamePivotFor(chosen); len(nm) > 0 {
+		fmt.Printf("May also run if a name is found: %s\n  %s\n", strings.Join(nm, ", "), plan.NamePivotNote)
+	}
 	if len(skipped) > 0 {
 		fmt.Printf("Not run (%d): %s\n", len(skipped), strings.Join(skipped, "; "))
 	}

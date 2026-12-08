@@ -207,7 +207,7 @@
       if (byCause.tls && !(rep.tls_hosts || []).length) gp.append(el("p", { class: "hint", text: `${UI.n(byCause.tls)} certificate errors, but no host could be named from them, so none was diagnosed. The error texts are in the list below.` }));
       if ((rep.tls_hosts || []).length) {
         const CLS = { server_misconfigured: "Server misconfigured (no intermediate certificate)", self_signed: "Self-signed", untrusted_chain: "Untrusted chain", expired: "Expired", wrong_name: "Certificate for another name", verifies: "Chain verifies now", unreachable: "Could not be probed", other: "Other" };
-        gp.append(el("h4", { text: "Certificate errors by host" }), UI.kit.table(["Host", "Failed checks", "Why"], rep.tls_hosts.map((h) => [h.host, UI.n(h.count), (CLS[h.class] || h.class) + (h.detail ? ": " + h.detail : "")])));
+        gp.append(el("h4", { text: "Certificate errors by host" }), UI.kit.table([{ label: "Host", get: (h) => h.host }, { label: "Failed checks", cls: "r", get: (h) => h.count }, { label: "Diagnosis", get: (h) => CLS[h.class] || h.class }, { label: "Detail", get: (h) => h.detail || "" }, { label: "Issuer", get: (h) => h.issuer || "" }], rep.tls_hosts, { name: "tlshosts" }));
       }
       if (byCause.dns) gp.append(el("p", { class: "hint", text: "Sites whose name did not resolve may no longer exist: their definitions can be dead. Run argus -selftest-sites to switch dead ones off." }));
       // only username-site checks that failed for a passing reason can be re-run on their own

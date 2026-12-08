@@ -119,6 +119,7 @@ type Report struct {
 	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
 	Offers       []Offer           `json:"offers,omitempty"`     // leads found but not followed, each with a reason and the collector that would follow it
 	Wrapped      *WrappedSummary   `json:"wrapped,omitempty"`    // how many username hits reported by outside tools ARGUS checked itself
+	Inferences   []Inference       `json:"inferences,omitempty"` // conclusions drawn from the evidence, each with its evidence ids and confidence
 	Discovery    *Discovery        `json:"discovery,omitempty"`  // the log of the automatic discovery rounds: what was followed, held back, and why the run stopped
 }
 
@@ -139,15 +140,28 @@ type Discovery struct {
 
 // DiscoveryStep is one decision of the discovery engine.
 type DiscoveryStep struct {
-	Round    int    `json:"round"`
-	Action   string `json:"action"`         // followed | held | skipped | stopped
-	Type     string `json:"type,omitempty"` // entity type
-	Value    string `json:"value,omitempty"`
-	Source   string `json:"source,omitempty"` // where the lead came from
-	Trust    string `json:"trust,omitempty"`  // confirmed (a strong identifier) | lead (plausible, not confirmed)
-	Reason   string `json:"reason"`
-	Findings int    `json:"findings,omitempty"` // results this step produced (followed steps)
-	Entities int    `json:"entities,omitempty"` // entities this step added that were not known before
+	Round    int      `json:"round"`
+	Action   string   `json:"action"`         // followed | held | skipped | stopped
+	Type     string   `json:"type,omitempty"` // entity type
+	Value    string   `json:"value,omitempty"`
+	Source   string   `json:"source,omitempty"` // where the lead came from
+	Trust    string   `json:"trust,omitempty"`  // confirmed (a strong identifier) | lead (plausible, not confirmed)
+	Reason   string   `json:"reason"`
+	Findings int      `json:"findings,omitempty"` // results this step produced (followed steps)
+	Entities int      `json:"entities,omitempty"` // entities this step added that were not known before
+	Context  []string `json:"context,omitempty"`  // for a name followed as a lead: what was sent along to tell people of that name apart
+}
+
+// Inference is a conclusion the engine draws from what the run collected, with the evidence behind it. It is a reading of the
+// evidence, never a verdict: similarity is not proof of identity.
+type Inference struct {
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"` // same-owner | employer-domain | name-on-platforms
+	Statement  string   `json:"statement"`
+	Confidence float64  `json:"confidence"`         // 0-1, capped below certainty
+	Evidence   []string `json:"evidence,omitempty"` // evidence ids (e1...) of the findings it rests on
+	Basis      []string `json:"basis,omitempty"`    // the sources it rests on, in words
+	Caveat     string   `json:"caveat"`
 }
 
 // Offer is a lead the run found and did not follow: the collector that would follow it was not chosen, or several people

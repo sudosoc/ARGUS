@@ -46,7 +46,7 @@ var numberTypes = map[phonenumbers.PhoneNumberType]string{
 func (s *Scanner) Scan(_ context.Context, t models.Target, _ scanner.Deps, emit func(models.Finding)) error {
 	region := ""
 	if !strings.HasPrefix(t.Phone, "+") {
-		region = guessRegion(t.Location)
+		region = GuessRegion(t.Location)
 	}
 	num, err := phonenumbers.Parse(t.Phone, region)
 	if err != nil {
@@ -101,9 +101,9 @@ func (s *Scanner) Scan(_ context.Context, t models.Target, _ scanner.Deps, emit 
 	return nil
 }
 
-// guessRegion maps a few common country names in the location hint to ISO
+// GuessRegion maps a few common country names in the location hint to ISO
 // codes so national-format numbers can be parsed.
-func guessRegion(loc string) string {
+func GuessRegion(loc string) string {
 	l := strings.ToLower(loc)
 	for name, code := range map[string]string{
 		"egypt": "EG", "united states": "US", "usa": "US", "united kingdom": "GB", "uk": "GB", "saudi": "SA",

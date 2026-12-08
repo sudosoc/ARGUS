@@ -37,6 +37,11 @@ type Target struct {
 
 	// Links are profile URLs the operator pasted (LinkedIn, X, GitHub…); set by the planner.
 	Links []string `json:"links,omitempty"`
+
+	// Context is what the engine already knows about the person when it follows a lead that is only a name ("handle:sudosoc",
+	// "email-domain:acme.example", "employer:Acme", "location:Cairo"). A collector may use it to tell people of the same name apart;
+	// it is never typed by the operator and never a reason to run a collector.
+	Context []string `json:"context,omitempty"`
 }
 
 // IsEmpty reports whether the operator supplied no identifier at all.

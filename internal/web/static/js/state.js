@@ -249,8 +249,26 @@
     $("overallFill").style.width = Math.round(overall * 100) + "%";
     const gaps = UI.gapCount();
     const word = { running: "Collecting", done: "Complete", cancelled: "Stopped", failed: "Failed" }[S.state];
+    // a rough time left: elapsed time scaled by the share still to do. It needs a few seconds of progress to mean anything,
+    // and collectors that do not know their total (a search that discovers more work) can make it grow, so it is only a guide.
+    let left = "";
+    const spent = Date.now() - S.created;
+    if (S.state === "running" && overall >= 0.08 && overall < 0.995 && spent > 5000) {
+      const est = Math.round((spent * (1 - overall)) / overall);
+      S.eta = S.eta ? Math.round(S.eta * 0.7 + est * 0.3) : est; // smoothed, so the figure does not jump
+      left = UI.dur(S.eta);
+    }
     $("overallText").textContent = S.state === "failed" ? "Failed: " + (S.failMsg || "unknown error")
       : `${word} · ${finished}/${nTracked || "…"} collectors · ${UI.n(S.findings.length)} findings · ${UI.n(S.entities.size)} entities`;
+    $("etaText").textContent = left ? (UI.tr ? UI.tr("about") : "about") + " " + left + " " + (UI.tr ? UI.tr("left") : "left") : "";
+    const pctNow = Math.round(overall * 100);
+    const track = $("overallFill").parentElement;
+    track.setAttribute("role", "progressbar"); track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-label", "Overall progress");
+    track.setAttribute("aria-valuenow", String(pctNow));
+    // the browser tab shows progress, so a long run can be left in the background
+    document.title = document.title.replace(/^(\(\d+%\)|✓) /, "");
+    if (S.state === "running") document.title = "(" + pctNow + "%) " + document.title;
+    else if (S.state === "done") document.title = "✓ " + document.title;
     const gp = $("gapPill");
     gp.hidden = gaps === 0;
     if (!gp.dataset.wired) { // the badge is a shortcut to the page that explains the gaps
@@ -385,11 +403,23 @@
   UI.resetHooks = [];
 
   // ----------------------------------------------------------------- wiring
+  // Stop asks twice: the first click arms the button for a few seconds, the second one stops. What was found so far is kept.
+  let armTimer = 0;
+  const stopLabel = () => $("cancelBtn").querySelector("span");
+  const disarm = () => { clearTimeout(armTimer); armTimer = 0; $("cancelBtn").classList.remove("armed"); stopLabel().textContent = UI.tr ? UI.tr("Stop") : "Stop"; };
   $("cancelBtn").addEventListener("click", async () => {
     if (!UI.S) return;
     const b = $("cancelBtn");
+    if (!armTimer) {
+      b.classList.add("armed");
+      stopLabel().textContent = UI.tr ? UI.tr("Click again to stop") : "Click again to stop";
+      UI.toast("Stopping keeps everything found so far in the case. Click Stop again to confirm.");
+      armTimer = setTimeout(disarm, 5000);
+      return;
+    }
+    disarm();
     b.disabled = true;
-    try { await UI.api("/api/scans/" + UI.S.id + "/cancel", { method: "POST", body: "{}" }); UI.toast("Stopping collectors…"); } catch (e) { UI.toast("Could not stop: " + e.message + ". Try again."); b.disabled = false; }
+    try { await UI.api("/api/scans/" + UI.S.id + "/cancel", { method: "POST", body: "{}" }); UI.toast("Stopping collectors… what was found so far is kept."); } catch (e) { UI.toast("Could not stop: " + e.message + ". Try again."); b.disabled = false; }
   });
   $("liveToggle").addEventListener("click", () => {
     const open = $("livePanel").hidden;

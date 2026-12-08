@@ -10,7 +10,9 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 )
 
@@ -23,7 +25,7 @@ var (
 
 // publicHost reports whether raw is an http(s) URL to a host we are willing to
 // fetch. Search results are untrusted, so loopback, private, link-local and
-// internal names are refused (basic SSRF guard).
+// internal names are refused (basic SSRF guard; fetch checks again, including every redirect).
 func publicHost(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
@@ -40,26 +42,54 @@ func publicHost(raw string) bool {
 	return true
 }
 
-// pageText downloads a result page and returns its visible text, or "" when
-// the page is unsuitable (non-HTML/text, error status, unsafe host).
-func pageText(ctx context.Context, c *httpx.Client, raw string) string {
+// pageRead is one result page, read through the shared fetcher.
+type pageRead struct {
+	page fetch.Page
+	raw  string // the HTML as served (UTF-8, Arabic-Indic digits written as ASCII)
+	text string // its visible text
+}
+
+// readPage downloads a result page. ok is false when the page is unsuitable (unsafe host, not read, not text); the page still
+// carries the access outcome so the caller can report why it could not be checked.
+func readPage(ctx context.Context, c *httpx.Client, raw string) (pageRead, bool) {
 	if !publicHost(raw) {
-		return ""
+		return pageRead{page: fetch.Page{Access: fetch.Unsafe}}, false
 	}
-	resp, err := c.Do(ctx, httpx.Request{URL: raw})
-	if err != nil || resp.StatusCode != 200 {
-		return ""
+	p := fetch.For(c).Get(ctx, raw, fetch.Options{Timeout: 15 * time.Second, MaxBody: 2 << 20, Module: "footprint"})
+	if !p.OKPage() {
+		return pageRead{page: p}, false
 	}
-	if ct := strings.ToLower(resp.Header.Get("Content-Type")); ct != "" &&
+	if ct := strings.ToLower(p.Header.Get("Content-Type")); ct != "" &&
 		!strings.Contains(ct, "text/") && !strings.Contains(ct, "xml") && !strings.Contains(ct, "json") {
-		return ""
+		return pageRead{page: p}, false
 	}
-	s := string(resp.Body)
+	body := asciiDigits(string(p.Body))
+	return pageRead{page: p, raw: body, text: visibleText(body)}, true
+}
+
+// visibleText strips scripts, styles and tags.
+func visibleText(s string) string {
 	s = scriptRe.ReplaceAllString(s, " ")
 	s = styleRe.ReplaceAllString(s, " ")
 	s = tagRe.ReplaceAllString(s, " ")
 	s = html.UnescapeString(s)
 	return spaceRe.ReplaceAllString(s, " ")
+}
+
+// asciiDigits writes Arabic-Indic and Persian digits as ASCII so a number printed on an Arabic page is still found.
+func asciiDigits(s string) string {
+	if !strings.ContainsAny(s, "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹") {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= '٠' && r <= '٩':
+			return '0' + (r - '٠')
+		case r >= '۰' && r <= '۹':
+			return '0' + (r - '۰')
+		}
+		return r
+	}, s)
 }
 
 // matcher finds one identifier (in any of its variants) inside page text.
@@ -72,14 +102,23 @@ type matcher struct {
 	reject int
 }
 
-// find returns a short context window around the first acceptable match.
-func (m matcher) find(text string) (ctxSnippet string, conf float64, ok bool) {
+// locate returns the byte range of the first acceptable match and its confidence.
+func (m matcher) locate(text string) (lo, hi int, conf float64, ok bool) {
 	for _, loc := range m.re.FindAllStringSubmatchIndex(text, -1) {
 		if m.reject > 0 && loc[2*m.reject] >= 0 {
 			continue
 		}
-		lo, hi := max(0, loc[0]-70), min(len(text), loc[1]+70)
-		return strings.TrimSpace(text[lo:hi]), m.conf(text[loc[0]:loc[1]]), true
+		return loc[0], loc[1], m.conf(text[loc[0]:loc[1]]), true
 	}
-	return "", 0, false
+	return 0, 0, 0, false
+}
+
+// find returns a short context window around the first acceptable match.
+func (m matcher) find(text string) (ctxSnippet string, conf float64, ok bool) {
+	lo, hi, conf, ok := m.locate(text)
+	if !ok {
+		return "", 0, false
+	}
+	a, b := max(0, lo-70), min(len(text), hi+70)
+	return strings.TrimSpace(text[a:b]), conf, true
 }

@@ -432,3 +432,7 @@ input.warn-in { border-style: dashed; }
 .hint.unlocks b { color: var(--text-2); }
 .rep-actions .hint { display: inline-flex; gap: 6px; align-items: center; }
 @media (max-width: 480px) { .paste-row { flex-wrap: wrap; } .pf-item select, .case-tools select { min-width: 0; width: 100%; } }
+
+/* Stop button armed: the second click confirms */
+#cancelBtn.armed { background: var(--danger-bg); border-color: var(--accent); animation: blink 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { #cancelBtn.armed { animation: none; } }

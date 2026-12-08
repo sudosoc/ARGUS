@@ -5,9 +5,13 @@ package footprint
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/nyaruka/phonenumbers"
+
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/modules/phone"
 )
 
 // callingCodes maps ITU country calling codes to a country label. Longest
@@ -35,6 +39,7 @@ type phoneInfo struct {
 	cc       string // calling code, "" when unknown
 	national string // digits after the calling code
 	country  string
+	formats  []string // libphonenumber's international and national writings, when known
 }
 
 func parsePhone(p string) phoneInfo {
@@ -59,6 +64,30 @@ func parsePhone(p string) phoneInfo {
 	return pi
 }
 
+// parsePhoneFor reads a number with libphonenumber (all countries), using the operator's location to understand a national-format
+// number. It falls back to parsePhone's table when libphonenumber cannot parse it.
+func parsePhoneFor(p, location string) phoneInfo {
+	region := ""
+	if !strings.HasPrefix(p, "+") {
+		region = phone.GuessRegion(location)
+		if region == "" {
+			return parsePhone(p)
+		}
+	}
+	num, err := phonenumbers.Parse(p, region)
+	if err != nil || !phonenumbers.IsPossibleNumber(num) {
+		return parsePhone(p)
+	}
+	cc := strconv.Itoa(int(num.GetCountryCode()))
+	nat := phonenumbers.GetNationalSignificantNumber(num)
+	pi := phoneInfo{digits: cc + nat, cc: cc, national: nat, country: phonenumbers.GetRegionCodeForNumber(num)}
+	if c, ok := callingCodes[cc]; ok {
+		pi.country = c
+	}
+	pi.formats = []string{phonenumbers.Format(num, phonenumbers.INTERNATIONAL), phonenumbers.Format(num, phonenumbers.NATIONAL)}
+	return pi
+}
+
 func group(s string, sizes ...int) string {
 	var parts []string
 	for _, n := range sizes {
@@ -79,6 +108,10 @@ func (pi phoneInfo) variants() []string {
 		return []string{pi.digits, group(pi.digits, 3, 3, 4)}
 	}
 	v := []string{"+" + pi.digits}
+	for _, f := range pi.formats {
+		v = appendUnique(v, f)
+	}
+	v = appendUnique(v, "00"+pi.digits)
 	if pi.cc == "1" && len(pi.national) == 10 {
 		n := pi.national
 		return append(v, "("+n[:3]+") "+n[3:6]+"-"+n[6:], n[:3]+"-"+n[3:6]+"-"+n[6:], "+1 "+n[:3]+" "+n[3:6]+" "+n[6:])
@@ -126,6 +159,15 @@ func (pi phoneInfo) matcher() matcher {
 			return 0.85
 		},
 	}
+}
+
+func appendUnique(v []string, s string) []string {
+	for _, x := range v {
+		if x == s {
+			return v
+		}
+	}
+	return append(v, s)
 }
 
 func countDigits(s string) int {
