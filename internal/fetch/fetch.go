@@ -18,6 +18,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -168,7 +169,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		for k, v := range o.Headers {
 			hdr[k] = v
 		}
-		r, err := f.c.Do(ctx, httpx.Request{URL: Rewrite(cur), NoRedirect: true, Timeout: t, MaxBody: mb, Headers: hdr})
+		r, err := f.c.Do(ctx, httpx.Request{URL: Rewrite(cur), NoRedirect: true, PublicOnly: true, Timeout: t, MaxBody: mb, Headers: hdr})
 		release()
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") || strings.Contains(strings.ToLower(err.Error()), "deadline") {
@@ -203,6 +204,9 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 	ev.Final, ev.Status, ev.SHA256, ev.Bytes = cur, resp.StatusCode, hex.EncodeToString(sum[:]), len(resp.Body)
 	access := Classify(resp.StatusCode, cur, resp.Body)
 	ev.Access = access
+	if resp.StatusCode >= 600 {
+		ev.Note = fmt.Sprintf("the site answered the non-standard HTTP status %d, which is outside the standard range and is how some sites refuse automated readers%s", resp.StatusCode, bodyHint(resp.Body))
+	}
 	// The evidence hash above covers the bytes as served; what is read and shown is converted to UTF-8.
 	resp.Body = ToUTF8(resp.Body, resp.Header.Get("Content-Type"))
 	p := Page{Body: resp.Body, Status: resp.StatusCode, Final: cur, Access: access, Evidence: ev, Header: resp.Header}
@@ -232,6 +236,9 @@ func Classify(status int, final string, body []byte) string {
 		if challengeRe.Match(head(body)) {
 			return Challenge
 		}
+		return Blocked
+	case status >= 600 || status < 100:
+		// not an HTTP status at all (the standard ones end at 599): sites that answer 600 to automated readers are refusing them
 		return Blocked
 	case status >= 400:
 		return Error
@@ -360,3 +367,17 @@ func (f *Fetcher) acquire(ctx context.Context, host string) (func(), error) {
 	}
 	return func() { <-h.sem }, nil
 }
+
+// bodyHint quotes the first words of a refusal page so the reason is visible instead of guessed.
+func bodyHint(b []byte) string {
+	t := strings.Join(strings.Fields(tagStrip.ReplaceAllString(string(head(b)), " ")), " ")
+	if t == "" {
+		return " (empty page)"
+	}
+	if len(t) > 120 {
+		t = t[:120] + "…"
+	}
+	return ` (page says: "` + t + `")`
+}
+
+var tagStrip = regexp.MustCompile(`(?s)<(script|style)[^>]*>.*?</(script|style)>|<[^>]*>`)

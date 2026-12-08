@@ -6,6 +6,7 @@ package profiles
 import (
 	"context"
 	"html"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -30,7 +31,7 @@ func githubProfile(ctx context.Context, c *httpx.Client, user string, emit func(
 		AvatarURL                                        string `json:"avatar_url"`
 		Type                                             string `json:"type"`
 	}
-	if !util.GetJSON(ctx, c, "https://api.github.com/users/"+esc(user), &r) || r.Login == "" {
+	if !util.GetJSON(ctx, c, ghAPI+"/users/"+esc(user), &r) || r.Login == "" {
 		return
 	}
 	d := map[string]string{}
@@ -63,6 +64,9 @@ func githubProfile(ctx context.Context, c *httpx.Client, user string, emit func(
 		ents = append(ents, models.Entity{Type: models.EntName, Value: r.Name})
 	}
 	emit(profile("GitHub profile", r.HTMLURL, 0.95, d, ents...))
+	if strings.TrimSpace(r.Name) == "" {
+		githubNameFallbacks(ctx, c, user, emit)
+	}
 
 	// SSH public keys are public and unique to a person's machines.
 	if resp, err := c.Do(ctx, httpx.Request{URL: "https://github.com/" + esc(user) + ".keys", Timeout: 10 * time.Second}); err == nil && resp.StatusCode == 200 {
@@ -132,6 +136,9 @@ func githubCommits(ctx context.Context, c *httpx.Client, user string, emit func(
 	}
 	for n := range names {
 		nl = append(nl, n)
+	}
+	sort.Strings(nl)
+	for _, n := range nl {
 		ents = append(ents, models.Entity{Type: models.EntName, Value: n})
 	}
 	util.Put(d, "commit e-mails", strings.Join(el, ", "))
@@ -386,9 +393,10 @@ func stackOverflow(ctx context.Context, c *httpx.Client, user string, emit func(
 			Reputation   int    `json:"reputation"`
 			CreationDate int64  `json:"creation_date"`
 			ProfileImage string `json:"profile_image"`
+			AccountID    int    `json:"account_id"`
 		} `json:"items"`
 	}
-	if !util.GetJSON(ctx, c, "https://api.stackexchange.com/2.3/users?pagesize=5&site=stackoverflow&inname="+esc(user), &r) {
+	if !util.GetJSON(ctx, c, stackexBase+"/2.3/users?pagesize=5&site=stackoverflow&inname="+esc(user), &r) {
 		return
 	}
 	for _, it := range r.Items {
@@ -406,6 +414,7 @@ func stackOverflow(ctx context.Context, c *httpx.Client, user string, emit func(
 			ents = append(ents, e)
 		}
 		emit(profile("Stack Overflow profile", it.Link, 0.5, d, ents...))
+		stackNetwork(ctx, c, it.AccountID, emit)
 		return
 	}
 }
@@ -487,4 +496,30 @@ func reddit(ctx context.Context, c *httpx.Client, user string, emit func(models.
 	util.Put(d, "display title", r.Data.Subreddit.Title)
 	util.Put(d, "avatar", html.UnescapeString(r.Data.IconImg))
 	emit(profile("Reddit profile", "https://www.reddit.com/user/"+user, 0.85, d))
+}
+
+var stackexBase = "https://api.stackexchange.com"
+
+// stackNetwork lists the other Stack Exchange sites the same account is on (the network account id ties them together).
+func stackNetwork(ctx context.Context, c *httpx.Client, accountID int, emit func(models.Finding)) {
+	if accountID == 0 {
+		return
+	}
+	var r struct {
+		Items []struct {
+			SiteName   string `json:"site_name"`
+			SiteURL    string `json:"site_url"`
+			UserType   string `json:"user_type"`
+			Reputation int    `json:"reputation"`
+		} `json:"items"`
+	}
+	if !util.GetJSON(ctx, c, stackexBase+"/2.3/users/"+strconv.Itoa(accountID)+"/associated?pagesize=40", &r) || len(r.Items) < 2 {
+		return
+	}
+	var parts []string
+	for _, it := range r.Items {
+		parts = append(parts, it.SiteName+" ("+strconv.Itoa(it.Reputation)+")")
+	}
+	emit(profile("Stack Exchange network", "https://stackexchange.com/users/"+strconv.Itoa(accountID), 0.5,
+		map[string]string{"sites": strconv.Itoa(len(r.Items)), "accounts": strings.Join(parts, ", "), "note": "matched through the Stack Overflow account found by exact display name; it may be a different person"}))
 }

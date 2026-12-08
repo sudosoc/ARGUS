@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/sudosoc/argus/internal/dossier"
 	"runtime/debug"
 	"sort"
 	"strconv"
@@ -29,6 +30,7 @@ import (
 	"github.com/sudosoc/argus/internal/plan"
 	"github.com/sudosoc/argus/internal/pool"
 	"github.com/sudosoc/argus/internal/scanner"
+	"github.com/sudosoc/argus/internal/tlsdiag"
 )
 
 const (
@@ -59,16 +61,20 @@ var pivotModules = map[string][]string{
 
 // Config controls an engine run.
 type Config struct {
-	Workers        int      // concurrent tasks in the shared pool (default 200)
-	QueueSize      int      // pending-task buffer (default 4*Workers)
-	Modules        []string // restrict to these module names; empty = all applicable
-	DeriveFromName bool     // derive candidate usernames from the full name
-	MaxAliases     int      // cap on derived usernames (default 6)
-	KeepAll        bool     // retain not_found/error findings in the report
-	Pivot          bool     // follow strong discovered entities
-	MaxPivots      int      // cap on followed entities over the whole run (default 10)
-	PivotDepth     int      // how many rounds of following (default 2: input -> lead -> lead of the lead)
-	HistoryPath    string   // where earlier readings of each public profile are kept, to say what changed; empty keeps no history
+	Workers        int           // concurrent tasks in the shared pool (default 200)
+	QueueSize      int           // pending-task buffer (default 4*Workers)
+	Modules        []string      // restrict to these module names; empty = all applicable
+	DeriveFromName bool          // derive candidate usernames from the full name
+	MaxAliases     int           // cap on derived usernames (default 6)
+	KeepAll        bool          // retain not_found/error findings in the report
+	Pivot          bool          // follow strong discovered entities
+	MaxPivots      int           // cap on followed entities over the whole run (default 10)
+	PivotDepth     int           // how many rounds of following (default 2: input -> lead -> lead of the lead)
+	Adaptive       bool          // keep following past PivotDepth while a round still produces new confirmed entities, up to MaxDepth
+	MaxDepth       int           // ceiling for adaptive rounds (default 5)
+	TimeBudget     time.Duration // time allowed for the following rounds (0 = none); the first pass is never cut short by it
+	ApproveLeads   bool          // an unconfirmed lead is offered for approval instead of followed
+	HistoryPath    string        // where earlier readings of each public profile are kept, to say what changed; empty keeps no history
 }
 
 // ModuleLive is the live state of one collector in the current run.
@@ -83,7 +89,12 @@ type ModuleLive struct {
 	// Now is what the collector last looked at (the source of its latest result).
 	Now   string    `json:"now,omitempty"`
 	NowAt time.Time `json:"now_at,omitempty"`
-	Error string    `json:"error,omitempty"`
+	// Phase is the stage of a collector that works in stages ("scan", "retry", "finish"), PhaseN how many units it holds and PhaseUntil when
+	// a stage with a time limit ends.
+	Phase      string    `json:"phase,omitempty"`
+	PhaseN     int       `json:"phase_n,omitempty"`
+	PhaseUntil time.Time `json:"phase_until,omitempty"`
+	Error      string    `json:"error,omitempty"`
 }
 
 // Enricher runs after the first pass (and the pivots) and may add findings built from what the pass found: for example
@@ -96,10 +107,11 @@ type Enricher struct {
 
 // Engine wires scanners, the HTTP client and the worker pool together.
 type Engine struct {
-	cfg       Config
-	http      *httpx.Client
-	scanners  []scanner.Scanner
-	enrichers []Enricher
+	cfg         Config
+	http        *httpx.Client
+	tlsDiagnose func(context.Context, string) tlsdiag.Result // nil: tlsdiag.Diagnose; set by tests
+	scanners    []scanner.Scanner
+	enrichers   []Enricher
 
 	// Optional live hooks, called from internal goroutines (must be
 	// concurrency-safe). Set before Run.
@@ -128,6 +140,9 @@ func New(cfg Config, c *httpx.Client) *Engine {
 	}
 	if cfg.MaxPivots <= 0 {
 		cfg.MaxPivots = 10
+	}
+	if cfg.MaxDepth <= 0 {
+		cfg.MaxDepth = 5
 	}
 	if cfg.PivotDepth <= 0 {
 		cfg.PivotDepth = 2
@@ -285,36 +300,209 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 		rep.Skipped = append(rep.Skipped, "pivot: not followed, the only input is a short or common username (add a name, e-mail or link to enable following)")
 	} else if e.cfg.Pivot {
 		seen := seedSeen(rep.Target)
+		heldBack := map[string]bool{}
+		flushHeld := func() {
+			if len(heldBack) > 0 {
+				var l []string
+				for k := range heldBack {
+					l = append(l, k)
+				}
+				sort.Strings(l)
+				if len(l) > 8 {
+					l = append(l[:8], fmt.Sprintf("and %d more", len(l)-8))
+				}
+				rep.Skipped = append(rep.Skipped, "pivot: offered, not followed (several people plausibly match, or the lead belongs to another candidate; choose a person or add details, then run it): "+strings.Join(l, ", "))
+			}
+		}
 		budget := e.cfg.MaxPivots
-		for depth := 0; depth < e.cfg.PivotDepth && budget > 0 && ctx.Err() == nil; depth++ {
-			ps := e.pivots(rep, seen, budget, e.pivotFilter(rep))
-			if len(ps) == 0 {
+		maxRounds, mode := e.cfg.PivotDepth, "fixed"
+		if e.cfg.Adaptive {
+			maxRounds, mode = max(e.cfg.MaxDepth, e.cfg.PivotDepth), "adaptive"
+		}
+		disc := &models.Discovery{Mode: mode, MaxDepth: maxRounds}
+		rep.Discovery = disc
+		pctx := ctx
+		if e.cfg.TimeBudget > 0 {
+			var cancelB context.CancelFunc
+			pctx, cancelB = context.WithTimeout(ctx, e.cfg.TimeBudget)
+			defer cancelB()
+			disc.Budget = e.cfg.TimeBudget.String()
+		}
+		known := entityKeys(rep)
+		namesUsed, derivedUsed := 0, 0
+		weakLogged := map[string]bool{}
+		// A step belongs to the round that follows it. A look at the leads that follows nothing is not a round: its steps are filed
+		// under the last round that did, so Rounds and the step numbers always agree (0 = right after the first pass).
+		var pending []models.DiscoveryStep
+		flush := func(followed bool) {
+			r := disc.Rounds
+			if followed {
+				disc.Rounds++
+				r = disc.Rounds
+			}
+			for _, st := range pending {
+				st.Round = r
+				disc.Steps = append(disc.Steps, st)
+			}
+			pending = nil
+		}
+		stop := func(why string) {
+			disc.Stopped = why
+			pending = append(pending, models.DiscoveryStep{Action: "stopped", Reason: why})
+			flush(false)
+		}
+		hold := func(typ, val, src, trust, why string) {
+			disc.Held++
+			pending = append(pending, models.DiscoveryStep{Action: "held", Type: typ, Value: val, Source: src, Trust: trust, Reason: why})
+		}
+		for depth := 0; depth < maxRounds; depth++ {
+			if budget <= 0 {
+				stop("the limit on followed leads was reached")
 				break
 			}
+			if ctx.Err() != nil {
+				stop("the run was cancelled")
+				break
+			}
+			if pctx.Err() != nil {
+				stop("the time budget for discovery ran out")
+				break
+			}
+			ps, held, skipped, weak := e.pivots(rep, seen, budget, e.pivotFilter(rep))
+			extra, heldNames := e.extraPivots(rep, seen, budget-len(ps), &namesUsed, &derivedUsed)
+			ps = append(ps, extra...)
+			for _, hn := range heldNames {
+				heldBack[hn.typ+":"+hn.val] = true
+				addOffer(rep, models.Offer{Type: hn.typ, Value: hn.val, Collector: strings.Join(plan.NamePivotModules, ", "), Source: hn.source, Why: hn.why})
+				hold(hn.typ, hn.val, hn.source, hn.trust, hn.why+"; offered for your approval")
+			}
+			for _, sk := range skipped {
+				disc.Skipped++
+				pending = append(pending, models.DiscoveryStep{Action: "skipped", Type: sk.ent.Type, Value: sk.ent.Value, Source: sk.ent.Source, Trust: trustGenerated, Reason: sk.why})
+			}
+			for _, h := range held {
+				heldBack[h.Type+":"+h.Value] = true
+				why := "several people plausibly match, or it belongs to another candidate"
+				if m := pivotModules[h.Type]; len(m) > 0 {
+					addOffer(rep, models.Offer{Type: h.Type, Value: h.Value, Collector: strings.Join(m, ", "), Source: h.Source, Why: why})
+				}
+				hold(h.Type, h.Value, h.Source, trustLead, why+"; offered for your approval")
+			}
+			for _, w := range weak {
+				k := w.ent.Type + ":" + w.ent.Value
+				if weakLogged[k] {
+					continue
+				}
+				weakLogged[k] = true
+				if len(weakLogged) > maxWeakOffers {
+					continue
+				}
+				addOffer(rep, models.Offer{Type: w.ent.Type, Value: w.ent.Value, Collector: strings.Join(pivotModules[w.ent.Type], ", "), Source: w.ent.Source, Why: w.why})
+				hold(w.ent.Type, w.ent.Value, w.ent.Source, trustWeak, w.why)
+			}
+			if len(ps) == 0 {
+				if len(held) == 0 && len(weak) == 0 && disc.Skipped == 0 || depth == 0 && len(held) == 0 {
+					stop("no new confirmed lead to follow")
+				} else {
+					stop("nothing left that ARGUS may follow without your approval")
+				}
+				break
+			}
+			roundNew, roundFound, roundFollowed := 0, 0, 0
 			for _, p := range ps {
-				if ctx.Err() != nil {
+				if pctx.Err() != nil {
 					break
 				}
+				typ, val, _ := strings.Cut(p.via, ":")
 				allowed := p.modules
 				if len(e.cfg.Modules) > 0 { // honour an explicit -modules restriction
 					allowed = intersect(p.modules, e.cfg.Modules)
 				}
+				if len(allowed) == 0 {
+					// The collector that follows this lead was not chosen: say so, and let the operator follow it with one click.
+					why := "the collector that follows it (" + strings.Join(p.modules, ", ") + ") was not chosen for this question"
+					if p.lead != "" {
+						why = p.lead + "; " + why
+					}
+					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(p.modules, ", "), Source: p.source})
+					hold(typ, val, p.source, p.trust, why)
+					continue
+				}
+				if e.cfg.ApproveLeads && p.lead != "" && p.kind != "derived" { // a derived handle is checked and marked, so it needs no approval
+					why := p.lead + "; it waits for your approval"
+					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(allowed, ", "), Source: p.source})
+					hold(typ, val, p.source, p.trust, why)
+					continue
+				}
 				pm, _, perr := e.plan(p.target, allowed)
-				if perr != nil || len(pm) == 0 || len(allowed) == 0 {
+				if perr != nil || len(pm) == 0 {
 					continue
 				}
 				budget--
-				e.runTarget(ctx, p.target, pm, p.via, rep)
+				from := len(rep.Findings)
+				e.runTarget(pctx, p.target, pm, p.via, rep)
+				found := 0
+				for i := from; i < len(rep.Findings); i++ {
+					if rep.Findings[i].Via == p.via && rep.Findings[i].Status == models.StatusFound {
+						found++
+					}
+					if p.lead != "" && rep.Findings[i].Via == p.via { // say on every finding of this run that it was followed as a lead, not as a confirmed fact
+						if rep.Findings[i].Details == nil {
+							rep.Findings[i].Details = map[string]string{}
+						}
+						rep.Findings[i].Details["lead"] = p.lead
+					}
+				}
+				switch p.kind {
+				case "name":
+					quarantine(rep, from, p.via, "a search for the name “"+val+"”; not merged into the person by the name alone", 0)
+				case "derived":
+					quarantine(rep, from, p.via, "derived handle ("+p.why+"); lower confidence, not followed further", derivedConfCap)
+					for i := from; i < len(rep.Findings); i++ {
+						if rep.Findings[i].Via == p.via {
+							rep.Findings[i].Details["confidence class"] = "derived"
+						}
+					}
+				}
+				fresh := 0
+				for k := range entityKeys(rep) {
+					if !known[k] {
+						known[k] = true
+						fresh++
+					}
+				}
+				disc.Followed++
+				disc.NewEntity += fresh
+				roundNew += fresh
+				roundFound += found
+				roundFollowed++
+				pending = append(pending, models.DiscoveryStep{Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: p.why, Findings: found, Entities: fresh, Context: p.target.Context})
+			}
+			flush(roundFollowed > 0)
+			if roundFollowed == 0 {
+				stop("every lead found waits for your approval or cannot be followed with the chosen collectors")
+				break
+			}
+			if depth+1 >= e.cfg.PivotDepth && e.cfg.Adaptive && depth+1 < maxRounds && roundFound == 0 && roundNew == 0 {
+				stop("the last round found nothing new, so the depth was not extended")
+				break
+			}
+			if depth+1 == maxRounds {
+				stop("the maximum depth was reached")
 			}
 		}
+		flush(false)
+		flushHeld()
 	}
 
+	dedupeSiteFamilies(rep)
 	e.enrichStage(ctx, rep)
 	rep.Entities = collectEntities(rep)
 	collectPosts(rep)
 	e.evidenceStage(rep)
 	e.photoStage(ctx, rep)
 	e.identityStage(rep)
+	e.attributionStage(rep)
 	e.locationStage(ctx, rep)
 	if e.cfg.Pivot {
 		e.archiveStage(ctx, rep)
@@ -324,9 +512,20 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.timelineStage(rep)
 	e.accountStage(rep)
 	e.correlateStage(rep)
+	e.inferStage(rep)
 	rep.Entities = collectEntities(rep) // the accounts and links found since the first pass
 	rep.Insights = insights.Build(rep)
+	rep.Dossiers = dossier.Build(rep)
 	rep.ManualLeads = leads.Build(rep.Target)
+	e.tlsStage(ctx, rep)
+	checks := 0
+	for _, m := range rep.Modules {
+		checks += m.Checked
+	}
+	if cov := models.CoverageOf(checks, rep.Failures); cov.Failed > 0 {
+		rep.Coverage = &cov
+	}
+	rep.Wrapped = wrappedSummary(rep)
 	rep.Interrupted = ctx.Err() != nil
 	rep.FinishedAt = time.Now().UTC()
 	rep.Settings = e.settings()
@@ -429,12 +628,15 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 			case models.StatusError:
 				c.errors++
 				if len(failed) < maxFailures {
-					failed = append(failed, models.Failure{Module: f.Module, Source: f.Source, Via: f.Via,
-						Error: f.Details["error"]})
+					failed = append(failed, models.Failure{Module: f.Module, Source: f.Source, Via: f.Via, URL: f.URL,
+						Error: f.Details["error"], Cause: models.CauseOf(f.Details["error"])})
+					if l := &failed[len(failed)-1]; l.Cause == models.CauseTLS {
+						l.Detail = models.TLSDetail(l.Error)
+					}
 				}
 			}
 			positive := f.Status == models.StatusFound || f.Status == models.StatusUncertain
-			if positive || e.cfg.KeepAll {
+			if positive || e.cfg.KeepAll || f.Details["why not"] != "" { // a collector that says why it found nothing is kept: silence would read as "not tried"
 				kept = append(kept, f)
 			}
 			if positive && e.OnFinding != nil {
@@ -504,7 +706,12 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 						scanErr = fmt.Errorf("panic: %v\n%s", r, debug.Stack())
 					}
 				}()
-				scanErr = m.Scan(ctx, t, deps, emit)
+				md := deps
+				md.Phase = func(phase string, n int, until time.Time) {
+					report(func(l *ModuleLive) { l.Phase, l.PhaseN, l.PhaseUntil = phase, n, until })
+				}
+				md.Pool = wp.Lane() // this collector's own queue: a collector with thousands of tasks does not keep the others waiting
+				scanErr = m.Scan(ctx, t, md, emit)
 			}()
 			runs[i] = models.ModuleRun{Name: m.Name(), Via: via, DurationMS: time.Since(start).Milliseconds()}
 			if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
@@ -561,6 +768,11 @@ type pivot struct {
 	target  models.Target
 	modules []string
 	via     string
+	lead    string // why it is followed as a lead rather than as a fact about the chosen person ("" = an ordinary pivot)
+	trust   string // confirmed | single source | lead (see leads.go)
+	why     string // the specific reason it is followed, for the discovery log
+	source  string // the finding and collector that produced it, with the lead it came through
+	kind    string // "name" (a person's name followed with its context) | "derived" (a guessed handle) | "" (an ordinary lead)
 }
 
 // seedSeen marks the identifiers the operator supplied as already investigated.
@@ -574,6 +786,9 @@ func seedSeen(t models.Target) map[string]bool {
 	mark(models.EntEmail, t.Email)
 	mark(models.EntDomain, t.Domain)
 	mark(models.EntIP, t.IP)
+	if t.FullName != "" {
+		seen[nameKey(t.FullName)] = true
+	}
 	for _, u := range t.Usernames() {
 		mark(models.EntUsername, u)
 	}
@@ -597,33 +812,116 @@ func weakSeed(t models.Target) bool {
 	return true
 }
 
-// pivots picks the strongest not-yet-followed entities found so far and marks
-// them seen. A strong e-mail on a non-public domain also yields that domain.
-func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) []pivot {
+// handleDomain reports whether the registrable name of a domain is the typed handle ("sudosoc.com" for sudosoc): a domain
+// named after the handle is a lead worth a look even while it is not known which candidate owns it.
+func handleDomain(domain string, t models.Target) bool {
+	labels := strings.Split(strings.TrimPrefix(strings.ToLower(strings.TrimSpace(domain)), "www."), ".")
+	n := len(labels)
+	if n < 2 {
+		return false
+	}
+	name := labels[n-2]
+	if n >= 3 && len(labels[n-1]) == 2 && len(labels[n-2]) <= 3 {
+		name = labels[n-3]
+	}
+	norm := func(x string) string {
+		var b strings.Builder
+		for _, r := range strings.ToLower(x) {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				b.WriteRune(r)
+			}
+		}
+		return b.String()
+	}
+	name = norm(name)
+	for _, h := range t.Usernames() {
+		h = norm(h)
+		if len(h) < 4 || name == "" {
+			continue
+		}
+		if name == h || (len(h) >= 6 && strings.Contains(name, h)) {
+			return true
+		}
+	}
+	return false
+}
+
+// pivots picks the strongest not-yet-followed entities found so far and marks them seen. A strong e-mail on a non-public
+// domain also yields that domain, and so does any e-mail (strong or not) whose domain is named after the typed handle; such a
+// domain is followed as a lead even when the identity filter holds the candidates back, because a domain check reads the domain,
+// not a person. Strong leads the filter refused are returned as held so they can be offered to the operator.
+func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, allow func(models.Entity) bool) ([]pivot, []models.Entity, []skippedLead, []weakLead) {
 	byType := map[string][]models.Entity{}
+	var held []models.Entity
+	var skipped []skippedLead
+	leadOf := map[string]string{}
+	idx := leadIndex(rep)
 	add := func(ent models.Entity) {
-		if len(pivotModules[ent.Type]) == 0 || !allow(ent) {
+		if len(pivotModules[ent.Type]) == 0 {
 			return
 		}
 		k := ent.Type + ":" + strings.ToLower(ent.Value)
 		if seen[k] {
 			return
 		}
+		if lf := idx[k]; lf != nil && lf.first != "" {
+			ent.Source = lf.first
+		}
+		if ent.Type == models.EntUsername {
+			// A handle a platform made up (a profile slug, a hash) was not chosen by the person: following it only finds strangers.
+			if gen, why := intel.GeneratedHandle(ent.Value); gen {
+				seen[k] = true
+				skipped = append(skipped, skippedLead{ent: ent, why: "generated handle (" + why + "); not a handle the person chose, so it was not searched"})
+				return
+			}
+		}
+		if !allow(ent) {
+			if ent.Type == models.EntDomain && handleDomain(ent.Value, rep.Target) {
+				leadOf[k] = "a domain named after the handle you typed; followed as a lead, it may belong to someone else"
+			} else {
+				held = append(held, ent)
+				return
+			}
+		}
 		seen[k] = true
+		if lf := idx[k]; lf != nil && lf.first != "" {
+			ent.Source = lf.first
+		}
 		byType[ent.Type] = append(byType[ent.Type], ent)
 	}
 	for _, ent := range collectEntities(rep) {
+		if ent.Type == models.EntEmail {
+			if _, d, ok := strings.Cut(ent.Value, "@"); ok && !intel.IsFreeMail(d) && !intel.IsDisposable(d) && (ent.Strong || handleDomain(d, rep.Target)) {
+				if nd, ok := intel.NormalizeDomain(d); ok {
+					dom := models.Entity{Type: models.EntDomain, Value: nd, Strong: true, Source: "e-mail domain of " + ent.Value}
+					if dk := models.EntDomain + ":" + strings.ToLower(nd); idx[dk] == nil || !idx[dk].strong {
+						if ef := idx[models.EntEmail+":"+strings.ToLower(ent.Value)]; ef != nil {
+							cp := *ef
+							cp.first = "e-mail domain of " + ent.Value + " ← " + ef.first
+							if idx[dk] != nil {
+								cp.modules = map[string]bool{}
+								for m := range ef.modules {
+									cp.modules[m] = true
+								}
+								for m := range idx[dk].modules {
+									cp.modules[m] = true
+								}
+							}
+							idx[dk] = &cp
+							dom.Source = cp.first
+						}
+					}
+					if !ent.Strong {
+						leadOf[models.EntDomain+":"+strings.ToLower(nd)] = "a domain named after the handle you typed, from an e-mail that is not confirmed; followed as a lead"
+					}
+					add(dom)
+				}
+			}
+		}
 		if !ent.Strong {
 			continue
 		}
 		add(ent)
-		if ent.Type == models.EntEmail {
-			if _, d, ok := strings.Cut(ent.Value, "@"); ok && !intel.IsFreeMail(d) && !intel.IsDisposable(d) {
-				if nd, ok := intel.NormalizeDomain(d); ok {
-					add(models.Entity{Type: models.EntDomain, Value: nd, Strong: true, Source: "e-mail domain of " + ent.Value})
-				}
-			}
-		}
 	}
 
 	var out []pivot
@@ -631,7 +929,7 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 	for _, typ := range []string{models.EntEmail, models.EntDomain, models.EntIP, models.EntUsername} {
 		for _, ent := range byType[typ] {
 			if len(out) >= limit {
-				return out
+				return out, held, skipped, e.weakLeads(rep, seen, idx)
 			}
 			var nt models.Target
 			switch typ {
@@ -644,10 +942,59 @@ func (e *Engine) pivots(rep *models.Report, seen map[string]bool, limit int, all
 			case models.EntUsername:
 				nt.Username = ent.Value
 			}
-			out = append(out, pivot{target: nt, modules: pivotModules[typ], via: typ + ":" + ent.Value})
+			k := typ + ":" + strings.ToLower(ent.Value)
+			trust, why := classify(typ, idx[k])
+			lead := leadOf[k]
+			if lead != "" {
+				trust, why = trustLead, lead
+			} else if trust != trustConfirmed {
+				lead = why
+			}
+			out = append(out, pivot{target: nt, modules: pivotModules[typ], via: typ + ":" + ent.Value, lead: lead, trust: trust, why: why, source: ent.Source})
 		}
 	}
+	return out, held, skipped, e.weakLeads(rep, seen, idx)
+}
+
+// weakLeads lists the domains the run only hinted at (search results, profile website fields, bio links) that nothing else confirms.
+// They are returned so the caller can list them for approval with their source; none is followed on its own.
+func (e *Engine) weakLeads(rep *models.Report, seen map[string]bool, idx map[string]*leadFacts) []weakLead {
+	var keys []string
+	for k, lf := range idx {
+		if strings.HasPrefix(k, models.EntDomain+":") && !lf.strong && !seen[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	var out []weakLead
+	for _, k := range keys {
+		lf := idx[k]
+		val := strings.TrimPrefix(k, models.EntDomain+":")
+		if val == strings.ToLower(rep.Target.Domain) {
+			continue
+		}
+		why := "weak lead: only hinted at by " + strings.Join(lf.sources, "; ") + "; nothing confirms it belongs to the person, so it waits for your approval"
+		out = append(out, weakLead{ent: models.Entity{Type: models.EntDomain, Value: val, Source: lf.first}, why: why})
+	}
 	return out
+}
+
+// skippedLead is a lead that is never followed (not offered either), with the reason for the log.
+type skippedLead struct {
+	ent models.Entity
+	why string
+}
+
+// maxWeakOffers caps the weak leads listed for approval in one run.
+const maxWeakOffers = 25
+
+// entityKeys is the set of entities the report mentions, as type:value keys.
+func entityKeys(rep *models.Report) map[string]bool {
+	m := map[string]bool{}
+	for _, ent := range collectEntities(rep) {
+		m[ent.Type+":"+strings.ToLower(ent.Value)] = true
+	}
+	return m
 }
 
 // collectEntities returns every distinct entity mentioned by the report's
@@ -712,4 +1059,28 @@ func firstLine(s string) string {
 		s = s[:200]
 	}
 	return s
+}
+
+// wrappedSummary counts the verification outcome of the username hits outside tools reported.
+func wrappedSummary(rep *models.Report) *models.WrappedSummary {
+	var w models.WrappedSummary
+	for _, f := range rep.Findings {
+		v := f.Details["verification"]
+		if v == "" || f.Category != "social" {
+			continue
+		}
+		w.Hits++
+		if strings.HasPrefix(v, "verified by ARGUS") {
+			w.Verified++
+		} else {
+			w.Unverified++
+		}
+		if f.Details["sensitive category"] != "" {
+			w.Sensitive++
+		}
+	}
+	if w.Hits == 0 {
+		return nil
+	}
+	return &w
 }

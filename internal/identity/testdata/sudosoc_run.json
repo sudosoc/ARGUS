@@ -1,0 +1,74 @@
+[
+ {
+  "module": "profiles",
+  "source": "GitHub profile",
+  "category": "profile",
+  "status": "found",
+  "confidence": 0.95,
+  "url": "https://github.com/sudosoc",
+  "details": {
+   "handle": "sudosoc",
+   "name": "",
+   "followers": "3",
+   "commit author names": "SUDOSOC, sudosoc",
+   "bio": "Computer science student"
+  }
+ },
+ {
+  "module": "footprint",
+  "source": "Git commits authored by sudosoc",
+  "category": "identity",
+  "status": "found",
+  "confidence": 0.7,
+  "url": "https://github.com/sudosoc",
+  "details": {
+   "GitHub logins": "sudosoc",
+   "author names used": "SUDOSOC, sudosoc"
+  }
+ },
+ {
+  "module": "profilecard",
+  "source": "PayPal.Me profile card",
+  "category": "profile",
+  "status": "found",
+  "confidence": 0.55,
+  "url": "https://www.paypal.me/sudosoc",
+  "details": {
+   "account": "sudosoc",
+   "name": "Seif Alsayed",
+   "name source": "page title, self-reported by the page's owner"
+  },
+  "record": {
+   "platform": "PayPal.Me",
+   "url": "https://www.paypal.me/sudosoc",
+   "name": "Seif Alsayed",
+   "name_kind": "title",
+   "self": true,
+   "usernames": [
+    "paypal.me:sudosoc"
+   ]
+  }
+ },
+ {
+  "module": "profilecard",
+  "source": "Linktree profile card",
+  "category": "profile",
+  "status": "found",
+  "confidence": 0.55,
+  "url": "https://linktr.ee/sudosoc",
+  "details": {
+   "account": "sudosoc",
+   "name": "Seif"
+  },
+  "record": {
+   "platform": "Linktree",
+   "url": "https://linktr.ee/sudosoc",
+   "name": "Seif",
+   "name_kind": "title",
+   "self": true,
+   "usernames": [
+    "linktree:sudosoc"
+   ]
+  }
+ }
+]

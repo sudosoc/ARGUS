@@ -14,6 +14,8 @@ At a glance: **10,600+ username sites** (WhatsMyName + Sherlock + Maigret, in th
 
 All screenshots show a **synthetic demonstration case** (an invented person and `example` domains); nothing in them is real data. (Where a picture cannot be loaded, ARGUS shows its emblem as a placeholder; in the capture environment no pictures could be fetched, so the screenshots show placeholders.) The first three are the first-use flow, then one image per main view.
 
+The interface was reorganised into five pages with a first-screen Summary; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
+
 | | |
 |---|---|
 | ![First start](docs/screenshots/01-first-use-notice.png)<br>**1. First start:** the emblem and a short notice about lawful use. | ![Start page](docs/screenshots/02-start-page.png)<br>**2. Start page:** one clue is enough; every field has an ⓘ hint in English and Arabic. |
@@ -51,7 +53,8 @@ All screenshots show a **synthetic demonstration case** (an invented person and 
 | ![Possible links](docs/screenshots/56-accounts-correlations.png)<br>**56. Possible links:** each pair with weighted signals, the pages they came from and the reason. |  |
 | ![Account](docs/screenshots/60-account-drawer.png)<br>**57. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. | ![Navigation](docs/screenshots/61-groups-navigation.png)<br>**58. Six groups, then pages, then sections:** Overview, Subject, Digital presence, Media & place, Analysis and Case file; the pages of the open group sit under the bar. |
 | ![Case search](docs/screenshots/62-case-search.png)<br>**59. Search every saved case:** where else a name, handle or e-mail has already appeared (local only). | ![Hypotheses](docs/screenshots/63-hypothesis-board.png)<br>**60. Hypothesis board:** your own claims with what supports and what speaks against each. |
-| ![Evidence](docs/screenshots/59-accounts-evidence.png)<br>**58. Evidence:** every page read with time, access result and SHA-256. |  |
+| ![Evidence](docs/screenshots/59-accounts-evidence.png)<br>**58. Evidence:** every page read with time, access result and SHA-256. | ![Changes](docs/screenshots/57-accounts-changes.png)<br>**58b. Changes:** what changed on an account since an earlier reading. |
+| ![Relations](docs/screenshots/58-accounts-relations.png)<br>**58c. Relations:** accounts one account names, follows or links to. |  |
 
 ## Insights
 
@@ -257,6 +260,7 @@ Other flags worth knowing (`argus -h` lists all):
 | `-v` | keep not-found and error records in exported reports |
 | `-no-color` | plain console output |
 | `-pivot-depth N`, `-max-pivots N` | rounds of following discovered leads (default 3; `-aggressive` 4) / leads followed (default 30; `-aggressive` 80) |
+| `-discover`, `-max-depth N`, `-discover-budget 10m` | automatic discovery: adaptive depth, unconfirmed leads wait for approval, time budget for the following rounds; see docs/DISCOVERY.md |
 | `-retries N`, `-tool-timeout D` | retries on transient errors (default 1) / cap on any external tool's runtime |
 | `-proxy-file F` | one proxy URL per line, rotated |
 | `-insecure` | skip TLS verification (use only for broken targets you are allowed to test) |
@@ -264,6 +268,10 @@ Other flags worth knowing (`argus -h` lists all):
 | `-dork-engines`, `-dork-delay`, `-max-dorks` | dorking engines in order (default `brave,bing,duckduckgo,google`), per-engine delay (3s), dork cap (default 200; `-aggressive` 500) |
 | `-site-tier quick\|core\|extended\|wide\|all` | scan strength: how deep into the username-site list to go (default `all`) |
 | `-selftest-sites` | validate every site signature, see *Reliability* |
+| `-snapshot URL`, `-screenshot`, `-timestamp`, `-archive-save` | keep a dated copy of one public page as evidence; optional PNG, OpenTimestamps proof (sends only a hash), Internet Archive save (sends the address); see docs/EVIDENCE-KEEPING.md |
+| `-bundle-seal F`, `-bundle-open F`, `-bundle-out F` | encrypt / decrypt a case file with a passphrase (age format); see docs/EVIDENCE-KEEPING.md |
+| `-cache-dir DIR` | keep read pages on disk (off unless set), see docs/COLLECTION.md |
+| `-brand-hash URL\|FILE` | print the perceptual hash of a picture so a site's default image can be listed in `ARGUS_BRAND_HASHES` |
 
 ## Inputs
 
@@ -322,6 +330,11 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 | `context` | coordinates, dates | A place and a period: place name and nearby geotagged pictures and landmarks (OpenStreetMap, Wikimedia Commons, Wikipedia), news in the period (GDELT), the closest Internet Archive copy of the domain, what happened that day, and ready-made map, photo and period-limited searches. |
 | `syswrap` | domain, username | Runs `whois`, `dig`, `theHarvester`, `subfinder`, `whatweb`, `sherlock`, `maigret`, `holehe`, `phoneinfoga` and your custom tools through `os/exec` (those installed). Maigret is read from its own JSON report (names, bios, pictures, linked usernames). |
 | `spiderfoot` | domain, e-mail, username, phone | Optional: runs the SpiderFoot CLI (`-u passive`) when installed and keeps every event it returns, grouped by type with the SpiderFoot modules that produced it. |
+| `idproofs` | e-mail | Identity proofs published on the address's own domain: WebFinger and Nostr NIP-05, plus Libravatar. |
+| `keyed` | domain, IP, e-mail, company | Optional services that need your own API key (Shodan, Censys, GreyNoise, VirusTotal, SecurityTrails, Hunter, HIBP, Companies House, OpenCorporates). Off until a key is saved and the collector is switched on. |
+| `posts*` | username | Opt-in, never in a goal: copy a person's public posts from Mastodon, Bluesky, GitHub, Reddit, Instagram, Telegram and a dozen more sources; see docs/POSTS.md. |
+| `secretscan` | GitHub username | Opt-in: shallow-clones up to five of the user's own public repositories and runs `gitleaks` (redacted) to flag exposed secrets. |
+| `syswrapopt` | username, domain | Opt-in external tools (socialscan, yt-dlp and gallery-dl metadata, linkook, xtf) run through the same wrapper as `syswrap`. |
 | `h8mail` | e-mail | Optional: runs h8mail when installed. Only the breach/source names and the number of records are shown; credential values are never stored or displayed. |
 | `facebook-scraper`, `instagram-osint`, `insta-osint-engine`, `open-nami`, `the-3rd-eye` | username | Optional social-media collectors, each a separate program. **Only `facebook-scraper` is installed for you** (`install.sh`, with the `lxml_html_clean` it needs on current Python; it has not been updated since 2024, so it often returns little). The others (`igosint`, `insta-osint-engine`, `nami`, `the3rdeye`) have no standard published command-line package: ARGUS runs them only if you installed them yourself, and their default commands are a guess, so set `ARGUS_TOOL_<NAME>_BIN` and `ARGUS_TOOL_<NAME>_ARGS` to what your copy expects. Their command lines differ between versions, so override with `ARGUS_TOOL_<NAME>_BIN` and `ARGUS_TOOL_<NAME>_ARGS` (for example `ARGUS_TOOL_OPEN_NAMI_ARGS="-u {username}"`). The complete output is kept; URLs, e-mails and phones in it are listed. `the-3rd-eye` runs only when the Google API key is enabled in **Settings**. Use only on public accounts you may examine and within each platform's terms. |
 

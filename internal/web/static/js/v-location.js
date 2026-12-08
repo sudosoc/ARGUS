@@ -74,10 +74,13 @@
     }
     // timezone band: the estimated offset is a vertical strip 15 degrees wide
     if (geo.timezone) {
-      const c = geo.timezone.utc_offset * 15;
-      g.fillStyle = strong; g.globalAlpha = 0.12; g.fillRect(X(c - 7.5), 0, X(c + 7.5) - X(c - 7.5), H); g.globalAlpha = 1;
+      const tzz = geo.timezone;
+      // a wide range shades every offset it allows; a single offset shades one 15-degree strip
+      const a = (tzz.wide ? (tzz.range_lo || 0) : tzz.utc_offset) * 15 - 7.5, b = (tzz.wide ? (tzz.range_hi || 0) : tzz.utc_offset) * 15 + 7.5;
+      g.fillStyle = strong; g.globalAlpha = 0.12; g.fillRect(X(a), 0, X(b) - X(a), H); g.globalAlpha = 1;
     }
-    for (const p of geo.points || []) mark(g, kind(p.kind)[0], X(p.lon), Y(p.lat), 4 + p.weight * 6, text, text, 1.4);
+    canvas._hits = [];
+    for (const p of geo.points || []) { mark(g, kind(p.kind)[0], X(p.lon), Y(p.lat), 4 + p.weight * 6, text, text, 1.4); canvas._hits.push({ x: X(p.lon), y: Y(p.lat), p }); }
     const top = (geo.clusters || [])[0];
     if (top) {
       g.beginPath(); g.arc(X(top.lon), Y(top.lat), 15, 0, Math.PI * 2);
@@ -109,7 +112,8 @@
     const markers = () => {
       g.filter = "none";
       const fg = dark ? UI.token("--text") : UI.token("--bg");
-      for (const p of pts) mark(g, kind(p.kind)[0], lon2x(p.lon, z) - x0, lat2y(p.lat, z) - y0, 5 + p.weight * 6, fg, fg, 1.6);
+      canvas._hits = [];
+      for (const p of pts) { mark(g, kind(p.kind)[0], lon2x(p.lon, z) - x0, lat2y(p.lat, z) - y0, 5 + p.weight * 6, fg, fg, 1.6); canvas._hits.push({ x: lon2x(p.lon, z) - x0, y: lat2y(p.lat, z) - y0, p }); }
       const top = (geo.clusters || [])[0];
       if (top) {
         const x = lon2x(top.lon, z) - x0, y = lat2y(top.lat, z) - y0;
@@ -141,6 +145,17 @@
 
   const osmLink = (p) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=${p.precision === "country" ? 5 : p.precision === "region" ? 7 : 11}/${p.lat}/${p.lon}`;
 
+  // why the commit-offset reader found nothing, as the collector stated it ("" when it found something or did not run)
+  UI.commitTzWhy = function commitTzWhy() {
+    const fs = ((UI.S && UI.S.report && UI.S.report.findings) || []).filter((f) => f.source === "GitHub commit time zone" && f.status === "not_found");
+    return fs.length ? ((fs[0].details || {})["why not"] || "") : "";
+  };
+  function whyPanel() {
+    const why = UI.commitTzWhy();
+    return why ? el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from commit dates"),
+      el("p", { class: "hint", text: "No commit offset was read: " + why + "." })) : null;
+  }
+
   function location() {
     const S = UI.S, root = $("tab-location");
     root.replaceChildren();
@@ -149,6 +164,8 @@
       root.append(UI.emptyState("map", S.state === "running" ? "Location analysis runs when the scan finishes" : "No location evidence was found",
         S.state === "running" ? "Once all profiles, IP/phone data, pictures and activity hours are in, the evidence is geocoded and clustered here."
           : "Give a username (activity hours), an IP or phone number, or a full name with some context, and run again."));
+      const w = whyPanel();
+      if (w) root.append(w);
       return;
     }
     const top = (geo.clusters || [])[0];
@@ -170,6 +187,14 @@
     const mapPanel = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("map"), "Evidence map"));
     const canvas = el("canvas", { class: "locmap", role: "img", "aria-label": "Map of location evidence" });
     mapPanel.append(canvas);
+    // a click on a marker opens that piece of evidence in the details panel
+    canvas.style.cursor = "pointer";
+    canvas.addEventListener("click", (ev) => {
+      const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+      let best = null, bd = 18 * 18;
+      for (const h of canvas._hits || []) { const d = (h.x - x) ** 2 + (h.y - y) ** 2; if (d <= bd) { bd = d; best = h; } }
+      if (best) UI.showGeoPoint(best.p);
+    });
     const legend = el("div", { class: "chips legend" });
     for (const [k, [shape, lab]] of Object.entries(KIND)) legend.append(el("span", { class: "chip" }, UI.shapeIcon(shape), el("span", { class: "chip-v", text: lab })));
     legend.append(el("span", { class: "chip ring" }, el("span", { class: "ringdot" }), el("span", { class: "chip-v", text: "best-supported place" })));
@@ -186,15 +211,35 @@
       const p = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("pin"), "Candidate places", el("span", { class: "count", text: String(geo.clusters.length) })));
       for (const c of geo.clusters) {
         const s = Math.round(c.score * 100);
-        p.append(el("div", { class: "cluster" }, el("span", { class: "num cl-n", text: s + "%" }), UI.meter(s),
-          el("span", { class: "cl-t" }, el("b", { text: c.label }), el("span", { class: "muted", text: "  " + (c.kinds || []).join(" · ") + " · " + c.points.length + " clue" + (c.points.length === 1 ? "" : "s") }))));
+        const crow = el("div", { class: "cluster clickable", role: "button", tabindex: "0", title: "Open the details" }, el("span", { class: "num cl-n", text: s + "%" }), UI.meter(s),
+          el("span", { class: "cl-t" }, el("b", { text: c.label }), el("span", { class: "muted", text: "  " + (c.kinds || []).join(" · ") + " · " + c.points.length + " clue" + (c.points.length === 1 ? "" : "s") })));
+        crow.addEventListener("click", () => UI.showCluster(c));
+        crow.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); UI.showCluster(c); } });
+        p.append(crow);
       }
       two.append(p);
+    }
+    if (!geo.timezone && geo.timezone_note) {
+      two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
+        el("p", { class: "hint", text: "No time zone was estimated. " + geo.timezone_note + "." })));
+    }
+    if (!geo.commit_timezone) { const w = whyPanel(); if (w) two.append(w); }
+    if (geo.commit_timezone) {
+      const c = geo.commit_timezone;
+      two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from commit dates"),
+        el("p", {}, el("b", { text: c.point ? c.label : "No single offset is stated" }), c.point ? ` · ${UI.n(c.commits)} commits · ${Math.round(c.share * 100)}% of them` : ` · ${UI.n(c.commits)} commits`, ` · confidence ${Math.round((c.confidence || 0) * 100)}%`),
+        el("p", { class: "muted", text: `${c.distinct || (c.offsets || []).length} distinct offset(s): ` + ((c.offsets || []).map((o) => `${o.label} ${o.commits} (${Math.round(o.share * 100)}%)${o.inside ? " inside the activity range" : ""}`).join("; ") || c.detail) }),
+        c.conflict ? el("p", { class: "hint", text: c.conflict }) : null,
+        c.fit ? el("p", { class: "muted", text: "Compared with the other evidence: " + c.fit }) : null,
+        el("p", { class: "hint", text: "Git writes the author's local UTC offset into each commit. It shows the clock setting of the author's machine on those days: a time zone clue, not an address. It changes with travel and daylight saving time." })));
     }
     if (geo.timezone) {
       const tz = geo.timezone;
       two.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("clock"), "Timezone from activity hours"),
-        el("p", {}, el("b", { text: tz.label }), ` · confidence ${Math.round(tz.confidence * 100)}% · ${UI.n(tz.events)} public events (${(tz.sources || []).join(", ")})`),
+        el("p", {}, el("b", { text: tz.wide || (tz.range && tz.range !== tz.label) ? tz.range : tz.label }), ` · confidence ${Math.round(tz.confidence * 100)}% · ${UI.n(tz.events)} public events (${(tz.sources || []).join(", ")})`),
+        tz.range && tz.range !== tz.label ? el("p", { class: "muted", text: tz.wide ? `The quietest hours are ${tz.quiet_utc} UTC, which fit every offset in the range, depending on when the person sleeps. No single time zone is stated. What would narrow it: ${tz.narrow}.` : `${tz.label} if the person sleeps around 03:30 local; the quietest hours are ${tz.quiet_utc} UTC, which fit every offset in the range, depending on when they sleep.` }) : null,
+        tz.fit ? el("p", { class: "muted", text: "Compared with the location evidence: " + tz.fit }) : null,
+        tz.span_days ? el("p", { class: "muted", text: `${UI.n(tz.events)} events on ${tz.active_days} days over ${tz.span_days} days` }) : null,
         el("p", { class: "muted", text: "Typical places: " + ((tz.regions || []).join("; ") || "—") }),
         UI.hoursChart(tz), UI.heatmap(tz) || document.createTextNode(""),
         el("p", { class: "hint", text: "Bars = events per hour (UTC). Hatched bars = the quiet window assumed to be local night (00:00–07:00). Shift work, automation, bots and travel weaken this signal." })));
@@ -207,13 +252,16 @@
       const href = UI.safeHref(osmLink(p));
       const resolved = [p.city, p.region, p.country].filter(Boolean).join(", ") || p.place || "map";
       const w = Math.round(p.weight * 100);
-      tb.append(el("tr", {},
+      const trow = el("tr", { class: "clickable", tabindex: "0", title: "Open the details" },
         el("td", { class: "nowrap" }, UI.shapeIcon(kind(p.kind)[0]), " " + p.kind),
         el("td", { text: p.label }),
         el("td", {}, href ? el("a", { href, target: "_blank", rel: "noopener noreferrer", text: resolved }) : document.createTextNode(resolved)),
         el("td", { text: p.precision }),
         el("td", {}, el("span", { class: "meter-wrap" }, UI.meter(w), el("span", { class: "num", text: w + "%" }))),
-        el("td", { class: "muted", text: (p.sources || []).slice(0, 3).join(" · ") })));
+        el("td", { class: "muted", text: (p.sources || []).join(" · ") }));
+      trow.addEventListener("click", (ev) => { if (!ev.target.closest("a")) UI.showGeoPoint(p); });
+      trow.addEventListener("keydown", (ev) => { if (ev.key === "Enter") UI.showGeoPoint(p); });
+      tb.append(trow);
     }
     tbl.append(tb);
     root.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("list"), "Evidence", el("span", { class: "count", text: String(geo.points.length) })), el("div", { class: "tablewrap" }, tbl)));
@@ -221,5 +269,5 @@
   }
 
   UI.views.location = location;
-  window.addEventListener("resize", UI.debounce(() => { if (UI.S && UI.tab === "location") UI.scheduleRender(true); }, 200));
+  window.addEventListener("resize", UI.debounce(() => { if (UI.S && (UI.currentSection() || "").startsWith("location.")) UI.scheduleRender(true); }, 200));
 })();

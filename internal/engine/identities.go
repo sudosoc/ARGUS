@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/identity"
+	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -17,7 +18,7 @@ import (
 // individuals are never blended. The outcome is stored on the report and
 // summarised as one finding.
 func (e *Engine) identityStage(rep *models.Report) {
-	res := identity.ResolveFindings(rep.Findings, rep.Target, rep.Photos)
+	res := identity.ResolveFindingsWith(rep.Findings, rep.Target, rep.Photos, identity.Options{Never: rep.Splits})
 	if len(res.Identities) == 0 {
 		return
 	}
@@ -52,7 +53,7 @@ func (e *Engine) identityStage(rep *models.Report) {
 // is followed at all until the operator narrows it down. Leads that came from
 // infrastructure (domains, IPs) rather than a person's profile pass through.
 func (e *Engine) pivotFilter(rep *models.Report) func(models.Entity) bool {
-	res := identity.ResolveFindings(rep.Findings, rep.Target, nil)
+	res := identity.ResolveFindingsWith(rep.Findings, rep.Target, nil, identity.Options{Never: rep.Splits})
 	if len(res.Identities) == 0 {
 		return func(models.Entity) bool { return true }
 	}
@@ -60,6 +61,10 @@ func (e *Engine) pivotFilter(rep *models.Report) func(models.Entity) bool {
 		m := map[string]bool{}
 		for _, f := range id.Emails {
 			m[models.EntEmail+":"+strings.ToLower(f.Value)] = true
+			// the domain of a person's own e-mail belongs to that person as much as the e-mail does
+			if _, d, ok := strings.Cut(strings.ToLower(f.Value), "@"); ok && !intel.IsFreeMail(d) && !intel.IsDisposable(d) {
+				m[models.EntDomain+":"+d] = true
+			}
 		}
 		for _, f := range id.Usernames {
 			if _, h, ok := strings.Cut(f.Value, ":"); ok {

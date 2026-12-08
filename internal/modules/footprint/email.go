@@ -50,6 +50,9 @@ func emailMX(ctx context.Context, email string) models.Finding {
 	}
 	f.Status, f.Confidence = models.StatusFound, 0.95
 	f.Details["mx"] = strings.Join(hosts, ", ")
+	if p := mailProvider(hosts); p != "" {
+		f.Details["mail provider"] = p
+	}
 	switch {
 	case intel.IsDisposable(domain):
 		f.Details["class"] = "disposable"
@@ -61,6 +64,27 @@ func emailMX(ctx context.Context, email string) models.Finding {
 	return f
 }
 
+// mailProviders names who hosts the mail of a custom domain, from the MX host names.
+var mailProviders = []struct{ part, name string }{
+	{"google.com", "Google Workspace / Gmail"}, {"googlemail.com", "Google Workspace / Gmail"},
+	{"outlook.com", "Microsoft 365"}, {"protection.outlook", "Microsoft 365"}, {"zoho.", "Zoho Mail"},
+	{"protonmail", "Proton Mail"}, {"proton.ch", "Proton Mail"}, {"yandex", "Yandex Mail"}, {"mimecast", "Mimecast (filtering in front of the mailbox)"},
+	{"secureserver.net", "GoDaddy"}, {"icloud.com", "iCloud custom domain"}, {"fastmail", "Fastmail"}, {"mailgun", "Mailgun (bulk sender)"},
+	{"ovh.net", "OVH"}, {"ionos", "IONOS"}, {"titan.email", "Titan"},
+}
+
+func mailProvider(hosts []string) string {
+	for _, h := range hosts {
+		l := strings.ToLower(h)
+		for _, p := range mailProviders {
+			if strings.Contains(l, p.part) {
+				return p.name
+			}
+		}
+	}
+	return ""
+}
+
 // gravatar checks whether the address is registered with Gravatar, which
 // proves an account exists for exactly this email (hash match), and reads the
 // public profile (name, location, linked accounts and sites) when there is one.
@@ -68,6 +92,28 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 	sum := md5.Sum([]byte(strings.ToLower(strings.TrimSpace(email)))) //nolint:gosec
 	h := hex.EncodeToString(sum[:])
 
+	if resp, err := c.Do(ctx, httpx.Request{URL: "https://gravatar.com/" + h + ".json", Timeout: 15 * time.Second,
+		Headers: map[string]string{"Accept": "application/json"}}); err == nil && resp.StatusCode == 200 {
+		if f, ok := parseGravatar(h, resp.Body); ok {
+			emit(f)
+			return
+		}
+	}
+	resp, err := c.Do(ctx, httpx.Request{URL: "https://www.gravatar.com/avatar/" + h + "?d=404&s=64"})
+	if err != nil || resp.StatusCode != 200 {
+		return
+	}
+	emit(models.Finding{
+		Source: "Gravatar", Category: "email-account", URL: "https://gravatar.com/" + h,
+		Status: models.StatusFound, Confidence: 0.95,
+		Details: map[string]string{"note": "an avatar is registered for this exact email", "md5": h,
+			"avatar": "https://www.gravatar.com/avatar/" + h + "?s=512&d=404"},
+		Entities: []models.Entity{{Type: models.EntImage, Value: "https://www.gravatar.com/avatar/" + h + "?s=512&d=404"}},
+	})
+}
+
+// parseGravatar reads the public profile JSON of a Gravatar address into a finding (name, location, linked accounts, sites).
+func parseGravatar(h string, body []byte) (models.Finding, bool) {
 	var prof struct {
 		Entry []struct {
 			DisplayName       string `json:"displayName"`
@@ -91,9 +137,7 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 			} `json:"accounts"`
 		} `json:"entry"`
 	}
-	if resp, err := c.Do(ctx, httpx.Request{URL: "https://gravatar.com/" + h + ".json", Timeout: 15 * time.Second,
-		Headers: map[string]string{"Accept": "application/json"}}); err == nil && resp.StatusCode == 200 &&
-		json.Unmarshal(resp.Body, &prof) == nil && len(prof.Entry) > 0 {
+	if json.Unmarshal(body, &prof) == nil && len(prof.Entry) > 0 {
 		e := prof.Entry[0]
 		d := map[string]string{"md5": h}
 		put := func(k, v string) {
@@ -112,20 +156,24 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 				ents = append(ents, models.Entity{Type: models.EntName, Value: n})
 			}
 		}
-		if len(e.PreferredUsername) >= 3 {
-			ents = append(ents, models.Entity{Type: models.EntUsername, Value: e.PreferredUsername, Strong: true})
+		// Gravatar makes a profile slug for every account ("successfulsupernaturally6b1c3cdcc2"). A slug the person chose is a handle;
+		// a generated one is only an address on Gravatar, so it stays a fact of the profile and is not offered as a username.
+		if gen, why := intel.GeneratedHandle(e.PreferredUsername); len(e.PreferredUsername) >= 3 && !gen {
+			ents = append(ents, models.Entity{Type: models.EntUsername, Value: e.PreferredUsername, Strong: true}) // no Basis: a slug is the platform's word until another source repeats it
+		} else if gen {
+			d["username note"] = "generated profile slug (" + why + "), not searched as a username"
 		}
 		var acc, sites []string
 		for _, a := range e.Accounts {
 			acc = append(acc, a.Domain+": "+a.Username)
-			if len(a.Username) >= 3 {
-				ents = append(ents, models.Entity{Type: models.EntUsername, Value: a.Username, Strong: a.Verified == "true"})
+			if gen, _ := intel.GeneratedHandle(a.Username); len(a.Username) >= 3 && !gen {
+				ents = append(ents, models.Entity{Type: models.EntUsername, Value: a.Username, Strong: a.Verified == "true", Basis: map[bool]string{true: "an account Gravatar lists as verified by its owner", false: ""}[a.Verified == "true"]})
 			}
 		}
 		for _, u := range e.URLs {
 			sites = append(sites, u.Value)
 			if dom, ok := intel.NormalizeDomain(u.Value); ok && !strings.Contains(dom, "gravatar.com") {
-				ents = append(ents, models.Entity{Type: models.EntDomain, Value: dom, Strong: true})
+				ents = append(ents, models.Entity{Type: models.EntDomain, Value: dom, Strong: true, Basis: "a website the person listed on their Gravatar profile"})
 			}
 		}
 		put("linked accounts", strings.Join(acc, ", "))
@@ -135,20 +183,11 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 		} else {
 			put("avatar", "https://www.gravatar.com/avatar/"+h+"?s=512&d=404")
 		}
-		emit(models.Finding{Source: "Gravatar profile", Category: "email-account", URL: "https://gravatar.com/" + h,
-			Status: models.StatusFound, Confidence: 0.95, Details: d, Entities: ents})
-		return
+		ents = append(ents, models.Entity{Type: models.EntImage, Value: d["avatar"]})
+		return models.Finding{Source: "Gravatar profile", Category: "email-account", URL: "https://gravatar.com/" + h,
+			Status: models.StatusFound, Confidence: 0.95, Details: d, Entities: ents}, true
 	}
-	resp, err := c.Do(ctx, httpx.Request{URL: "https://www.gravatar.com/avatar/" + h + "?d=404&s=64"})
-	if err != nil || resp.StatusCode != 200 {
-		return
-	}
-	emit(models.Finding{
-		Source: "Gravatar", Category: "email-account", URL: "https://gravatar.com/" + h,
-		Status: models.StatusFound, Confidence: 0.95,
-		Details: map[string]string{"note": "an avatar is registered for this exact email", "md5": h,
-			"avatar": "https://www.gravatar.com/avatar/" + h + "?s=512&d=404"},
-	})
+	return models.Finding{}, false
 }
 
 // infostealer asks Hudson Rock's free public index whether the address shows up
@@ -205,6 +244,7 @@ func emailQueries(email string) []string {
 		`"` + local + ` [at] ` + strings.ReplaceAll(domain, ".", " [dot] ") + `"`,
 		`"` + local + ` (at) ` + strings.ReplaceAll(domain, ".", " (dot) ") + `"`,
 		`"` + local + ` at ` + strings.ReplaceAll(domain, ".", " dot ") + `"`,
+		`"` + email + `" (pastebin OR gist OR "paste" OR "pastes")`,
 	}
 }
 

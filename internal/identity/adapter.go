@@ -7,18 +7,25 @@ import (
 	"crypto/md5" //nolint:gosec // Gravatar identifies accounts by the MD5 of the address
 	"encoding/hex"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 )
 
 // ResolveFindings turns every person-like finding into a Record, attaches the
 // downloaded pictures' perceptual hashes, and resolves identities.
 func ResolveFindings(findings []models.Finding, t models.Target, photos []models.Photo) Result {
+	return ResolveFindingsWith(findings, t, photos, Options{})
+}
+
+// ResolveFindingsWith is ResolveFindings with the operator's undone merges applied.
+func ResolveFindingsWith(findings []models.Finding, t models.Target, photos []models.Photo, opt Options) Result {
 	hashes := map[string]uint64{}
 	for _, p := range photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			if v, err := strconv.ParseUint(p.DHash, 16, 64); err == nil {
 				hashes[p.URL] = v
 			}
@@ -34,13 +41,31 @@ func ResolveFindings(findings []models.Finding, t models.Target, photos []models
 		if !ok {
 			continue
 		}
+		// a society's, club's or company's page is an account that exists, not a person
+		if org, _ := pagecheck.Organisation(rec.Name, rec.Bio, countsOf(f.Details)); org {
+			continue
+		}
+		// backstop: whatever a collector read, a generic page's title is not a name and a site logo is not a face
+		judge := pagecheck.StructuredName
+		if f.Module == "profilecard" {
+			judge = pagecheck.NameFor // read from a page title: the strict gate
+		}
+		if rec.Name != "" {
+			rec.Name = judge(rec.Name, rec.Platform, handlesOf(rec)...)
+		}
+		for i, n := range rec.AltNames {
+			rec.AltNames[i] = judge(n, rec.Platform, handlesOf(rec)...)
+		}
+		if rec.Photo != "" && pagecheck.Brand(rec.Photo, rec.URL) {
+			rec.Photo = ""
+		}
 		in := Input{Rec: rec, Source: f.Module + ": " + f.Source}
 		if h, ok := hashes[rec.Photo]; ok {
 			in.PhotoHash, in.HasHash = h, true
 		}
 		inputs = append(inputs, in)
 	}
-	res := Resolve(inputs, a)
+	res := ResolveWith(inputs, a, opt)
 	Link(res.Identities, photos) // other candidates that may be the same person (never merged)
 	return res
 }
@@ -82,6 +107,51 @@ func splitList(s string) []string {
 	return out
 }
 
+// notPerson are author names that tools and bots write instead of a person's name.
+var notPerson = map[string]bool{"github": true, "root": true, "unknown": true, "admin": true, "user": true, "ubuntu": true, "none": true,
+	"your name": true, "name": true, "noreply": true, "bot": true, "dependabot": true, "unknown user": true}
+
+// setNames reads a list of names ("A B, A, ab") into the record: the fullest (most words, then longest) becomes Name when the
+// record has none, the rest AltNames. Handles, e-mail addresses and bot names are not people's names and are left out; the
+// order is the same on every run.
+func setNames(r *models.Record, list string) {
+	handles := map[string]bool{}
+	for _, u := range r.Usernames {
+		if _, h, ok := strings.Cut(u, ":"); ok {
+			handles[strings.ToLower(h)] = true
+		}
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, n := range splitList(list) {
+		k := strings.ToLower(n)
+		words := len(strings.Fields(n))
+		if seen[k] || notPerson[k] || strings.ContainsAny(n, "@<>") || (words == 1 && handles[k]) {
+			continue
+		}
+		seen[k] = true
+		names = append(names, n)
+	}
+	sort.SliceStable(names, func(i, j int) bool {
+		wi, wj := len(strings.Fields(names[i])), len(strings.Fields(names[j]))
+		if wi != wj {
+			return wi > wj
+		}
+		if len(names[i]) != len(names[j]) {
+			return len(names[i]) > len(names[j])
+		}
+		return names[i] < names[j]
+	})
+	if r.Name == "" && len(names) > 0 {
+		r.Name, names = names[0], names[1:]
+	}
+	for _, n := range names {
+		if !strings.EqualFold(n, r.Name) {
+			r.AltNames = append(r.AltNames, n)
+		}
+	}
+}
+
 func emailFromVia(via string) string {
 	if strings.HasPrefix(via, "email:") {
 		return strings.ToLower(strings.TrimPrefix(via, "email:"))
@@ -99,6 +169,9 @@ func RecordFromFinding(f models.Finding, a Anchors) (models.Record, bool) {
 		}
 		if r.URL == "" {
 			r.URL = f.URL
+		}
+		if r.Name != "" && r.NameKind == "" && f.Module == "profilecard" {
+			r.NameKind = "title" // read from the page's own title or card, not from a name field
 		}
 		return r, true
 	}
@@ -131,12 +204,12 @@ func RecordFromFinding(f models.Finding, a Anchors) (models.Record, bool) {
 
 	case f.Module == "footprint" && strings.HasPrefix(f.Source, "Git commits authored"):
 		r := models.Record{Platform: "GitHub", URL: f.URL, Self: true, Emails: emailOf(f, a, "")}
-		r.Name = first(d, "author names used")
-		if i := strings.IndexAny(r.Name, ",|"); i > 0 {
-			r.Name = strings.TrimSpace(r.Name[:i])
-		}
 		for _, l := range splitList(d["GitHub logins"]) {
 			r.Usernames = append(r.Usernames, "github:"+l)
+		}
+		setNames(&r, d["author names used"])
+		if r.Name != "" {
+			r.NameKind = "commit"
 		}
 		return r, true
 
@@ -189,7 +262,7 @@ func profileRecord(f models.Finding) models.Record {
 		plat = strings.TrimSuffix(strings.Fields(f.Source + " ")[0], ":")
 	}
 	r := models.Record{Platform: plat, URL: f.URL, Self: true,
-		Name:     first(d, "name", "full name", "real name", "display name", "commit author names"),
+		Name:     first(d, "name", "full name", "real name", "display name"),
 		Location: first(d, "location"), Photo: d["avatar"],
 		Bio: first(d, "bio", "summary", "about", "description")}
 	if c := strings.TrimPrefix(strings.TrimSpace(d["company"]), "@"); c != "" {
@@ -232,11 +305,52 @@ func profileRecord(f models.Finding) models.Record {
 			r.Usernames = append(r.Usernames, kind+":"+val)
 		}
 	}
-	if r.Name == "" && strings.Contains(f.Source, "commit") {
-		r.Name = d["commit author names"]
+	if r.Name != "" {
+		r.NameKind = nameKindOf(d["name source"])
+	}
+	// a list of commit author names: every name counts (the fullest becomes the record's name), none is dropped or glued together
+	named := r.Name != ""
+	setNames(&r, d["commit author names"])
+	if !named && r.Name != "" {
+		r.NameKind = "commit"
 	}
 	if u, err := url.Parse(r.URL); err == nil && u.Host == "" {
 		r.URL = ""
 	}
 	return r
+}
+
+// handlesOf lists the handles a record carries, so a handle is never read as a person's name.
+func handlesOf(r models.Record) []string {
+	var out []string
+	for _, u := range r.Usernames {
+		if _, h, ok := strings.Cut(u, ":"); ok {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// nameKindOf maps a collector's "name source" note to the kind of source: a README or profile field is the owner's own words,
+// a page title is a title, a commit author line is a commit.
+func nameKindOf(src string) string {
+	s := strings.ToLower(src)
+	switch {
+	case strings.Contains(s, "commit"):
+		return "commit"
+	case strings.Contains(s, "title") || strings.Contains(s, "page"):
+		return "title"
+	}
+	return "profile"
+}
+
+// countsOf picks the audience counts out of a finding's details.
+func countsOf(d map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, k := range []string{"followers", "subscribers", "members", "likes"} {
+		if v := d[k]; v != "" {
+			out[k] = v
+		}
+	}
+	return out
 }

@@ -12,7 +12,8 @@ type Record struct {
 	Platform  string            `json:"platform"` // "LinkedIn", "ORCID", "GitHub", "Website", "CV"…
 	URL       string            `json:"url,omitempty"`
 	Name      string            `json:"name,omitempty"`
-	Headline  string            `json:"headline,omitempty"` // job title / tagline
+	AltNames  []string          `json:"alt_names,omitempty"` // other names the same source states (a commit author list names a person under several spellings)
+	Headline  string            `json:"headline,omitempty"`  // job title / tagline
 	Employers []string          `json:"employers,omitempty"`
 	Roles     []string          `json:"roles,omitempty"`
 	Location  string            `json:"location,omitempty"`
@@ -24,8 +25,9 @@ type Record struct {
 	Education []string          `json:"education,omitempty"`
 	Interests []string          `json:"interests,omitempty"`
 	Bio       string            `json:"bio,omitempty"`
-	IDs       map[string]string `json:"ids,omitempty"`  // unique identifiers: orcid, wikidata, linkedin, github, openalex…
-	Self      bool              `json:"self,omitempty"` // authored by the person themself (a profile / CV / home page), not a third-party record
+	IDs       map[string]string `json:"ids,omitempty"`       // unique identifiers: orcid, wikidata, linkedin, github, openalex…
+	Self      bool              `json:"self,omitempty"`      // authored by the person themself (a profile / CV / home page), not a third-party record
+	NameKind  string            `json:"name_kind,omitempty"` // where Name was read: profile (a name field the owner filled in) | title (a page or payment title) | commit (a commit author line)
 }
 
 // Fact is one attribute value of an identity together with its provenance.
@@ -35,6 +37,8 @@ type Fact struct {
 	Confirmed bool     `json:"confirmed,omitempty"` // stated by two or more independent platforms
 	Self      bool     `json:"self,omitempty"`      // at least one source is the person's own profile
 	Trust     float64  `json:"trust,omitempty"`     // 0-1: combined reliability of the sources that state it
+	Kind      string   `json:"kind,omitempty"`      // for a name: profile | title | commit (best-ranked source type that states it)
+	Note      string   `json:"note,omitempty"`      // e.g. a name borrowed from another account that shares the handle and was not merged
 }
 
 // RecordRef points from an identity back to a contributing record.
@@ -43,6 +47,22 @@ type RecordRef struct {
 	URL      string `json:"url,omitempty"`
 	Source   string `json:"source"` // "module: finding source"
 	Self     bool   `json:"self,omitempty"`
+	Key      string `json:"key,omitempty"` // stable id of the record, used to undo a merge
+}
+
+// Merge is one piece of evidence that joined two records into one person.
+type Merge struct {
+	A        int     `json:"a"`        // index into the identity's Records
+	B        int     `json:"b"`        // index into the identity's Records
+	Kind     string  `json:"kind"`     // identifier | picture | name
+	Strength float64 `json:"strength"` // 0-1: how much the evidence alone is worth
+	Reason   string  `json:"reason"`   // what the two records share, in words
+}
+
+// Split is a merge the operator undid: the two records are never put in one person again.
+type Split struct {
+	A string `json:"a"` // RecordRef.Key
+	B string `json:"b"`
 }
 
 // Identity is one resolved person: a cluster of records judged to describe the
@@ -55,6 +75,7 @@ type Identity struct {
 	Weak      bool     `json:"weak,omitempty"`      // matched only by a shared handle: an unnamed single account, probably someone else
 	Matched   []string `json:"matched,omitempty"`   // which supplied identifiers it matches
 	Reasons   []string `json:"reasons,omitempty"`   // why its records were linked
+	Merges    []Merge  `json:"merges,omitempty"`    // the evidence behind each link, with the records it joins
 	Conflicts []string `json:"conflicts,omitempty"` // attributes its sources disagree on
 
 	Names     []Fact `json:"names,omitempty"`
@@ -84,6 +105,7 @@ type Related struct {
 	Verdict string   `json:"verdict"` // same | likely | possible
 	Score   float64  `json:"score"`
 	Why     []string `json:"why,omitempty"`
+	Missing []string `json:"missing,omitempty"` // the strong evidence that would settle it and is not there
 }
 
 // Comparison is the evidence for and against two resolved people being the same individual.
@@ -96,6 +118,7 @@ type Comparison struct {
 	Score    float64       `json:"score"`   // 0-1, how likely they are one person, from the signals below
 	Signals  []Signal      `json:"signals"`
 	Photos   []PhotoPair   `json:"photos,omitempty"`
+	Missing  []string      `json:"missing,omitempty"`  // the strong evidence that is not there (no link between the profiles, no shared identifier…)
 	Advice   []string      `json:"advice,omitempty"`   // what would settle it
 	Accounts []Correlation `json:"accounts,omitempty"` // account-to-account correlations between the two people (see Report.Correlations)
 }

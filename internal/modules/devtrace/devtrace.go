@@ -24,11 +24,11 @@ import (
 	"github.com/sudosoc/argus/internal/util"
 )
 
-type Scanner struct{}
+type Scanner struct{ lim Limits }
 
 var _ scanner.Scanner = (*Scanner)(nil)
 
-func New() *Scanner { return &Scanner{} }
+func New() *Scanner { return &Scanner{lim: LimitsFromEnv()} }
 
 func (s *Scanner) Name() string { return "devtrace" }
 func (s *Scanner) Description() string {
@@ -50,7 +50,12 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	for _, h := range handles {
 		h := h
 		jobs = append(jobs,
-			func() { commitEmails(ctx, d.HTTP, h, emit) },
+			func() {
+				if !commitAuthors(ctx, d.HTTP, h, s.lim, emit) { // the repository list was not readable: use the recent public events instead
+					commitEmails(ctx, d.HTTP, h, emit)
+				}
+			},
+			func() { commitOffsets(ctx, d.HTTP, h, emit) },
 			func() { gpgKeys(ctx, d.HTTP, h, emit) },
 			func() { orgsAndLanguages(ctx, d.HTTP, h, emit) },
 			func() { npmMaintainer(ctx, d.HTTP, h, emit) },

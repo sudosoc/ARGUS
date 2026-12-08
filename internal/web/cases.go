@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sudosoc/argus/internal/models"
@@ -24,7 +25,19 @@ import (
 
 var caseIDRe = regexp.MustCompile(`^\d{8}_\d{6}_[0-9a-f]{8}$`)
 
-type caseStore struct{ dir string }
+type caseStore struct {
+	dir string
+
+	mu    sync.Mutex
+	index map[string]indexed // case file path -> summary read when the file had this mtime and size
+}
+
+// indexed is one cached list row; it is reused only while the file's mtime and size are unchanged.
+type indexed struct {
+	mtime time.Time
+	size  int64
+	info  caseInfo
+}
 
 // DefaultCaseDir picks the per-user data directory for saved cases.
 func DefaultCaseDir() string {
@@ -52,20 +65,47 @@ func (c *caseStore) save(rep *models.Report) string {
 	if err != nil {
 		return ""
 	}
-	if err := os.WriteFile(filepath.Join(c.dir, id+".json"), data, 0o600); err != nil {
+	if err := writeFileAtomic(filepath.Join(c.dir, id+".json"), data); err != nil {
 		fmt.Fprintln(os.Stderr, "[!] cases:", err)
 		return ""
 	}
 	return id
 }
 
-// update rewrites an existing case (used when notes change).
+// writeFileAtomic writes next to the target and renames, so a crash or a second writer never leaves a half-written case (0600).
+func writeFileAtomic(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".case-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if _, err = f.Write(data); err == nil {
+		err = f.Chmod(0o600)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
+}
+
+// update rewrites an existing case (used when notes change). The caller holds the scan's lock, so the report is not
+// changing while it is written. A case that was deleted in the meantime is not brought back.
 func (c *caseStore) update(id string, rep *models.Report) {
 	if c == nil || c.dir == "" || !caseIDRe.MatchString(id) {
 		return
 	}
+	path := filepath.Join(c.dir, id+".json")
+	if _, err := os.Stat(path); err != nil {
+		return
+	}
 	if data, err := json.Marshal(rep); err == nil {
-		_ = os.WriteFile(filepath.Join(c.dir, id+".json"), data, 0o600)
+		_ = writeFileAtomic(path, data)
 	}
 }
 
@@ -73,12 +113,35 @@ func (c *caseStore) update(id string, rep *models.Report) {
 func SaveCase(dir string, rep *models.Report) string { return (&caseStore{dir: dir}).save(rep) }
 
 type caseInfo struct {
-	ID         string `json:"id"`
-	At         string `json:"at"`
-	Title      string `json:"title"`
-	Findings   int    `json:"findings"`
-	Identities int    `json:"identities"`
-	Best       string `json:"best,omitempty"`
+	ID         string   `json:"id"`
+	At         string   `json:"at"`
+	Title      string   `json:"title"`
+	Findings   int      `json:"findings"`
+	Identities int      `json:"identities"`
+	Best       string   `json:"best,omitempty"`
+	Size       int64    `json:"size,omitempty"`
+	Kinds      []string `json:"kinds,omitempty"`
+}
+
+// targetKinds names which kinds of identifier a case was started from.
+func targetKinds(t models.Target) []string {
+	var k []string
+	add := func(v, name string) {
+		if v != "" {
+			k = append(k, name)
+		}
+	}
+	add(t.FullName, "name")
+	add(t.Username, "username")
+	add(t.Alias, "alias")
+	add(t.Email, "e-mail")
+	add(t.Phone, "phone")
+	add(t.Domain, "domain")
+	add(t.IP, "IP")
+	add(t.ASN, "ASN")
+	add(t.Wallet, "wallet")
+	add(t.Company, "company")
+	return k
 }
 
 func targetTitle(t models.Target) string {
@@ -100,27 +163,49 @@ func (c *caseStore) list() []caseInfo {
 	if err != nil {
 		return out
 	}
-	names := []string{}
+	type entry struct {
+		id string
+		e  os.DirEntry
+	}
+	names := []entry{}
 	for _, e := range ents {
 		if n := strings.TrimSuffix(e.Name(), ".json"); !e.IsDir() && n != e.Name() && caseIDRe.MatchString(n) {
-			names = append(names, n)
+			names = append(names, entry{n, e})
 		}
 	}
-	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	sort.Slice(names, func(i, j int) bool { return names[i].id > names[j].id })
 	if len(names) > 2000 {
 		names = names[:2000]
 	}
-	for _, id := range names {
-		rep, err := c.load(id)
+	c.mu.Lock()
+	old := c.index
+	c.mu.Unlock()
+	fresh := make(map[string]indexed, len(names))
+	for _, n := range names {
+		path := filepath.Join(c.dir, n.id+".json")
+		st, err := n.e.Info()
 		if err != nil {
 			continue
 		}
-		ci := caseInfo{ID: id, At: rep.StartedAt.Format(time.RFC3339), Title: targetTitle(rep.Target), Findings: len(rep.Hits()), Identities: len(rep.Identities)}
+		if ix, ok := old[path]; ok && ix.size == st.Size() && ix.mtime.Equal(st.ModTime()) {
+			fresh[path] = ix
+			out = append(out, ix.info)
+			continue
+		}
+		rep, err := c.load(n.id)
+		if err != nil {
+			continue
+		}
+		ci := caseInfo{ID: n.id, At: rep.StartedAt.Format(time.RFC3339), Title: targetTitle(rep.Target), Findings: len(rep.Hits()), Identities: len(rep.Identities), Kinds: targetKinds(rep.Target), Size: st.Size()}
 		if len(rep.Identities) > 0 {
 			ci.Best = rep.Identities[0].Label
 		}
+		fresh[path] = indexed{mtime: st.ModTime(), size: st.Size(), info: ci}
 		out = append(out, ci)
 	}
+	c.mu.Lock()
+	c.index = fresh // entries of deleted or renamed files drop out here
+	c.mu.Unlock()
 	return out
 }
 
@@ -190,17 +275,19 @@ func (s *Server) handleNotes(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "notes can be added when the scan has finished")
 		return
 	}
-	if rep.Notes == nil {
-		rep.Notes = map[string]string{}
+	// copy on write: a reader that already holds the old map (an export in progress) never sees it change
+	notes := make(map[string]string, len(rep.Notes)+1)
+	for k, v := range rep.Notes {
+		notes[k] = v
 	}
 	if strings.TrimSpace(req.Text) == "" {
-		delete(rep.Notes, req.Key)
-	} else if len(rep.Notes) < 300 || rep.Notes[req.Key] != "" {
-		rep.Notes[req.Key] = req.Text
+		delete(notes, req.Key)
+	} else if len(notes) < 300 || notes[req.Key] != "" {
+		notes[req.Key] = req.Text
 	}
-	id := sc.caseID
+	rep.Notes = notes
+	s.cases.update(sc.caseID, rep)
 	sc.mu.Unlock()
-	s.cases.update(id, rep)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -212,15 +299,17 @@ func (s *Server) handleCaseOpen(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no such case")
 		return
 	}
-	sc := s.mgr.restore(rep)
-	sc.caseID = r.PathValue("id")
+	sc := s.mgr.restore(rep, r.PathValue("id"))
 	writeJSON(w, http.StatusOK, map[string]string{"id": sc.ID})
 }
 
 // restore builds a finished scan whose event log replays a saved report.
-func (m *manager) restore(rep *models.Report) *scan {
+func (m *manager) restore(rep *models.Report, caseID ...string) *scan {
 	sc := &scan{ID: newID(), Created: rep.StartedAt, state: stateDone, notify: make(chan struct{}), progress: map[string][2]int{},
 		Target: rep.Target, report: rep}
+	if len(caseID) > 0 {
+		sc.caseID = caseID[0] // set before the scan is visible to other requests
+	}
 	for _, f := range rep.Findings {
 		sc.events = append(sc.events, event{Type: "finding", Data: f})
 		sc.hits++

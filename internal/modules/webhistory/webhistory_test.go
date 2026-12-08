@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/sudosoc/argus/internal/httpx"
@@ -68,14 +69,28 @@ func TestScanEndToEnd(t *testing.T) {
 	defer srv.Close()
 	old := base
 	base = srv.URL
-	defer func() { base = old }()
+	oldCC := ccBase
+	ccBase = srv.URL // never reach the real Common Crawl from a test
+	defer func() { base = old; ccBase = oldCC }()
 	c, _ := httpx.New(httpx.Options{Retries: 0})
 	p := pool.New(4, 4)
 	defer p.Close()
-	var got []models.Finding
-	if err := New().Scan(context.Background(), models.Target{Domain: "example.com"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { got = append(got, f) }); err != nil {
+	// emit may be called from several workers at once (see scanner.Module), so the collector must guard its slice
+	var (
+		mu  sync.Mutex
+		got []models.Finding
+	)
+	if err := New().Scan(context.Background(), models.Target{Domain: "example.com"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) {
+		mu.Lock()
+		defer mu.Unlock()
+		if f.Source == "Tracking-ID history" { // the other sources of this module are not under test here
+			got = append(got, f)
+		}
+	}); err != nil {
 		t.Fatal(err)
 	}
+	mu.Lock()
+	defer mu.Unlock()
 	if len(got) != 1 || got[0].Status != models.StatusFound {
 		t.Fatalf("%+v", got)
 	}

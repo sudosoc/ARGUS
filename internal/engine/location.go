@@ -71,6 +71,9 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		for _, p := range geo.PlacesInText(id.Bio) {
 			add(rawGeo{label: p, kind: "self-declared", sources: []string{"bio text"}, weight: 0.45})
 		}
+		for _, r := range bioPlaces(rep, id) {
+			add(r)
+		}
 		if !id.Primary {
 			notes = append(notes, "No single person is a confirmed match; locations are those of the best candidate ("+id.Label+").")
 		}
@@ -82,6 +85,8 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	var grid [7][24]int
 	var tzSources []string
 	events := 0
+	var firstEv, lastEv time.Time // the span the activity samples cover, across the sources
+	activeDays := 0               // distinct active days (the largest of the sources: the same days cannot be told apart across them)
 	for _, f := range rep.Hits() {
 		d := f.Details
 		switch {
@@ -138,8 +143,28 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 					}
 				}
 				tzSources = append(tzSources, d["source"]+" ("+d["handle"]+")")
+				if t, err := time.Parse("2006-01-02", d["first event"]); err == nil && (firstEv.IsZero() || t.Before(firstEv)) {
+					firstEv = t
+				}
+				if t, err := time.Parse("2006-01-02", d["last event"]); err == nil && t.After(lastEv) {
+					lastEv = t
+				}
+				if n, err := strconv.Atoi(d["active days"]); err == nil && n > activeDays {
+					activeDays = n
+				}
 			}
 		}
+	}
+
+	// commit author dates carry the author's local UTC offset: a direct time zone clue for the account's own commits
+	var commitD map[string]string
+	for _, f := range rep.Hits() {
+		d := f.Details
+		if f.Module != "devtrace" || d["dominant offset"] == "" || f.Via != "" || (haveID && !owned["github"]) {
+			continue
+		}
+		commitD = d
+		break
 	}
 
 	// 3) GPS in published pictures. A picture found only by web image search
@@ -159,17 +184,18 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		}
 	}
 
-	if len(raws) == 0 && events == 0 && strings.TrimSpace(rep.Target.Location) == "" {
+	if len(raws) == 0 && events == 0 && commitD == nil && strings.TrimSpace(rep.Target.Location) == "" {
 		return
 	}
 
 	gc := geo.NewGeocoder(e.http)
 	var points []models.GeoPoint
-	lookups := 0
+	lookups, skippedGeo := 0, 0
 	for _, r := range raws {
 		p := r.place
 		if p == nil {
 			if lookups >= maxGeocodes || ctx.Err() != nil {
+				skippedGeo++
 				continue
 			}
 			lookups++
@@ -199,30 +225,76 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	}
 	sum := geo.Analyse(points, rep.Target.Location, givenPlace)
 	sum.Notes = notes
+	if skippedGeo > 0 {
+		sum.Notes = append(sum.Notes, fmt.Sprintf("%d place clue(s) were not looked up (the limit is %d lookups per run or the run was stopped), so the places above may be incomplete.", skippedGeo, maxGeocodes))
+	}
 
 	// timezone from activity hours, checked against the leading place
-	if off, conf, ok := geo.InferOffset(hours); ok {
-		tz := &models.TZEstimate{Offset: off, Label: geo.OffsetLabel(off), Confidence: math.Round(conf*100) / 100, Events: events,
-			Hours: hours, Grid: grid, Regions: geo.OffsetRegions(off), Sources: tzSources}
+	sample := geo.Sample{Events: events, ActiveDays: activeDays}
+	if !firstEv.IsZero() && !lastEv.Before(firstEv) {
+		sample.SpanDays = int(lastEv.Sub(firstEv).Hours()/24) + 1
+	}
+	if why := sample.TZReason(); events > 0 && why != "" {
+		// A dense week or two is not a daily rhythm: no timezone and no "office hours" claim is made from it.
+		sum.TZNote = why
+		sum.Notes = append(sum.Notes, "Activity hours were not used: "+why+".")
+	} else if rng, ok := geo.InferRange(hours); ok {
+		off := rng.Offset
+		conf := rng.Confidence * sample.Scale()
+		tz := &models.TZEstimate{Offset: off, Label: geo.OffsetLabel(off), Lo: rng.Lo, Hi: rng.Hi, Range: rng.Label(),
+			QuietUTC: fmt.Sprintf("%02d:00-%02d:00", rng.QuietFrom, rng.QuietTo), Confidence: math.Round(conf*100) / 100, Events: events,
+			ActiveDays: sample.ActiveDays, SpanDays: sample.SpanDays, Hours: hours, Grid: grid, Regions: rng.Regions(), Sources: tzSources}
 		sum.TZ = tz
+		if !widthOK(rng) {
+			tz.Wide, tz.Narrow = true, narrowTZ
+			sum.Notes = append(sum.Notes, fmt.Sprintf("The quietest hours are %s UTC. That fits every offset from %s, depending on when the person sleeps; activity hours alone cannot tell them apart, so no single time zone is stated. What would narrow it: %s.", tz.QuietUTC, tz.Range, narrowTZ))
+		} else {
+			sum.Notes = append(sum.Notes, fmt.Sprintf("The quietest hours are %s UTC. That fits %s depending on when the person sleeps (%s if asleep around 03:30 local); activity hours alone cannot tell them apart.", tz.QuietUTC, tz.Range, tz.Label))
+		}
 		if len(sum.Clusters) > 0 {
 			top := sum.Clusters[0]
 			expected := top.Lon / 15
-			if math.Abs(expected-off) <= 2.5 {
-				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours (%s) are consistent with %s.", tz.Label, top.Label))
-				points = append(points, models.GeoPoint{Label: "activity pattern " + tz.Label, Kind: "activity", Sources: tzSources,
-					Lat: top.Lat, Lon: top.Lon, Country: top.Country, CountryCode: top.CountryCode, Precision: "country", Weight: geo.Weight("activity") * conf / 0.5})
-				g2 := geo.Analyse(points, rep.Target.Location, givenPlace)
-				g2.Notes, g2.TZ = sum.Notes, tz
-				sum = g2
+			if rng.Contains(expected) {
+				tz.Fit = "consistent with " + top.Label
+				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours (%s) are consistent with %s.", tz.Range, top.Label))
+				// A wide range fits a third of the world: it adds no point to the evidence map, only the note above.
+				if !tz.Wide {
+					points = append(points, models.GeoPoint{Label: "activity pattern " + tz.Label, Kind: "activity", Sources: tzSources,
+						Lat: top.Lat, Lon: top.Lon, Country: top.Country, CountryCode: top.CountryCode, Precision: "country", Weight: geo.Weight("activity") * conf / 0.5})
+					g2 := geo.Analyse(points, rep.Target.Location, givenPlace)
+					g2.Notes, g2.TZ = sum.Notes, tz
+					sum = g2
+				}
 			} else {
-				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours suggest %s, which does not fit %s; the person may be elsewhere, travelling, or the handles may belong to someone else.", tz.Label, top.Label))
+				tz.Fit = "does not fit " + top.Label
+				sum.Notes = append(sum.Notes, fmt.Sprintf("Activity hours suggest %s, which does not fit %s; the person may be elsewhere, travelling, or the handles may belong to someone else.", tz.Range, top.Label))
 			}
 		}
 	} else if events > 0 {
 		sum.Notes = append(sum.Notes, fmt.Sprintf("%d public events were seen but their hours show no clear quiet period, so no timezone was inferred.", events))
 	}
-	if len(sum.Points) == 0 && sum.TZ == nil {
+	if commitD != nil {
+		if commitTZ := commitClock(commitD, sum.TZ); commitTZ != nil {
+			if sum.TZ == nil { // no activity range to compare with: the place evidence is the only check
+				switch {
+				case len(sum.Clusters) > 0 && commitTZ.Point && math.Abs(commitTZ.Offset-sum.Clusters[0].Lon/15) <= 2:
+					commitTZ.Fit = "consistent with " + sum.Clusters[0].Label
+				case len(sum.Clusters) > 0 && commitTZ.Point:
+					commitTZ.Fit = "does not match " + sum.Clusters[0].Label
+					commitTZ.Confidence = math.Min(commitTZ.Confidence, 0.15)
+				}
+			}
+			commitTZ.Confidence = math.Round(commitTZ.Confidence*100) / 100
+			sum.CommitTZ = commitTZ
+			if commitTZ.Point {
+				sum.Notes = append(sum.Notes, fmt.Sprintf("Commit author dates record %s (%d commits, %.0f%% of them, %d distinct offset(s), confidence %.0f%%). That is the clock setting of the author's machine on those days: a time zone clue, not an address.", commitTZ.Label, commitTZ.Commits, commitTZ.Share*100, commitTZ.Distinct, commitTZ.Confidence*100))
+			}
+			if commitTZ.Conflict != "" {
+				sum.Notes = append(sum.Notes, commitTZ.Conflict)
+			}
+		}
+	}
+	if len(sum.Points) == 0 && sum.TZ == nil && sum.TZNote == "" && sum.CommitTZ == nil {
 		return
 	}
 	rep.Geo = sum
@@ -235,7 +307,13 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		d["conflict"] = sum.Conflict
 	}
 	if sum.TZ != nil {
-		d["timezone"] = sum.TZ.Label
+		if sum.TZ.Wide {
+			// the range is too wide to name one offset: the finding carries the range, never its midpoint
+			d["timezone range"] = sum.TZ.Range
+			d["timezone note"] = "activity hours fit every offset in the range; no single time zone is stated. What would narrow it: " + sum.TZ.Narrow
+		} else {
+			d["timezone"] = sum.TZ.Label
+		}
 	}
 	if sum.GivenFit != "" && sum.GivenFit != "unknown" {
 		d["vs the location you gave"] = sum.GivenFit
@@ -267,4 +345,40 @@ func shortURL(u string) string {
 		return u[:70] + "…"
 	}
 	return u
+}
+
+// parseOffset reads "UTC+02:00" or "UTC-03:30" as hours.
+func parseOffset(s string) (float64, bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "UTC")
+	if len(s) != 6 || (s[0] != '+' && s[0] != '-') || s[3] != ':' {
+		return 0, false
+	}
+	h, e1 := strconv.Atoi(s[1:3])
+	m, e2 := strconv.Atoi(s[4:6])
+	if e1 != nil || e2 != nil || h > 14 || m > 59 {
+		return 0, false
+	}
+	v := float64(h) + float64(m)/60
+	if s[0] == '-' {
+		v = -v
+	}
+	return v, true
+}
+
+// bioPlaces names the places stated in the bio of every account of one person: "based in Lyon" on a Telegram or GitHub bio counts like the merged bio.
+func bioPlaces(rep *models.Report, id models.Identity) []rawGeo {
+	own := map[string]bool{}
+	for _, r := range id.Records {
+		own[r.Source] = true
+	}
+	var out []rawGeo
+	for _, f := range rep.Findings {
+		if f.Record == nil || f.Record.Bio == "" || !own[f.Module+": "+f.Source] {
+			continue
+		}
+		for _, p := range geo.PlacesInText(f.Record.Bio) {
+			out = append(out, rawGeo{label: p, kind: "self-declared", sources: []string{"bio on " + f.Record.Platform}, weight: 0.45})
+		}
+	}
+	return out
 }

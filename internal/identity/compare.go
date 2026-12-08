@@ -67,7 +67,7 @@ func Compare(a, b models.Identity, photos []models.Photo) models.Comparison {
 	// ---- handles
 	ha, hb := handles(a), handles(b)
 	if h := commonHandle(ha, hb); h != "" {
-		add("Same handle", "for", 0.5, "both use the handle “"+h+"”")
+		add("Same handle", "for", 0.25, "both use the handle “"+h+"”: every account under one handle shares it, so it only supports other evidence")
 	} else if r := relatedHandles(ha, hb); r != "" {
 		add("Related handles", "for", 0.25, r)
 	} else if r := handleInName(ha, hb, a, b); r != "" {
@@ -107,7 +107,13 @@ func Compare(a, b models.Identity, photos []models.Photo) models.Comparison {
 	if v := sharedFact(a.Headlines, b.Headlines); v != "" {
 		add("Same headline", "for", 0.15, v)
 	}
-	for k, v := range a.IDs {
+	idKinds := make([]string, 0, len(a.IDs))
+	for k := range a.IDs {
+		idKinds = append(idKinds, k)
+	}
+	sort.Strings(idKinds) // signal order must not depend on map order
+	for _, k := range idKinds {
+		v := a.IDs[k]
 		if w, ok := b.IDs[k]; ok {
 			if strings.EqualFold(v, w) {
 				add("Same "+k+" identifier", "for", 0.95, k+" "+v)
@@ -124,15 +130,11 @@ func Compare(a, b models.Identity, photos []models.Photo) models.Comparison {
 	}
 
 	c.Score = float64(int((1-forP)*againstP*100+0.5)) / 100
-	switch {
-	case c.Score >= 0.8:
-		c.Verdict = "same"
-	case c.Score >= 0.55:
-		c.Verdict = "likely"
-	case c.Score >= 0.3:
-		c.Verdict = "possible"
-	default:
-		c.Verdict = "unlikely"
+	c.Verdict = verdictOf(c.Score, hasStrong(c.Signals))
+	c.Missing = missingEvidence(c, a, b)
+	if capped(c.Score, c.Signals) {
+		c.Signals = append(c.Signals, models.Signal{Name: "Only weak evidence", Effect: "note",
+			Detail: "a handle, a name, a place or an employer can all be shared by different people: without a link between the profiles, a shared identifier, the same personal site or the same picture this stays a possibility, never “likely”"})
 	}
 	sort.SliceStable(c.Signals, func(i, j int) bool {
 		rank := map[string]int{"for": 0, "against": 1, "note": 2}
@@ -166,8 +168,8 @@ func Link(ids []models.Identity, photos []models.Photo) {
 					why = append(why, strings.ToLower(s.Name[:1])+s.Name[1:])
 				}
 			}
-			ids[i].Related = append(ids[i].Related, models.Related{ID: ids[j].ID, Label: ids[j].Label, Verdict: c.Verdict, Score: c.Score, Why: why})
-			ids[j].Related = append(ids[j].Related, models.Related{ID: ids[i].ID, Label: ids[i].Label, Verdict: c.Verdict, Score: c.Score, Why: why})
+			ids[i].Related = append(ids[i].Related, models.Related{ID: ids[j].ID, Label: ids[j].Label, Verdict: c.Verdict, Score: c.Score, Why: why, Missing: c.Missing})
+			ids[j].Related = append(ids[j].Related, models.Related{ID: ids[i].ID, Label: ids[i].Label, Verdict: c.Verdict, Score: c.Score, Why: why, Missing: c.Missing})
 		}
 	}
 	for i := range ids {
@@ -184,7 +186,7 @@ func closestPhotos(a, b models.Identity, photos []models.Photo) (models.PhotoPai
 	hash := map[string]uint64{}
 	group := map[string]int{}
 	for _, p := range photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			if v, err := strconv.ParseUint(p.DHash, 16, 64); err == nil {
 				hash[p.URL] = v
 			}
@@ -502,16 +504,82 @@ func CompareWithAccounts(a, b models.Identity, photos []models.Photo, corrs []mo
 		}
 		c.Signals = append([]models.Signal{{Name: "Their accounts are linked", Effect: "for", Weight: w, Detail: reason}}, c.Signals...)
 		c.Score = float64(int((1-(1-c.Score)*(1-w))*100+0.5)) / 100
-		switch {
-		case c.Score >= 0.8:
-			c.Verdict = "same"
-		case c.Score >= 0.55:
-			c.Verdict = "likely"
-		case c.Score >= 0.3:
-			c.Verdict = "possible"
-		default:
-			c.Verdict = "unlikely"
-		}
+		c.Verdict = verdictOf(c.Score, hasStrong(c.Signals))
 	}
 	return c
+}
+
+// strongSignals are the evidence that is not free to produce: an owner's own link, a shared identifier, the same personal site or
+// the same picture. Names, handles, places and employers are shared by different people all the time.
+func isStrongSignal(s models.Signal) bool {
+	if s.Effect != "for" {
+		return false
+	}
+	switch s.Name {
+	case "Linked both ways", "Linked from the other profile", "Same e-mail address", "Same phone number", "Same personal site", "Same picture", "Their accounts are linked":
+		return true
+	}
+	return strings.HasPrefix(s.Name, "Same ") && strings.HasSuffix(s.Name, " identifier")
+}
+
+func hasStrong(sigs []models.Signal) bool {
+	for _, s := range sigs {
+		if isStrongSignal(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// verdictOf turns a score into a verdict. "same" and "likely" need at least one strong signal; without it the best verdict is "possible".
+func verdictOf(score float64, strong bool) string {
+	switch {
+	case score >= 0.55 && strong:
+		if score >= 0.8 {
+			return "same"
+		}
+		return "likely"
+	case score >= 0.3:
+		return "possible"
+	}
+	return "unlikely"
+}
+
+func capped(score float64, sigs []models.Signal) bool { return score >= 0.55 && !hasStrong(sigs) }
+
+// missingEvidence lists the strong evidence that is absent between two people, so the reader knows what would settle it.
+func missingEvidence(c models.Comparison, a, b models.Identity) []string {
+	have := map[string]bool{}
+	for _, s := range c.Signals {
+		if s.Effect == "for" {
+			have[s.Name] = true
+		}
+	}
+	var out []string
+	if !have["Linked both ways"] && !have["Linked from the other profile"] {
+		out = append(out, "neither profile links to the other")
+	}
+	if !have["Same e-mail address"] && !have["Same phone number"] && !hasIDSignal(c.Signals) {
+		out = append(out, "no shared e-mail, phone number or identifier")
+	}
+	if !have["Same personal site"] {
+		out = append(out, "no shared personal website")
+	}
+	if !have["Same picture"] {
+		if len(a.Photos) == 0 || len(b.Photos) == 0 {
+			out = append(out, "no picture on "+map[bool]string{true: "one side", false: "either side"}[len(a.Photos)+len(b.Photos) > 0]+" to compare")
+		} else {
+			out = append(out, "the pictures are not the same")
+		}
+	}
+	return out
+}
+
+func hasIDSignal(sigs []models.Signal) bool {
+	for _, s := range sigs {
+		if s.Effect == "for" && strings.HasPrefix(s.Name, "Same ") && strings.HasSuffix(s.Name, " identifier") {
+			return true
+		}
+	}
+	return false
 }

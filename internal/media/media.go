@@ -33,7 +33,7 @@ import (
 	_ "golang.org/x/image/webp" // register the WebP decoder
 
 	"github.com/sudosoc/argus/internal/httpx"
-	"github.com/sudosoc/argus/internal/intel"
+	"github.com/sudosoc/argus/internal/netguard"
 )
 
 // MaxBytes caps a downloaded image.
@@ -94,7 +94,7 @@ var allowPrivate bool
 
 // AllowPrivateHostsForTests lets tests fetch from a loopback httptest server.
 // Never call it outside tests.
-func AllowPrivateHostsForTests(v bool) { allowPrivate = v }
+func AllowPrivateHostsForTests(v bool) { allowPrivate = v; netguard.AllowPrivateForTests(v) }
 
 // CheckURL rejects anything that is not an http(s) URL to a public host. Names
 // are resolved and every address must be public (basic SSRF/DNS-rebinding guard).
@@ -111,7 +111,7 @@ func CheckURL(ctx context.Context, raw string) error {
 		return errUnsafe
 	}
 	if a, err := netip.ParseAddr(h); err == nil {
-		if !intel.PublicIP(a) {
+		if !publicAddr(a) {
 			return errUnsafe
 		}
 		return nil
@@ -122,12 +122,14 @@ func CheckURL(ctx context.Context, raw string) error {
 	}
 	for _, ip := range ips {
 		a, ok := netip.AddrFromSlice(ip.IP)
-		if !ok || !intel.PublicIP(a.Unmap()) {
+		if !ok || !publicAddr(a.Unmap()) {
 			return errUnsafe
 		}
 	}
 	return nil
 }
+
+func publicAddr(a netip.Addr) bool { return netguard.Public(a) }
 
 // ------------------------------------------------------------------ cache
 
@@ -183,7 +185,7 @@ func Fetch(ctx context.Context, c *httpx.Client, rawURL string) (*Image, error) 
 			return nil, err
 		}
 		resp, err := c.Do(ctx, httpx.Request{
-			URL: cur, NoRedirect: true,
+			URL: cur, NoRedirect: true, PublicOnly: true, MaxBody: MaxBytes + 1, // the client default (512 KiB) would silently cut larger pictures
 			Headers: map[string]string{"Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "Sec-Fetch-Dest": "image"},
 		})
 		if err != nil {

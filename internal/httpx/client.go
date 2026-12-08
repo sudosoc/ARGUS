@@ -17,9 +17,13 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/sudosoc/argus/internal/netguard"
 )
 
 // Options configures a Client. Zero values select sensible defaults.
@@ -68,6 +72,11 @@ type Request struct {
 	NoRedirect bool          // return the first response instead of following redirects
 	Timeout    time.Duration // per-call override of the client timeout (0 = client default)
 	MaxBody    int64         // per-call override of the response size cap (0 = client default)
+	NoRetry    bool          // make one attempt only (status probes: a slow answer is the answer)
+	// PublicOnly refuses, at connect time, any address that is not on the public internet (DNS-rebinding guard for
+	// URLs that came from target-controlled content). Leave it off for hosts the operator typed. It cannot apply
+	// when a proxy is configured, because then the proxy resolves the host.
+	PublicOnly bool
 }
 
 // Response is the (body-capped) result of a Request.
@@ -85,6 +94,24 @@ type Client struct {
 	slots    chan struct{} // limits requests in flight; waiting here does not count against a request's timeout
 	follow   *http.Client
 	noFollow *http.Client
+	// guarded twins use a transport whose dialer checks resolved addresses; separate pools so a connection opened
+	// without the check is never reused for a guarded request.
+	gFollow   *http.Client
+	gNoFollow *http.Client
+	hosts     sync.Map // host -> chan struct{}: at most perHost requests to one site at once
+}
+
+// perHost bounds simultaneous requests to a single host. Many site definitions share one platform (forums, Discourse
+// communities, wikis); hammering it with dozens of probes at once is what turns a working site into a stream of 429s.
+const perHost = 6
+
+func (c *Client) hostSlot(raw string) chan struct{} {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	v, _ := c.hosts.LoadOrStore(strings.ToLower(u.Host), make(chan struct{}, perHost))
+	return v.(chan struct{})
 }
 
 // New builds a Client. It returns an error for malformed proxy URLs.
@@ -113,10 +140,25 @@ func New(o Options) (*Client, error) {
 		}
 	}
 
+	// guarded transport: same settings, dialer resolves and checks the address itself
+	gt := tr.Clone()
+	baseDial := limitedDial(&net.Dialer{Timeout: o.DialTimeout, KeepAlive: 30 * time.Second}, o.MaxDials)
+	gt.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return netguard.GuardedDial(ctx, dialFunc(baseDial), net.DefaultResolver, network, addr)
+	}
+
 	maxRedir := o.MaxRedirects
+	checkRedirect := func(_ *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedir {
+			return errors.New("too many redirects")
+		}
+		return nil
+	}
 	return &Client{
-		opts:  o,
-		slots: make(chan struct{}, o.MaxInFlight),
+		gFollow:   &http.Client{Transport: gt, CheckRedirect: checkRedirect},
+		gNoFollow: &http.Client{Transport: gt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		opts:      o,
+		slots:     make(chan struct{}, o.MaxInFlight),
 		follow: &http.Client{
 			Transport: tr,
 			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
@@ -164,12 +206,24 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 		return nil, ctx.Err()
 	}
 	for attempt := 0; ; attempt++ {
-		resp, err := c.once(ctx, req)
+		var resp *Response
+		var err error
+		if hs := c.hostSlot(req.URL); hs != nil {
+			select {
+			case hs <- struct{}{}:
+				resp, err = c.once(ctx, req)
+				<-hs
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		} else {
+			resp, err = c.once(ctx, req)
+		}
 
 		retryable := err != nil ||
 			resp.StatusCode == http.StatusTooManyRequests ||
 			(resp.StatusCode >= 502 && resp.StatusCode <= 504)
-		if !retryable || attempt >= c.opts.Retries {
+		if !retryable || req.NoRetry || attempt >= c.opts.Retries {
 			return resp, err
 		}
 		if ctx.Err() != nil {
@@ -178,6 +232,14 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 
 		backoff := time.Duration(1<<attempt)*400*time.Millisecond +
 			time.Duration(rand.Int64N(int64(300*time.Millisecond)))
+		if err == nil && resp.StatusCode == http.StatusTooManyRequests {
+			// a site that says how long to wait is obeyed (capped), otherwise a rate limit gets a longer pause than a network blip
+			if w := retryAfter(resp.Header); w > 0 {
+				backoff = w
+			} else {
+				backoff *= 3
+			}
+		}
 		t := time.NewTimer(backoff)
 		select {
 		case <-ctx.Done():
@@ -217,6 +279,12 @@ func (c *Client) once(ctx context.Context, r Request) (*Response, error) {
 	hc := c.follow
 	if r.NoRedirect {
 		hc = c.noFollow
+	}
+	if r.PublicOnly && len(c.opts.Proxies) == 0 {
+		hc = c.gFollow
+		if r.NoRedirect {
+			hc = c.gNoFollow
+		}
 	}
 
 	start := time.Now()
@@ -258,6 +326,12 @@ func spoofHeaders(h http.Header) {
 	h.Set("DNT", "1")
 }
 
+type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+func (f dialFunc) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return f(ctx, network, addr)
+}
+
 // limitedDial caps concurrent connection attempts. Hundreds of simultaneous
 // DNS lookups overwhelm many local resolvers and show up as bogus
 // "no such host" errors; queueing the dials keeps results trustworthy.
@@ -272,4 +346,16 @@ func limitedDial(d *net.Dialer, max int) func(ctx context.Context, network, addr
 		}
 		return d.DialContext(ctx, network, addr)
 	}
+}
+
+// retryAfter reads a Retry-After header given in seconds; it is capped so one slow site cannot stall a scan.
+func retryAfter(h http.Header) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After")))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	if n > 6 {
+		n = 6
+	}
+	return time.Duration(n) * time.Second
 }

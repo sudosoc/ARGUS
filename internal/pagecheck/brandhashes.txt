@@ -1,0 +1,4 @@
+# Perceptual hashes (16 hex digits, one per line) of default and brand pictures that stand in for a missing avatar.
+# Not shipped filled: the hashes must be computed from the real files on a machine that can reach the sites, with
+#   argus -brand-hash URL [URL...]
+# and pasted here (or into ARGUS_BRAND_HASHES, comma separated). Until then the shape rule and the "same picture on many accounts" rule apply.

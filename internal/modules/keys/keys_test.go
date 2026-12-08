@@ -20,13 +20,13 @@ import (
 
 func TestLookups(t *testing.T) {
 	ls := lookups("Joe.Doe@Example.ORG")
-	if len(ls) != 3 {
+	if len(ls) != 4 || !ls[3].unverified {
 		t.Fatalf("%d lookups", len(ls))
 	}
 	if !strings.Contains(ls[0].url, "openpgpkey.example.org/.well-known/openpgpkey/example.org/hu/iy9q119eutrkn8s1mk4r39qejnbu3n5q?l=joe.doe") {
 		t.Errorf("advanced WKD url: %s", ls[0].url)
 	}
-	if got := lookups("a@proton.me"); len(got) != 4 || !strings.Contains(got[3].url, "proton") {
+	if got := lookups("a@proton.me"); len(got) != 5 || !strings.Contains(got[4].url, "proton") {
 		t.Errorf("proton must add its key server: %v", got)
 	}
 	if lookups("nope") != nil {
@@ -56,9 +56,12 @@ func TestScanFindsKeyOnceAcrossSources(t *testing.T) {
 	if !ok || k.Algorithm != "EdDSA" || len(k.UserIDs) != 2 {
 		t.Fatalf("%v %+v", ok, k)
 	}
-	f := finding("jane@example.org", lookup{"test", srv.URL}, k)
+	f := finding("jane@example.org", lookup{label: "test", url: srv.URL}, k)
 	if f.Category != "pgp" || f.Details["user ids"] == "" {
 		t.Errorf("%+v", f)
+	}
+	if u := finding("jane@example.org", lookup{label: "ks", url: srv.URL, unverified: true}, k); u.Confidence > 0.6 || u.Details["note"] == "" {
+		t.Errorf("an unchecked key server must lower the confidence: %+v", u)
 	}
 	var names, emails int
 	for _, e := range f.Entities {

@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sudosoc/argus/internal/account"
@@ -44,6 +45,7 @@ import (
 	"github.com/sudosoc/argus/internal/modules/social"
 	"github.com/sudosoc/argus/internal/output"
 	"github.com/sudosoc/argus/internal/plan"
+	"github.com/sudosoc/argus/internal/selftest"
 	"github.com/sudosoc/argus/internal/sensitive"
 	"github.com/sudosoc/argus/internal/settings"
 )
@@ -66,19 +68,21 @@ type Config struct {
 
 // Server is the web UI server.
 type Server struct {
-	cfg      Config
-	token    string
-	mgr      *manager
-	cases    *caseStore
-	modules  []moduleInfo
-	siteCnt  int
-	tiers    map[string]int // username sites per strength level: quick, core, extended, wide, all
-	loopback bool
-	handler  http.Handler
-	img      *httpx.Client // fetches profile pictures for the image proxy
-	imgSlots chan struct{} // bounds how many pictures are fetched at once
-	imgFail  failures
-	settings *settings.Store
+	cfg         Config
+	token       string
+	mgr         *manager
+	cases       *caseStore
+	modules     []moduleInfo
+	siteCnt     int
+	tiers       map[string]int // username sites per strength level: quick, core, extended, wide, all
+	loopback    bool
+	handler     http.Handler
+	img         *httpx.Client // fetches profile pictures for the image proxy
+	imgSlots    chan struct{} // bounds how many pictures are fetched at once
+	imgFail     failures
+	settings    *settings.Store
+	selftestRun selftest.Runner // replaced in tests; the real runner builds one engine per collector
+	selftestOn  atomic.Bool     // one self-test at a time: it sends requests to many public services
 }
 
 type moduleInfo struct {
@@ -159,9 +163,11 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/info", s.handleInfo)
+	mux.HandleFunc("GET /api/capabilities", s.handleCapabilities)
 	mux.HandleFunc("GET /api/scans", s.handleList)
 	mux.HandleFunc("POST /api/scans", s.handleStart)
 	mux.HandleFunc("POST /api/plan", s.handlePlan)
+	mux.HandleFunc("POST /api/selftest", s.handleSelfTest)
 	mux.HandleFunc("GET /api/scans/{id}", s.handleGet)
 	mux.HandleFunc("POST /api/scans/{id}/cancel", s.handleCancel)
 	mux.HandleFunc("GET /api/scans/{id}/compare", s.handleCompare)
@@ -169,6 +175,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	mux.HandleFunc("GET /api/scans/{id}/export", s.handleExport)
 	mux.HandleFunc("POST /api/scans/{id}/notes", s.handleNotes)
 	mux.HandleFunc("POST /api/scans/{id}/hypotheses", s.handleHypotheses)
+	mux.HandleFunc("POST /api/scans/{id}/identities/split", s.handleIdentitySplit)
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("POST /api/uploads", s.handleUpload)
 	mux.HandleFunc("GET /api/settings", s.handleSettings)
@@ -190,8 +197,22 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
+	if r.URL.Query().Get("stream") == "1" {
+		// one JSON object per line, sent as each service answers
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Cache-Control", "no-store")
+		fl, _ := w.(http.Flusher)
+		enc := json.NewEncoder(w)
+		health.Stream(ctx, s.img, func(res health.Result) {
+			_ = enc.Encode(res)
+			if fl != nil {
+				fl.Flush()
+			}
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, health.Check(ctx, s.img))
 }
 
@@ -252,6 +273,9 @@ func (s *Server) secure(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cache-Control", "no-store")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()")
 
 		// DNS-rebinding defence: on loopback only accept loopback host names.
 		if s.loopback && !loopbackHost(r.Host) {
@@ -269,6 +293,7 @@ func (s *Server) secure(next http.Handler) http.Handler {
 				http.SetCookie(w, &http.Cookie{
 					Name: cookieName, Value: s.token, Path: "/", HttpOnly: true,
 					SameSite: http.SameSiteStrictMode, MaxAge: 12 * 3600,
+					Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", // sent back over https only when it is served over https
 				})
 				http.Redirect(w, r, "/", http.StatusSeeOther)
 				return
@@ -296,14 +321,23 @@ func (s *Server) secure(next http.Handler) http.Handler {
 				http.Error(w, "missing X-Requested-With header", http.StatusForbidden)
 				return
 			}
-			if r.URL.Path == "/api/uploads" {
-				r.Body = http.MaxBytesReader(w, r.Body, files.MaxVideo+1<<20) // uploads: the per-type limit is checked after sniffing
-			} else {
-				r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-			}
+			r.Body = http.MaxBytesReader(w, r.Body, bodyLimit(r))
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// bodyLimit is how much of a request body a handler may read. Handlers may set a smaller limit of their own.
+func bodyLimit(r *http.Request) int64 {
+	switch {
+	case r.URL.Path == "/api/uploads":
+		return files.MaxVideo + 1<<20 // the per-type limit is checked after sniffing
+	case r.URL.Path == "/api/scans" || r.URL.Path == "/api/plan":
+		return 1 << 20 // the form, the pasted text and the list of sites to retry
+	case strings.HasSuffix(r.URL.Path, "/hypotheses"):
+		return 256 << 10
+	}
+	return 64 << 10
 }
 
 func (s *Server) tokenOK(t string) bool {
@@ -400,7 +434,11 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sc.mu.Lock()
-	rep := sc.report
+	var rep *models.Report
+	if sc.report != nil {
+		cp := *sc.report // notes, board and people are replaced, never edited in place, so this copy stays consistent
+		rep = &cp
+	}
 	sc.mu.Unlock()
 	if rep == nil {
 		writeErr(w, http.StatusConflict, "scan has no report yet")
@@ -460,7 +498,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	tick := time.NewTicker(700 * time.Millisecond)
 	defer tick.Stop()
 	lastProgress, lastLive := "", ""
+	rc := http.NewResponseController(w)
 	for {
+		// A browser that stops reading must not hold this goroutine (and the scan's log) for ever.
+		_ = rc.SetWriteDeadline(time.Now().Add(60 * time.Second))
 		snap := sc.snapshotFrom(idx)
 		for _, ev := range snap.events {
 			if !send(idx, ev.Type, ev.Data) {

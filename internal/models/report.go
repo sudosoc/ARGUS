@@ -3,7 +3,10 @@
 
 package models
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Status is the outcome of a single check.
 type Status string
@@ -38,6 +41,9 @@ type Entity struct {
 	Value  string `json:"value"`
 	Strong bool   `json:"strong,omitempty"`
 	Source string `json:"source,omitempty"` // filled in by the engine: module/source that found it
+	// Basis says why the collector treats it as the person's own (a verified linked account, a site that links back, an address the account
+	// publishes). Without a basis a Strong entity is one source's word and is not called confirmed.
+	Basis string `json:"basis,omitempty"`
 }
 
 // Finding is one piece of intelligence (or one failed/negative check) emitted
@@ -48,7 +54,8 @@ type Finding struct {
 	Category    string            `json:"category,omitempty"`
 	URL         string            `json:"url,omitempty"`
 	Status      Status            `json:"status"`
-	Confidence  float64           `json:"confidence"`
+	Confidence  float64           `json:"confidence"`            // how sure it is that the thing exists (the page, the record)
+	Attribution *float64          `json:"attribution,omitempty"` // for a finding that implies a person: how well that person matches the subject (the resolved person's score); nil = not linked to any resolved person
 	Details     map[string]string `json:"details,omitempty"`
 	Entities    []Entity          `json:"entities,omitempty"`
 	Record      *Record           `json:"record,omitempty"` // set when the finding describes a person profile
@@ -87,14 +94,17 @@ type Report struct {
 	// Failures lists checks that could not be completed (blocked, timed out,
 	// service offline). They are coverage gaps: a missing result is not proof
 	// that nothing exists.
-	Identities   []Identity        `json:"identities,omitempty"` // resolved people, best match first
-	Ambiguity    string            `json:"ambiguity,omitempty"`  // set when several people plausibly match
+	Identities   []Identity        `json:"identities,omitempty"`      // resolved people, best match first
+	Ambiguity    string            `json:"ambiguity,omitempty"`       // set when several people plausibly match
+	Splits       []Split           `json:"identity_splits,omitempty"` // merges the operator undid
 	Photos       []Photo           `json:"photos,omitempty"`
 	Timeline     []TimelineEvent   `json:"timeline,omitempty"`
 	Notes        map[string]string `json:"notes,omitempty"` // analyst notes keyed by what they are about
 	Geo          *GeoSummary       `json:"geo,omitempty"`   // where the subject probably is, with evidence
 	ManualLeads  []Lead            `json:"manual_leads,omitempty"`
 	Failures     []Failure         `json:"failures,omitempty"`
+	TLSHosts     []TLSHost         `json:"tls_hosts,omitempty"` // the hosts that failed certificate verification most often, each diagnosed once (never read over a relaxed connection)
+	Coverage     *Coverage         `json:"coverage,omitempty"`  // how many checks gave no answer, split into by-design walls, dead definitions and real failures
 	ToolRuns     []ToolRun         `json:"tool_runs,omitempty"` // the complete, unparsed output of every external tool and raw check list
 	Settings     map[string]string `json:"settings,omitempty"`  // how the run was configured, for reproducibility
 	Integrity    *Integrity        `json:"integrity,omitempty"`
@@ -105,7 +115,63 @@ type Report struct {
 	Relations    []Relation        `json:"relations,omitempty"`    // who mentions, replies to, forwards or links to whom
 	Evidence     []Evidence        `json:"evidence,omitempty"`     // every page fetched: when, status, access result, hash
 	PostSources  []PostSource      `json:"post_sources,omitempty"`
+	Dossiers     []Dossier         `json:"dossiers,omitempty"`   // one merged, sourced fact list per resolved person (a view, no new information)
 	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
+	Offers       []Offer           `json:"offers,omitempty"`     // leads found but not followed, each with a reason and the collector that would follow it
+	Wrapped      *WrappedSummary   `json:"wrapped,omitempty"`    // how many username hits reported by outside tools ARGUS checked itself
+	Inferences   []Inference       `json:"inferences,omitempty"` // conclusions drawn from the evidence, each with its evidence ids and confidence
+	Discovery    *Discovery        `json:"discovery,omitempty"`  // the log of the automatic discovery rounds: what was followed, held back, and why the run stopped
+}
+
+// Discovery is the complete record of the automatic following of leads. Every decision is a step with its reason, so the way from
+// the typed input to each discovered entity can be read back.
+type Discovery struct {
+	Mode      string          `json:"mode"`              // "fixed" (a set number of rounds) or "adaptive" (rounds continue while they keep producing evidence)
+	MaxDepth  int             `json:"max_depth"`         // the most rounds this run could take
+	Rounds    int             `json:"rounds"`            // rounds actually run
+	Budget    string          `json:"budget,omitempty"`  // time allowed for the following phase, if one was set
+	Stopped   string          `json:"stopped,omitempty"` // why the following ended
+	Followed  int             `json:"followed"`          // leads followed
+	Skipped   int             `json:"skipped,omitempty"` // leads never followed because they are not a person's own choice (a generated handle)
+	Held      int             `json:"held"`              // leads kept for the operator's approval
+	NewEntity int             `json:"new_entities"`      // entities first found by the following rounds
+	Steps     []DiscoveryStep `json:"steps,omitempty"`
+}
+
+// DiscoveryStep is one decision of the discovery engine.
+type DiscoveryStep struct {
+	Round    int      `json:"round"`
+	Action   string   `json:"action"`         // followed | held | skipped | stopped
+	Type     string   `json:"type,omitempty"` // entity type
+	Value    string   `json:"value,omitempty"`
+	Source   string   `json:"source,omitempty"` // where the lead came from
+	Trust    string   `json:"trust,omitempty"`  // confirmed (a strong identifier) | lead (plausible, not confirmed)
+	Reason   string   `json:"reason"`
+	Findings int      `json:"findings,omitempty"` // results this step produced (followed steps)
+	Entities int      `json:"entities,omitempty"` // entities this step added that were not known before
+	Context  []string `json:"context,omitempty"`  // for a name followed as a lead: what was sent along to tell people of that name apart
+}
+
+// Inference is a conclusion the engine draws from what the run collected, with the evidence behind it. It is a reading of the
+// evidence, never a verdict: similarity is not proof of identity.
+type Inference struct {
+	ID         string   `json:"id"`
+	Kind       string   `json:"kind"` // same-owner | employer-domain | name-on-platforms
+	Statement  string   `json:"statement"`
+	Confidence float64  `json:"confidence"`         // 0-1, capped below certainty
+	Evidence   []string `json:"evidence,omitempty"` // evidence ids (e1...) of the findings it rests on
+	Basis      []string `json:"basis,omitempty"`    // the sources it rests on, in words
+	Caveat     string   `json:"caveat"`
+}
+
+// Offer is a lead the run found and did not follow: the collector that would follow it was not chosen, or several people
+// plausibly match. The operator can follow it with one click; nothing is sent before they agree.
+type Offer struct {
+	Type      string `json:"type"`      // entity type: domain, email, ip, username
+	Value     string `json:"value"`     // the lead itself
+	Why       string `json:"why"`       // why it was not followed
+	Collector string `json:"collector"` // the collector that would follow it
+	Source    string `json:"source,omitempty"`
 }
 
 // Hypothesis is a claim the analyst is testing ("these two accounts are one person"). ARGUS never scores it: the board only keeps the
@@ -145,6 +211,136 @@ type Failure struct {
 	Source string `json:"source"`
 	Error  string `json:"error"`
 	Via    string `json:"via,omitempty"`
+	URL    string `json:"url,omitempty"`    // the address that was asked, when the collector knew it (the host behind a certificate error)
+	Cause  string `json:"cause,omitempty"`  // what stopped the check (see CauseOf), so gaps can be grouped and the transient ones retried
+	Detail string `json:"detail,omitempty"` // a finer reason where one is known (for a TLS error: expired, wrong name, untrusted chain…)
+}
+
+// TLSHost is one host whose certificate was refused, with the diagnosis of why (see package tlsdiag).
+type TLSHost struct {
+	Host   string `json:"host"`
+	Count  int    `json:"count"` // failed checks that named this host
+	Class  string `json:"class"` // server_misconfigured | self_signed | untrusted_chain | expired | wrong_name | verifies | unreachable | other
+	Detail string `json:"detail"`
+	Issuer string `json:"issuer,omitempty"`
+}
+
+// Coverage counts how many checks ended without an answer, and why, so a wall the site put up on purpose is not mixed with a failure.
+type Coverage struct {
+	Checks   int            `json:"checks"`
+	Failed   int            `json:"failed"`    // every check that gave no answer
+	ByDesign int            `json:"by_design"` // the site refuses automated readers (bot check, sign-in wall, 403): not readable without evading it
+	Dead     int            `json:"dead"`      // definitions whose site no longer exists
+	Real     int            `json:"real"`      // timeouts, DNS trouble, certificate errors, 429/5xx, dropped connections: worth another try or a look
+	Causes   map[string]int `json:"causes,omitempty"`
+}
+
+// ByDesign reports whether a cause is the site refusing automated readers. ARGUS never gets past these.
+func ByDesign(cause string) bool {
+	return cause == CauseBotCheck || cause == CauseSignIn || cause == CauseForbidden
+}
+
+// CoverageOf summarises a report's failures against the number of checks made.
+func CoverageOf(checks int, fails []Failure) Coverage {
+	c := Coverage{Checks: checks, Failed: len(fails), Causes: map[string]int{}}
+	for _, f := range fails {
+		cause := f.Cause
+		if cause == "" {
+			cause = CauseOf(f.Error)
+		}
+		c.Causes[cause]++
+		switch {
+		case cause == CauseDead:
+			c.Dead++
+		case ByDesign(cause):
+			c.ByDesign++
+		default:
+			c.Real++
+		}
+	}
+	return c
+}
+
+// TLSDetail names what is wrong with a certificate error, from Go's error text. ARGUS never turns verification off to get past it.
+func TLSDetail(err string) string {
+	e := strings.ToLower(err)
+	switch {
+	case strings.Contains(e, "certificate has expired") || strings.Contains(e, "not yet valid"):
+		return "the certificate has expired"
+	case strings.Contains(e, "certificate is valid for") || strings.Contains(e, "doesn't match") || strings.Contains(e, "not valid for"):
+		return "the certificate is for another name"
+	case strings.Contains(e, "unknown authority") || strings.Contains(e, "unable to get local issuer"):
+		return "the certificate chain is not trusted (often a server that does not send its intermediate certificate, which browsers repair and Go does not)"
+	case strings.Contains(e, "self-signed") || strings.Contains(e, "self signed"):
+		return "the certificate is self-signed"
+	case strings.Contains(e, "protocol version") || strings.Contains(e, "handshake failure") || strings.Contains(e, "no cipher") || strings.Contains(e, "alert"):
+		return "the server only speaks an old or unusual TLS version"
+	}
+	return ""
+}
+
+// Causes a check can fail for. Transient ones are worth retrying; the others are the site's answer.
+const (
+	CauseTimeout     = "timeout"
+	CauseDNS         = "dns"
+	CauseTLS         = "tls"
+	CauseConnection  = "connection"
+	CauseRateLimited = "rate_limited"
+	CauseForbidden   = "forbidden"
+	CauseServer      = "server_error"
+	CauseBotCheck    = "bot_check"
+	CauseSignIn      = "sign_in"
+	CauseRetryBudget = "retry_budget"    // the second pass ran out of its time limit before this check could be repeated
+	CauseDead        = "dead_definition" // the site's domain no longer exists (confirmed by repeated DNS answers)
+	CauseOther       = "other"
+)
+
+// CauseOf names why a check failed from the error text a module recorded.
+func CauseOf(err string) string {
+	e := strings.ToLower(err)
+	has := func(s ...string) bool {
+		for _, x := range s {
+			if strings.Contains(e, x) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("retry budget exhausted"):
+		return CauseRetryBudget
+	case has("dead definition"):
+		return CauseDead
+	case has("sign-in", "sign in", "without an account", "login required"):
+		return CauseSignIn
+	case has("bot check", "captcha", "challenge", "cloudflare", "access denied by"):
+		return CauseBotCheck
+	case has("too many requests", "rate limit", "rate-limit", "ratelimit", "429"):
+		return CauseRateLimited
+	case has("no such host", "dns", "lookup "):
+		return CauseDNS
+	case has("x509", "tls handshake", "tls:", "certificate"):
+		return CauseTLS
+	case has("timeout", "timed out", "deadline exceeded", "context deadline"):
+		return CauseTimeout
+	case has("connection refused", "connection reset", "eof", "broken pipe", "unreachable", "could not be reached", "connection"):
+		return CauseConnection
+	case has("http 5", "status 5", "502", "503", "504", "server error"):
+		return CauseServer
+	case has("blocked", "forbidden", "refused", "http 400", "http 401", "http 403", "http 451", "403"):
+		return CauseForbidden
+	}
+	return CauseOther
+}
+
+// Transient reports whether a cause usually passes by itself, so trying again later is reasonable.
+// A bot check or a sign-in wall is never retried: ARGUS does not get past them.
+func Transient(cause string) bool {
+	switch cause {
+	case CauseTimeout, CauseDNS, CauseConnection, CauseRateLimited, CauseServer, CauseRetryBudget:
+		return true
+	}
+	return false
 }
 
 // Integrity lets a report be verified later: Digest is the SHA-256 of the
@@ -185,6 +381,7 @@ type Photo struct {
 	Meta        map[string]string `json:"meta,omitempty"`   // extra tags read with exiftool (software, author, serial numbers…)
 	Group       int               `json:"group,omitempty"`
 	Error       string            `json:"error,omitempty"`
+	Brand       string            `json:"brand,omitempty"` // why this is site artwork or a shared default, not a person's picture; such a picture is never compared or grouped
 }
 
 // Lead is a manual follow-up: a source that cannot be queried automatically
@@ -227,13 +424,34 @@ type GeoCluster struct {
 // TZEstimate is a timezone guessed from when the subject is active online.
 type TZEstimate struct {
 	Offset     float64    `json:"utc_offset"`
-	Label      string     `json:"label"` // "UTC+02:00"
+	Label      string     `json:"label"`              // "UTC+02:00": the offset if the person sleeps around 03:30 local
+	Lo         float64    `json:"range_lo,omitempty"` // offsets that fit a sleep centred between 02:00 and 08:00 local
+	Hi         float64    `json:"range_hi,omitempty"`
+	Range      string     `json:"range,omitempty"`     // "UTC-03:00 to UTC+02:00"
+	QuietUTC   string     `json:"quiet_utc,omitempty"` // the quietest 7 hours in UTC, e.g. "02:00-09:00"
+	Fit        string     `json:"fit,omitempty"`       // how the range compares with the location evidence
 	Confidence float64    `json:"confidence"`
 	Events     int        `json:"events"`
-	Hours      [24]int    `json:"hours_utc"` // activity histogram by UTC hour
-	Grid       [7][24]int `json:"grid_utc"`  // weekday (Mon=0) x UTC hour
+	ActiveDays int        `json:"active_days,omitempty"` // distinct days with activity behind the estimate
+	SpanDays   int        `json:"span_days,omitempty"`   // days from the first to the last event
+	Hours      [24]int    `json:"hours_utc"`             // activity histogram by UTC hour
+	Grid       [7][24]int `json:"grid_utc"`              // weekday (Mon=0) x UTC hour
 	Regions    []string   `json:"regions,omitempty"`
 	Sources    []string   `json:"sources,omitempty"`
+	Wide       bool       `json:"wide,omitempty"`   // the range is wider than 3 hours: no single offset is stated as the time zone
+	Narrow     string     `json:"narrow,omitempty"` // what would narrow it
+}
+
+// MaxPointRange is the widest range (hours, Hi minus Lo) for which one offset may be named as the time zone.
+const MaxPointRange = 3.0
+
+// Shown is how the estimate is named in a headline, a finding or an export: the single offset only when the range is narrow,
+// otherwise the range. The midpoint of a wide range is an arbitrary pick, never a statement.
+func (t TZEstimate) Shown() string {
+	if t.Wide && t.Range != "" {
+		return t.Range
+	}
+	return t.Label
 }
 
 // GeoSummary is the location analysis of a report.
@@ -245,7 +463,34 @@ type GeoSummary struct {
 	Given     string       `json:"given,omitempty"`     // the location the operator supplied
 	GivenFit  string       `json:"given_fit,omitempty"` // agrees | differs | unknown
 	TZ        *TZEstimate  `json:"timezone,omitempty"`
+	TZNote    string       `json:"timezone_note,omitempty"`   // why no timezone was estimated (the sample was too small)
+	CommitTZ  *CommitTZ    `json:"commit_timezone,omitempty"` // the UTC offset recorded in the subject's own commits: a clock setting, not a place
 	Notes     []string     `json:"notes,omitempty"`
+}
+
+// CommitTZ is the local UTC offset a git client wrote into the author dates of the account's own public commits.
+type CommitTZ struct {
+	Label      string         `json:"label"`   // "UTC+02:00" when one offset is chosen (Point), else a description of the mix
+	Offset     float64        `json:"offset"`  // hours; meaningful only when Point
+	Share      float64        `json:"share"`   // of the commits read, for the chosen offset
+	Commits    int            `json:"commits"` // read
+	Detail     string         `json:"detail"`  // every offset seen, with counts
+	Fit        string         `json:"fit,omitempty"`
+	Sources    []string       `json:"sources,omitempty"`
+	Point      bool           `json:"point"`              // one offset is stated; false when the commits disagree with the activity range or with each other
+	Confidence float64        `json:"confidence"`         // raised when the offset lies inside the activity range, lowered when every offset lies outside it
+	Distinct   int            `json:"distinct,omitempty"` // how many different offsets the commits carry
+	Offsets    []CommitOffset `json:"offsets,omitempty"`  // every offset with its count and share
+	Conflict   string         `json:"conflict,omitempty"` // when the commits and the activity hours disagree: the possible explanations, not a verdict
+}
+
+// CommitOffset is one UTC offset seen in commit author dates.
+type CommitOffset struct {
+	Label   string  `json:"label"`
+	Offset  float64 `json:"offset"`
+	Commits int     `json:"commits"`
+	Share   float64 `json:"share"`
+	Inside  bool    `json:"inside,omitempty"` // lies inside the range the activity hours allow
 }
 
 // TimelineEvent is one dated fact.
@@ -254,4 +499,13 @@ type TimelineEvent struct {
 	Event  string `json:"event"`
 	Source string `json:"source"`
 	URL    string `json:"url,omitempty"`
+}
+
+// WrappedSummary counts the username hits that outside tools (sherlock, maigret…) reported and what ARGUS's own check said about them.
+// An unverified hit is a tool claim: capped at 45% and followed nowhere.
+type WrappedSummary struct {
+	Hits       int `json:"hits"`
+	Verified   int `json:"verified"`
+	Unverified int `json:"unverified"`
+	Sensitive  int `json:"sensitive"` // hits on adult, dating, medical or political sites; hidden from account lists unless verified
 }

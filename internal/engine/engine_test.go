@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/sudosoc/argus/internal/history"
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/insights"
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
@@ -728,5 +730,278 @@ func TestWeakSeed(t *testing.T) {
 		if got := weakSeed(c.t); got != c.want {
 			t.Errorf("weakSeed(%+v) = %v, want %v", c.t, got, c.want)
 		}
+	}
+}
+
+func TestHandleDomain(t *testing.T) {
+	tg := models.Target{Username: "sudosoc", Alias: "seif.s"}
+	for d, want := range map[string]bool{
+		"sudosoc.com": true, "www.sudosoc.com": true, "sudosoc.co.uk": true, "sudosoc-labs.io": true, "mail.sudosoc.com": true,
+		"gmail.com": false, "example.org": false, "soc.com": false, "sudo.com": false, "notsudosoc.com": true, "seif.com": false, "x": false,
+	} {
+		if got := handleDomain(d, tg); got != want {
+			t.Errorf("handleDomain(%q) = %v, want %v", d, got, want)
+		}
+	}
+	if handleDomain("abc.com", models.Target{Username: "abc"}) {
+		t.Error("a 3-letter handle is too short to tie a domain to it")
+	}
+}
+
+// P4: ceo@sudosoc.com was found (not confirmed) next to several candidates, and the domain sudosoc.com was never checked
+// because nothing is followed while the candidates are ambiguous. A domain named after the handle is followed as a lead; the
+// people-derived leads stay held back and are offered.
+func TestHandleNamedDomainIsFollowedAsALeadWhileAmbiguous(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	mk := func(src, name, email string, strong bool) models.Finding {
+		d := map[string]string{"handle": "sudosoc", "public email": email, "name": name}
+		return models.Finding{Source: src, Category: "profile", Status: models.StatusFound, Confidence: 0.9, Details: d,
+			Entities: []models.Entity{{Type: models.EntEmail, Value: email, Strong: strong}}}
+	}
+	dom := &fake{name: "domain", can: func(t models.Target) bool { return t.Domain != "" },
+		run: func(t models.Target, emit func(models.Finding)) {
+			emit(models.Finding{Source: "WHOIS / RDAP", Category: "domain", Status: models.StatusFound, Confidence: 0.9, Details: map[string]string{"domain": t.Domain}})
+		}}
+	foot := &fake{name: "footprint", can: func(t models.Target) bool { return t.Email != "" }}
+	e := New(Config{Pivot: true}, c)
+	e.Register(&fake{name: "profiles", can: func(t models.Target) bool { return t.Username != "" },
+		run: func(_ models.Target, emit func(models.Finding)) {
+			emit(mk("GitHub profile", "Seif Alsayed", "ceo@sudosoc.com", false)) // not confirmed, but its domain is the handle
+			emit(mk("npm maintainer", "Sam Other", "sam@other.example", true))
+			emit(mk("Docker Hub profile", "Pat Third", "pat@third.example", true))
+		}})
+	e.Register(dom)
+	e.Register(foot)
+	rep, err := e.Run(context.Background(), models.Target{Username: "sudosoc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dom.seen) != 1 || dom.seen[0].Domain != "sudosoc.com" {
+		t.Fatalf("the domain named after the handle must be checked once: %+v", dom.seen)
+	}
+	if len(foot.seen) != 0 {
+		t.Fatalf("e-mails of ambiguous candidates must not be followed: %+v", foot.seen)
+	}
+	var labelled bool
+	for _, f := range rep.Findings {
+		if f.Source == "WHOIS / RDAP" && strings.Contains(f.Details["lead"], "named after the handle") && f.Via == "domain:sudosoc.com" {
+			labelled = true
+		}
+	}
+	if !labelled {
+		t.Error("what the lead produced must be labelled as a lead")
+	}
+	var offered bool
+	for _, s := range rep.Skipped {
+		offered = offered || (strings.HasPrefix(s, "pivot: offered") && strings.Contains(s, "sam@other.example"))
+	}
+	if !offered {
+		t.Errorf("the held-back leads are offered to the operator: %v", rep.Skipped)
+	}
+}
+
+// activityFinding builds an activity finding the way the collector does, from the days and hours it covers.
+func activityFinding(days int, hours []int, last time.Time) models.Finding {
+	var h [24]int
+	var wk [168]int
+	n := 0
+	for d := 0; d < days; d++ {
+		day := last.AddDate(0, 0, -d)
+		for _, hr := range hours {
+			h[hr]++
+			wk[((int(day.Weekday())+6)%7)*24+hr]++
+			n++
+		}
+	}
+	join := func(v []int) string {
+		s := make([]string, len(v))
+		for i, x := range v {
+			s[i] = strconv.Itoa(x)
+		}
+		return strings.Join(s, ",")
+	}
+	return models.Finding{Module: "activity", Source: "GitHub activity hours", Category: "activity", Status: models.StatusFound, Confidence: 0.5, Details: map[string]string{
+		"handle": "bob", "source": "GitHub", "events": strconv.Itoa(n), "hours_utc": join(h[:]), "week_utc": join(wk[:]),
+		"first event": last.AddDate(0, 0, -(days - 1)).Format("2006-01-02"), "last event": last.Format("2006-01-02"), "active days": strconv.Itoa(days)}}
+}
+
+// P5: a week of dense activity gave "UTC-10:00" and "silent at weekends". Neither may be claimed from it.
+func TestShortActivityWindowGivesNoTimezone(t *testing.T) {
+	last := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	rep := &models.Report{Target: models.Target{Username: "bob"}, Findings: []models.Finding{activityFinding(7, []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}, last)}}
+	(&Engine{}).locationStage(context.Background(), rep)
+	if rep.Geo == nil || rep.Geo.TZ != nil {
+		t.Fatalf("no timezone from 7 days: %+v", rep.Geo)
+	}
+	if !strings.Contains(rep.Geo.TZNote, "not enough data") || !strings.Contains(rep.Geo.TZNote, "77 public events on 7 days") {
+		t.Errorf("the note states the sample: %q", rep.Geo.TZNote)
+	}
+}
+
+func TestLongActivityWindowGivesTheRightOffsetAndAHonestSchedule(t *testing.T) {
+	last := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	// awake 08:00-22:00 in Egypt (UTC+2) = 06:00-20:00 UTC, every day for 70 days
+	var hrs []int
+	for h := 6; h <= 20; h++ {
+		hrs = append(hrs, h)
+	}
+	rep := &models.Report{Target: models.Target{Username: "bob"}, Findings: []models.Finding{activityFinding(70, hrs, last)}}
+	(&Engine{}).locationStage(context.Background(), rep)
+	tz := rep.Geo.TZ
+	if tz == nil || tz.Label != "UTC+02:00" {
+		t.Fatalf("UTC+2 expected: %+v", rep.Geo)
+	}
+	if tz.SpanDays != 70 || tz.ActiveDays != 70 || tz.Events != 70*15 || tz.Confidence <= 0 || tz.Confidence > 0.8 {
+		t.Errorf("the estimate carries its sample: %+v", tz)
+	}
+	var s *models.Schedule
+	if p := insights.Build(rep).Persona; p != nil {
+		s = p.Schedule
+	}
+	if s == nil || strings.Contains(s.Pattern, "not judged") {
+		t.Fatalf("70 days is enough for a weekday pattern: %+v", s)
+	}
+}
+
+func TestOneAccountOnOneSiteIsCountedOnce(t *testing.T) {
+	mk := func(name string, st models.Status, conf float64) models.Finding {
+		return models.Finding{Module: "social", Source: name, Category: "social", Status: st, Confidence: conf,
+			URL: "https://peoople.app/en/" + strings.ToLower(strings.Trim(name[strings.Index(name, "(")+1:], ")")) + "/sudosoc/", Details: map[string]string{"username": "sudosoc"}}
+	}
+	rep := &models.Report{Findings: []models.Finding{
+		mk("Peoople (Star)", models.StatusUncertain, 0.3), mk("Peoople (Unicorn)", models.StatusFound, 0.6),
+		mk("Peoople (Influencer)", models.StatusUncertain, 0.3), mk("Peoople (Creator)", models.StatusUncertain, 0.3),
+		{Module: "social", Source: "GitHub", Status: models.StatusFound, URL: "https://github.com/sudosoc", Details: map[string]string{"username": "sudosoc"}},
+	}}
+	dedupeSiteFamilies(rep)
+	if len(rep.Findings) != 2 {
+		t.Fatalf("one Peoople profile and GitHub expected, got %d: %+v", len(rep.Findings), rep.Findings)
+	}
+	p := rep.Findings[0]
+	if p.Source != "Peoople (Unicorn)" || !strings.Contains(p.Details["same profile as"], "Peoople (Star)") {
+		t.Errorf("the best definition stays and names the others: %+v", p)
+	}
+	if len(rep.Hits()) != 2 {
+		t.Errorf("every count sees the profile once: %d", len(rep.Hits()))
+	}
+}
+
+// A domain lead whose collector was not chosen (goal "identify" has no domain collector, and the web UI always sends an
+// explicit list) used to vanish without a trace. It is now offered, with the reason and the collector that would follow it.
+func TestLeadWithAnUnchosenCollectorIsOfferedNotLost(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	dom := &fake{name: "domain", can: func(t models.Target) bool { return t.Domain != "" }}
+	e := New(Config{Pivot: true, Modules: []string{"profiles"}}, c)
+	e.Register(&fake{name: "profiles", can: func(t models.Target) bool { return t.Username != "" },
+		run: func(_ models.Target, emit func(models.Finding)) {
+			emit(models.Finding{Source: "GitHub profile", Category: "profile", Status: models.StatusFound, Confidence: 0.9,
+				Details:  map[string]string{"handle": "sudosoc", "public email": "ceo@sudosoc.com", "name": "Seif Alsayed"},
+				Entities: []models.Entity{{Type: models.EntEmail, Value: "ceo@sudosoc.com", Strong: false}}})
+		}})
+	e.Register(dom)
+	rep, err := e.Run(context.Background(), models.Target{Username: "sudosoc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dom.seen) != 0 {
+		t.Fatal("a collector the operator did not choose must not run")
+	}
+	var found bool
+	for _, o := range rep.Offers {
+		if o.Type == "domain" && o.Value == "sudosoc.com" && o.Collector == "domain" && strings.Contains(o.Why, "not chosen") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("the handle-named domain must be offered with its reason: %+v", rep.Offers)
+	}
+}
+
+// A collector that states why it found nothing keeps that finding in the report; plain not-found results are dropped.
+func TestWhyNotFindingIsKept(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{}, c)
+	e.Register(&fake{name: "devtrace", can: func(models.Target) bool { return true },
+		run: func(_ models.Target, emit func(models.Finding)) {
+			emit(models.Finding{Source: "plain", Status: models.StatusNotFound})
+			emit(models.Finding{Source: "GitHub commit time zone", Status: models.StatusNotFound, Details: map[string]string{"why not": "no pushes"}})
+		}})
+	rep, err := e.Run(context.Background(), models.Target{Username: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	for _, f := range rep.Findings {
+		if f.Source == "plain" {
+			t.Error("a plain not_found finding was kept")
+		}
+		if f.Details["why not"] != "" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("the reasoned finding was not kept (%d)", n)
+	}
+}
+
+// poolFake is a module that works through the shared worker pool.
+type poolFake struct {
+	name string
+	run  func(ctx context.Context, d scanner.Deps, emit func(models.Finding))
+}
+
+func (p *poolFake) Name() string              { return p.name }
+func (p *poolFake) Description() string       { return "pool " + p.name }
+func (p *poolFake) CanRun(models.Target) bool { return true }
+func (p *poolFake) Scan(ctx context.Context, _ models.Target, d scanner.Deps, emit func(models.Finding)) error {
+	p.run(ctx, d, emit)
+	return nil
+}
+
+// A collector with thousands of tasks (the username scan) must not keep another collector's single task waiting behind its queue.
+func TestACollectorWithManyTasksDoesNotStarveAnother(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{Workers: 4, QueueSize: 400}, c)
+	e.Register(&poolFake{name: "flood", run: func(ctx context.Context, d scanner.Deps, emit func(models.Finding)) {
+		var wg sync.WaitGroup
+		for i := 0; i < 800; i++ {
+			wg.Add(1)
+			if err := d.Pool.Submit(ctx, func() { defer wg.Done(); time.Sleep(4 * time.Millisecond) }); err != nil {
+				wg.Done()
+			}
+		}
+		wg.Wait()
+		emit(models.Finding{Source: "flood", Status: models.StatusNotFound})
+	}})
+	e.Register(&poolFake{name: "quick", run: func(ctx context.Context, d scanner.Deps, emit func(models.Finding)) {
+		time.Sleep(100 * time.Millisecond) // the flood has filled its queue by now
+		done := make(chan struct{})
+		_ = d.Pool.Submit(ctx, func() { close(done) })
+		<-done
+		emit(models.Finding{Source: "quick", Status: models.StatusNotFound})
+	}})
+	var mu sync.Mutex
+	var quickTook, floodTook time.Duration
+	e.OnModule = func(l ModuleLive) {
+		if l.State != "done" {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		switch l.Name {
+		case "quick":
+			quickTook = l.Ended.Sub(l.Started)
+		case "flood":
+			floodTook = l.Ended.Sub(l.Started)
+		}
+	}
+	if _, err := e.Run(context.Background(), models.Target{Username: "someone"}); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	// behind a FIFO queue of 400 the quick collector would wait about 400 x 4ms / 4 workers = 400ms after its own 100ms sleep
+	if quickTook > 350*time.Millisecond || floodTook < 600*time.Millisecond {
+		t.Errorf("quick took %s, flood took %s", quickTook, floodTook)
 	}
 }

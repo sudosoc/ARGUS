@@ -16,6 +16,7 @@ import (
 	"github.com/sudosoc/argus/internal/extract"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/util"
 )
 
@@ -92,7 +93,7 @@ var notFoundTitle = regexp.MustCompile(`(?i)(not found|doesn.t exist|does not ex
 
 // pageFor fetches a profile page and rejects the soft-404 patterns sites use
 // for names that do not exist (redirect to the home page, generic titles).
-func pageFor(ctx context.Context, c *httpx.Client, link, user string) (string, extract.Meta, string, bool) {
+func pageFor(ctx context.Context, c *httpx.Client, link, user, site string) (string, extract.Meta, string, bool) {
 	resp, err := c.Do(ctx, httpx.Request{URL: link, Timeout: 20 * time.Second, MaxBody: 2 << 20,
 		Headers: map[string]string{"Accept-Language": "en-US,en;q=0.9"}})
 	if err != nil || resp.StatusCode != 200 {
@@ -102,6 +103,11 @@ func pageFor(ctx context.Context, c *httpx.Client, link, user string) (string, e
 	meta := extract.ParseMeta(body)
 	title := util.FirstNonEmpty(meta.OGTitle, meta.Title)
 	if title == "" || notFoundTitle.MatchString(title) {
+		return "", meta, "", false
+	}
+	// sign-up, log-in, landing, parked and "no such account" pages answer 200 with the handle echoed in the address:
+	// nothing read from them may become a name, a picture or an account
+	if pagecheck.Page(body, site) != pagecheck.OK {
 		return "", meta, "", false
 	}
 	// a real profile page mentions the handle; a generic landing page does not
@@ -136,7 +142,7 @@ func cleanTitle(t, site string) string {
 
 func ogProfile(ctx context.Context, c *httpx.Client, s ogSite, user string, emit func(models.Finding)) {
 	link := fmt.Sprintf(s.tmpl, esc(user))
-	_, meta, final, ok := pageFor(ctx, c, link, user)
+	_, meta, final, ok := pageFor(ctx, c, link, user, s.name)
 	if !ok {
 		return
 	}
@@ -144,11 +150,11 @@ func ogProfile(ctx context.Context, c *httpx.Client, s ogSite, user string, emit
 	d := map[string]string{"area": s.area}
 	util.Put(d, "display name", name)
 	util.Put(d, "about", html.UnescapeString(util.FirstNonEmpty(meta.Description)))
-	if img := meta.OGImage; img != "" && !strings.Contains(strings.ToLower(img), "default") {
+	if img := meta.OGImage; img != "" && !pagecheck.Brand(img, final) {
 		util.Put(d, "avatar", img)
 	}
-	if strings.Contains(name, " ") && !strings.EqualFold(name, user) && len(name) < 60 {
-		util.Put(d, "name", name)
+	if n := pagecheck.NameFor(name, s.name, user); n != "" && strings.Contains(n, " ") && len(n) < 60 {
+		util.Put(d, "name", n)
 	}
 	var ents []models.Entity
 	if n := d["name"]; n != "" {
@@ -162,7 +168,7 @@ func ogProfile(ctx context.Context, c *httpx.Client, s ogSite, user string, emit
 func linkHubs(ctx context.Context, c *httpx.Client, user string, emit func(models.Finding)) {
 	for _, h := range hubSites {
 		link := fmt.Sprintf(h.tmpl, esc(user))
-		body, meta, final, ok := pageFor(ctx, c, link, user)
+		body, meta, final, ok := pageFor(ctx, c, link, user, h.name)
 		if !ok {
 			continue
 		}
@@ -196,11 +202,11 @@ func linkHubs(ctx context.Context, c *httpx.Client, user string, emit func(model
 		d := map[string]string{"hub": h.name, "area": "link hub"}
 		name := cleanTitle(util.FirstNonEmpty(meta.OGTitle, meta.Title), h.name)
 		util.Put(d, "display name", name)
-		if strings.Contains(name, " ") && len(name) < 60 {
-			util.Put(d, "name", name)
+		if n := pagecheck.NameFor(name, h.name); n != "" && strings.Contains(n, " ") && len(n) < 60 {
+			util.Put(d, "name", n)
 		}
 		util.Put(d, "about", html.UnescapeString(util.FirstNonEmpty(meta.Description)))
-		if img := meta.OGImage; img != "" {
+		if img := meta.OGImage; img != "" && !pagecheck.Brand(img, final) {
 			util.Put(d, "avatar", img)
 		}
 		util.Put(d, "linked accounts", strings.Join(accts, ", "))

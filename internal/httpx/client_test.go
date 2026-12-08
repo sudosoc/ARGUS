@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/sudosoc/argus/internal/netguard"
 )
 
 func TestParseProxies(t *testing.T) {
@@ -138,5 +140,26 @@ func TestDoContextCancelled(t *testing.T) {
 func TestNewRejectsBadProxy(t *testing.T) {
 	if _, err := New(Options{Proxies: []string{"gopher://x:1"}}); err == nil {
 		t.Fatal("expected error")
+	}
+}
+
+// PublicOnly refuses a loopback server at connect time; the ordinary path reaches it.
+func TestPublicOnlyBlocksPrivateAtDial(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) }))
+	defer srv.Close()
+	c, err := New(Options{Retries: 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := c.Do(context.Background(), Request{URL: srv.URL}); err != nil || string(r.Body) != "ok" {
+		t.Fatalf("plain request failed: %v", err)
+	}
+	if _, err := c.Do(context.Background(), Request{URL: srv.URL, PublicOnly: true}); err == nil {
+		t.Fatal("PublicOnly request to loopback must fail")
+	}
+	netguard.AllowPrivateForTests(true)
+	defer netguard.AllowPrivateForTests(false)
+	if _, err := c.Do(context.Background(), Request{URL: srv.URL, PublicOnly: true}); err != nil {
+		t.Fatalf("test hook should allow it: %v", err)
 	}
 }

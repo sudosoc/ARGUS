@@ -1,0 +1,8 @@
+[
+ {"module":"profilecard","source":"Facebook profile card","category":"profile","status":"found","confidence":0.55,"url":"https://www.facebook.com/rusudosoc",
+  "details":{"account":"rusudosoc","name":"RU SudoSoc","bio":"Rhodes University's Computer Science and Information Systems Society","followers":"920"},
+  "record":{"platform":"Facebook","url":"https://www.facebook.com/rusudosoc","name":"RU SudoSoc","name_kind":"title","self":true,"bio":"Rhodes University's Computer Science and Information Systems Society","usernames":["facebook:rusudosoc"]}},
+ {"module":"profilecard","source":"Mastodon profile card","category":"profile","status":"found","confidence":0.55,"url":"https://mastodon.example/@seif",
+  "details":{"account":"seif","name":"Seif Alsayed","bio":"Computer science student at Rhodes University","followers":"920"},
+  "record":{"platform":"Mastodon","url":"https://mastodon.example/@seif","name":"Seif Alsayed","name_kind":"profile","self":true,"bio":"Computer science student at Rhodes University","usernames":["mastodon:seif"]}}
+]

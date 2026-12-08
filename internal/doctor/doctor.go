@@ -51,6 +51,8 @@ var Tools = []Tool{
 	{"ffmpeg", []string{"ffmpeg"}, "uploaded videos: frames are taken and read with OCR; ffprobe reads their metadata", "apt install ffmpeg"},
 	{"easyocr", []string{"easyocr"}, "OCR fallback when tesseract is missing (pip install easyocr; downloads models on first use)", "pip install easyocr"},
 	{"spiderfoot", []string{"spiderfoot"}, "all-in-one OSINT framework; run passively and its events are imported", "apt install spiderfoot (Kali) or see github.com/smicallef/spiderfoot"},
+	{"blackbird", []string{"blackbird"}, "username search across many sites; JSON output is read as typed accounts (output shape from its README, not verified; set ARGUS_TOOL_BLACKBIRD_ARGS if your version differs)", "see github.com/p1ngul1n0/blackbird"},
+	{"social-analyzer", []string{"social-analyzer"}, "username search across many sites; JSON output is read as typed accounts (output shape from its README, not verified; set ARGUS_TOOL_SOCIAL_ANALYZER_ARGS if your version differs)", "npm i -g social-analyzer (or pip install social-analyzer)"},
 	{"h8mail", []string{"h8mail"}, "breach lookup for an e-mail: only source names and counts are shown, never credentials", "pip install h8mail (./install.sh does it in a private venv)"},
 	{"facebook-scraper", []string{"facebook-scraper"}, "public Facebook page posts without an API key; unmaintained since 2024, so often returns little (used by the syswrap module)", "./install.sh (or: python3 -m venv v && v/bin/pip install facebook-scraper lxml_html_clean)"},
 	{"instaloader", []string{"instaloader"}, "public Instagram profile and posts, read without signing in (opt-in postsinstagram collector); Instagram often refuses visitors", "./install.sh (or: python3 -m venv v && v/bin/pip install instaloader)"},

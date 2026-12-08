@@ -14,6 +14,7 @@ import (
 // writes differently in different places. It is used only to add a little to other evidence, never alone.
 type Style struct {
 	grams  map[[3]rune]float64 // character 3-gram frequencies (normalised to unit length)
+	order  [][3]rune           // the grams in a fixed order, so sums over them are the same on every run
 	words  map[string]float64  // function-word rates
 	punct  [6]float64          // ! ? , . … ; per 100 characters
 	avgLen float64             // average words per item
@@ -44,6 +45,7 @@ func StyleOf(texts []string) *Style {
 	counts := map[[3]rune]float64{}
 	for _, t := range texts {
 		low := strings.ToLower(t)
+		hasEmoji := false
 		for _, r := range t {
 			chars++
 			if unicode.IsLetter(r) {
@@ -67,9 +69,11 @@ func StyleOf(texts []string) *Style {
 				s.punct[5]++
 			}
 			if (r >= 0x1F300 && r <= 0x1FAFF) || (r >= 0x2600 && r <= 0x27BF) {
-				withEmoji++
-				break
+				hasEmoji = true // counted once per item; the rest of the text is still measured
 			}
+		}
+		if hasEmoji {
+			withEmoji++
 		}
 		rs := []rune(low)
 		for i := 0; i+3 <= len(rs); i++ {
@@ -110,6 +114,7 @@ func StyleOf(texts []string) *Style {
 	norm = math.Sqrt(norm)
 	for _, e := range top {
 		s.grams[e.k] = e.v / norm
+		s.order = append(s.order, e.k)
 	}
 	fw := map[string]float64{}
 	for _, w := range functionWords {
@@ -133,13 +138,13 @@ func Similarity(a, b *Style) float64 {
 		return 0
 	}
 	var dot float64
-	for k, v := range a.grams {
-		dot += v * b.grams[k]
+	for _, k := range a.order {
+		dot += a.grams[k] * b.grams[k]
 	}
 	// function-word profile: 1 - normalised L1 distance
 	var l1, tot float64
-	for w, x := range a.words {
-		y := b.words[w]
+	for _, w := range functionWords {
+		x, y := a.words[w], b.words[w]
 		l1 += math.Abs(x - y)
 		tot += x + y
 	}

@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
@@ -262,7 +263,7 @@ func Analyse(points []models.GeoPoint, given string, givenPlace *Place) *models.
 	if givenPlace != nil {
 		s.GivenFit = "differs"
 		for _, c := range s.Clusters {
-			if (givenPlace.Precision == "country" && givenPlace.CountryCode == c.CountryCode) ||
+			if (givenPlace.Precision == "country" && givenPlace.CountryCode != "" && givenPlace.CountryCode == c.CountryCode) ||
 				Haversine(givenPlace.Lat, givenPlace.Lon, c.Lat, c.Lon) < 150 {
 				s.GivenFit = "agrees"
 				break
@@ -340,13 +341,114 @@ func InferOffset(hours [24]int) (offset float64, confidence float64, ok bool) {
 	return off, conf, true
 }
 
+// OffsetRange is a time zone estimate as a range: the offset if the person sleeps around 03:30 local, and the offsets that fit a
+// later or earlier sleeper. One quiet window in UTC fits many time zones, because nobody can tell from the hours alone whether the
+// person sleeps at 23:00 or at 05:00 (programmers and shift workers often sleep from 04:00 to 12:00).
+type OffsetRange struct {
+	Offset     float64 // whole hours, assuming the quiet window is centred on 03:30 local
+	Lo, Hi     float64 // whole hours: offsets that fit a sleep centred anywhere from 02:00 to 08:00 local
+	Confidence float64 // in the central offset only; never above 0.5 because the sleep time is an assumption
+	QuietFrom  int     // UTC hour the quietest window starts
+	QuietTo    int     // UTC hour it ends
+}
+
+// Sleep centres (local hour) between which the range is computed.
+const (
+	sleepCentreEarly = 2.0
+	sleepCentreLate  = 8.0
+)
+
+// InferRange is InferOffset with the uncertainty of the sleep assumption made visible.
+func InferRange(hours [24]int) (OffsetRange, bool) {
+	off, conf, ok := InferOffset(hours)
+	if !ok {
+		return OffsetRange{}, false
+	}
+	centre := 3.5 - off // UTC hour at the middle of the quiet window (before rounding the offset)
+	norm := func(x float64) float64 {
+		for x < -12 {
+			x += 24
+		}
+		for x > 14 {
+			x -= 24
+		}
+		return x
+	}
+	lo := math.Floor(norm(sleepCentreEarly - centre))
+	hi := math.Ceil(norm(sleepCentreLate - centre))
+	if lo > hi { // the range wraps the date line: keep the central estimate alone
+		lo, hi = off, off
+	}
+	start := int(math.Round(centre-3.5+24)) % 24
+	return OffsetRange{Offset: off, Lo: math.Min(lo, off), Hi: math.Max(hi, off), Confidence: math.Min(conf, 0.5),
+		QuietFrom: start, QuietTo: (start + 7) % 24}, true
+}
+
+// Label formats the range: "UTC+02:00" when it is a single offset, else "UTC-03:00 to UTC+02:00".
+func (r OffsetRange) Label() string {
+	if r.Lo == r.Hi {
+		return OffsetLabel(r.Lo)
+	}
+	return OffsetLabel(r.Lo) + " to " + OffsetLabel(r.Hi)
+}
+
+// Contains reports whether an offset (hours, may be fractional) is inside the range, give or take half an hour.
+func (r OffsetRange) Contains(off float64) bool { return off >= r.Lo-0.5 && off <= r.Hi+0.5 }
+
+// Regions lists the places whose offset lies in the range.
+func (r OffsetRange) Regions() []string {
+	var out []string
+	for o := int(r.Lo); o <= int(r.Hi); o++ {
+		out = append(out, offsetRegions[o]...)
+	}
+	return out
+}
+
+// Sample says how much activity an estimate rests on. A dense week is not a pattern: people sleep, work and rest in cycles
+// that need weeks to show, so every claim about hours or weekdays is made only from a sample that spans enough time.
+type Sample struct{ Events, ActiveDays, SpanDays int }
+
+// Minimum samples. They are deliberately strict: a wrong timezone or a wrong "works office hours" is worse than none.
+const (
+	MinTZEvents     = 80  // events behind a timezone estimate
+	MinTZActiveDays = 10  // distinct days with activity
+	MinTZSpanDays   = 21  // first to last event
+	MinWeekEvents   = 100 // events behind a weekday statement ("silent at weekends")
+	MinWeekSpanDays = 28  // four weekends
+)
+
+// TZReason is "" when the sample can support a timezone estimate, otherwise why it cannot.
+func (s Sample) TZReason() string {
+	if s.Events >= MinTZEvents && s.ActiveDays >= MinTZActiveDays && s.SpanDays >= MinTZSpanDays {
+		return ""
+	}
+	return fmt.Sprintf("not enough data: %d public events on %d days over %d days; a timezone needs at least %d events on %d days over %d days",
+		s.Events, s.ActiveDays, s.SpanDays, MinTZEvents, MinTZActiveDays, MinTZSpanDays)
+}
+
+// WeekReason is "" when the sample can support a statement about weekdays and weekends, otherwise why it cannot.
+func (s Sample) WeekReason() string {
+	if s.Events >= MinWeekEvents && s.SpanDays >= MinWeekSpanDays {
+		return ""
+	}
+	return fmt.Sprintf("not enough data for a weekday pattern: %d events over %d days; at least %d events over %d days are needed", s.Events, s.SpanDays, MinWeekEvents, MinWeekSpanDays)
+}
+
+// Scale lowers a confidence for a sample that is long enough but still short: full weight needs two months.
+func (s Sample) Scale() float64 { return math.Min(1, math.Max(0.3, float64(s.SpanDays)/60)) }
+
 // OffsetLabel formats +2 as "UTC+02:00".
 func OffsetLabel(off float64) string {
 	sign := "+"
 	if off < 0 {
 		sign, off = "-", -off
 	}
-	return fmt.Sprintf("UTC%s%02d:00", sign, int(off))
+	h := int(off)
+	m := int(math.Round((off - float64(h)) * 60))
+	if m == 60 {
+		h, m = h+1, 0
+	}
+	return fmt.Sprintf("UTC%s%02d:%02d", sign, h, m)
 }
 
 var offsetRegions = map[int][]string{
@@ -373,8 +475,19 @@ func PlacesInText(text string) []string {
 		p := strings.Trim(m[1], " ,.")
 		// drop trailing words that are clearly not part of a place
 		for _, stop := range []string{" And", " Where", " With", " Working", " Building", " Enthusiast", " Developer"} {
-			if i := strings.Index(p, stop); i > 0 {
-				p = p[:i]
+			// only a whole word ends the place: " And" must not cut "Saint Andrews" or "Cairo Andalusia"
+			for from := 0; from < len(p); {
+				i := strings.Index(p[from:], stop)
+				if i < 0 {
+					break
+				}
+				i += from
+				end := i + len(stop)
+				if i > 0 && (end == len(p) || !unicode.IsLetter(rune(p[end]))) {
+					p = p[:i]
+					break
+				}
+				from = i + 1
 			}
 		}
 		if k := strings.ToLower(p); len(p) >= 3 && !seen[k] {

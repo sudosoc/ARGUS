@@ -35,7 +35,7 @@
       const list = M.hits.filter(ARCHIVE);
       const ev = M.timeline.filter((e) => /archive|first|wayback|account created|joined|registered|created/i.test(e.event + " " + e.source));
       page.append(K.stats([[list.length, "archive findings", { lead: true }], [ev.length, "dated events"]]));
-      if (ev.length) page.append(K.panel("Dated traces", "clock", K.opts({ count: ev.length }), K.table([{ label: "Date", get: (e) => e.date }, { label: "Event", get: (e) => e.event }, { label: "Source", get: (e) => e.source }], [...ev].sort((a, b) => a.date.localeCompare(b.date)))));
+      if (ev.length) page.append(K.panel("Dated traces", "clock", K.opts({ count: ev.length }), K.table([{ label: "Date", get: (e) => e.date }, { label: "Event", get: (e) => e.event }, { label: "Source", get: (e) => e.source }], [...ev].sort((a, b) => a.date.localeCompare(b.date)), { onRow: (e) => UI.showCard({ kicker: "Dated trace · " + e.date, title: e.event, sub: e.source ? "From " + e.source : "", stats: [[e.date, "date"]], links: e.url ? [[e.url, "Open the source"]] : [], copy: e.event, json: e, noteKey: "trace:" + e.date + ":" + e.event }) })));
       page.append(K.findings("From the web archive", "clock", list, { empty: "No archive history. Give a domain or profile link: the Internet Archive is asked when each was first and last captured." }));
     } };
 
@@ -111,8 +111,9 @@
     count: (M) => M.pick({ mods: ["activity"] }).length,
     render(page, M) {
       const list = M.pick({ mods: ["activity"] });
-      page.append(K.stats([[list.length, "sources with enough events", { lead: true }], [list.reduce((a, f) => a + (+f.details.events || 0), 0), "public events read"], [M.tz ? M.tz.label : "—", "estimated time zone"]]));
+      page.append(K.stats([[list.length, "sources with enough events", { lead: true }], [list.reduce((a, f) => a + (+f.details.events || 0), 0), "public events read"], [M.tz ? (M.tz.wide && M.tz.range ? M.tz.range : M.tz.label) : "—", "estimated time zone"]]));
       page.append(K.hint("SUDOSOC ARGUS reads when public events happened, never what was written: no post text is collected."));
+      if (!M.tz && M.geo && M.geo.timezone_note) page.append(K.hint("No time zone was estimated. " + M.geo.timezone_note + "."));
       if (M.tz) { const h = UI.heatmap(M.tz); if (h) page.append(K.panel("When the subject is active", "clock", h)); const hc = UI.hoursChart(M.tz); if (hc) page.append(K.panel("Activity by hour", "pulse", hc)); }
       page.append(K.findings("Activity by source", "pulse", list, { empty: "No public activity read. Needs a username with public events (GitHub, Hacker News, Reddit, Wikipedia, Bluesky, Mastodon, Lichess…).", showModule: false }));
     } };

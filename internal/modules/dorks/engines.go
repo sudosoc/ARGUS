@@ -140,9 +140,11 @@ func (brave) searchURL(q string) string {
 }
 
 var (
-	braveLinkRe  = regexp.MustCompile(`<a href="(https?://[^"]+)"`)
-	braveTitleRe = regexp.MustCompile(`class="title[^"]*"[^>]*title="([^"]*)"`)
-	braveSnipRe  = regexp.MustCompile(`(?s)class="generic-snippet[^"]*"[^>]*>\s*<div class="content[^"]*"[^>]*>(.*?)</div>`)
+	// One result node = one anchor that holds its own title element. URL and title are read from the same anchor, never from
+	// different nodes of the block (a block can hold other links: checkout, sign-in, related searches).
+	braveAnchorRe = regexp.MustCompile(`(?s)<a\s[^>]*?href="(https?://[^"]+)"[^>]*>(.*?)</a>`)
+	braveTitleRe  = regexp.MustCompile(`class="title[^"]*"[^>]*title="([^"]*)"`)
+	braveSnipRe   = regexp.MustCompile(`(?s)class="generic-snippet[^"]*"[^>]*>\s*<div class="content[^"]*"[^>]*>(.*?)</div>`)
 )
 
 func (brave) parse(status int, body []byte) ([]result, error) {
@@ -162,13 +164,17 @@ func (brave) parse(status int, body []byte) ([]result, error) {
 		if i := strings.Index(b, `data-type=`); i >= 0 {
 			b = b[:i]
 		}
-		lm := braveLinkRe.FindStringSubmatch(b)
-		if lm == nil {
-			continue
+		var r result
+		got := false
+		for _, am := range braveAnchorRe.FindAllStringSubmatch(b, -1) {
+			if tm := braveTitleRe.FindStringSubmatch(am[2]); tm != nil {
+				r = result{URL: html.UnescapeString(am[1]), Title: cleanText(tm[1])}
+				got = true
+				break
+			}
 		}
-		r := result{URL: html.UnescapeString(lm[1])}
-		if tm := braveTitleRe.FindStringSubmatch(b); tm != nil {
-			r.Title = cleanText(tm[1])
+		if !got { // no anchor with a title of its own: not a result node
+			continue
 		}
 		if sm := braveSnipRe.FindStringSubmatch(b); sm != nil {
 			r.Snippet = cleanText(sm[1])

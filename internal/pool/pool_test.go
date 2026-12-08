@@ -84,3 +84,39 @@ func TestCloseIdempotentAndClampedArgs(t *testing.T) {
 	p.Close()
 	p.Close()
 }
+
+// One module with a long queue must not make another wait behind all of it.
+func TestLanesAreServedInTurn(t *testing.T) {
+	p := New(2, 50)
+	flood := p.Lane()
+	other := p.Lane()
+	var floodDone atomic.Int64
+	ctx := context.Background()
+	submitted := make(chan struct{})
+	go func() {
+		defer close(submitted)
+		for i := 0; i < 300; i++ {
+			_ = flood.Submit(ctx, func() { time.Sleep(3 * time.Millisecond); floodDone.Add(1) })
+		}
+	}()
+	for floodDone.Load() < 5 { // the flood is under way and its queue is full
+		time.Sleep(time.Millisecond)
+	}
+	var seen atomic.Int64
+	done := make(chan struct{})
+	_ = other.Submit(ctx, func() { seen.Store(floodDone.Load()); close(done) })
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the other lane never ran")
+	}
+	// behind a FIFO queue of 50 it would have waited for ~50 flood tasks; in turn it waits for about two
+	if got := seen.Load(); got > 25 {
+		t.Errorf("the other module waited for %d of the flood's tasks", got)
+	}
+	<-submitted
+	p.Close()
+	if floodDone.Load() != 300 {
+		t.Errorf("flood ran %d tasks", floodDone.Load())
+	}
+}

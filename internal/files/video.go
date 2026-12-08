@@ -60,7 +60,7 @@ func analyseVideo(ctx context.Context, a *Analysis, data []byte) {
 	cctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	pat := filepath.Join(dir, "f%03d.jpg")
-	cmd := exec.CommandContext(cctx, ffmpeg, "-nostdin", "-loglevel", "error", "-i", src, "-vf", "fps=1/"+strconv.FormatFloat(interval, 'f', 3, 64)+",scale='min(1280,iw)':-2",
+	cmd := exec.CommandContext(cctx, ffmpeg, "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file", "-i", src, "-vf", "fps=1/"+strconv.FormatFloat(interval, 'f', 3, 64)+",scale='min(1280,iw)':-2",
 		"-frames:v", strconv.Itoa(maxFrames), "-q:v", "3", pat)
 	var errb bytes.Buffer
 	cmd.Stderr = &errb
@@ -108,7 +108,7 @@ func firstLine(s string) string {
 func readProbe(ctx context.Context, probe, src string, a *Analysis) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(cctx, probe, "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", src).Output()
+	out, err := exec.CommandContext(cctx, probe, "-v", "quiet", "-protocol_whitelist", "file", "-print_format", "json", "-show_format", "-show_streams", src).Output()
 	if err != nil {
 		a.Notes = append(a.Notes, "ffprobe could not read the file")
 		return

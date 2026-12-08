@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/sudosoc/argus/internal/geo"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -198,7 +199,12 @@ func languages(texts []string) []models.Labelled {
 		}
 		out = append(out, models.Labelled{Label: k, Share: float64(int(share*100)) / 100, N: n})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].N > out[j].N })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].N != out[j].N {
+			return out[i].N > out[j].N
+		}
+		return out[i].Label < out[j].Label
+	})
 	return out
 }
 
@@ -307,7 +313,7 @@ func expertise(c *ctx) []models.Labelled {
 // ------------------------------------------------------------------- schedule
 
 func schedule(g *models.GeoSummary) *models.Schedule {
-	if g == nil || g.TZ == nil || g.TZ.Events < 20 {
+	if g == nil || g.TZ == nil || g.TZ.Events < geo.MinTZEvents {
 		return nil
 	}
 	tz := g.TZ
@@ -339,21 +345,36 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 			night += local[h]
 		}
 	}
-	weekend, all := 0, 0
+	// Weekdays are counted in the subject's own days: shifting by the offset can move an event to the next or previous day.
+	// No Saturday/Sunday weekend is assumed (it is Friday and Saturday in much of the Middle East, Sunday alone elsewhere): the
+	// two adjacent local days with the least activity are found from the data.
+	var perDay [7]int
+	all := 0
 	for d := 0; d < 7; d++ {
 		for h := 0; h < 24; h++ {
-			all += tz.Grid[d][h]
-			if d >= 5 {
-				weekend += tz.Grid[d][h]
-			}
+			n := tz.Grid[d][h]
+			all += n
+			perDay[((d+floorDiv(h+off, 24))%7+7)%7] += n
 		}
 	}
-	s := &models.Schedule{UTCOffset: tz.Offset, Zone: tz.Label, SleepFrom: best, SleepTo: (best + 6) % 24, PeakHour: peak, Events: tz.Events}
+	weekSample := geo.Sample{Events: tz.Events, ActiveDays: tz.ActiveDays, SpanDays: tz.SpanDays}
+	weekOK := weekSample.WeekReason() == ""
+	s := &models.Schedule{UTCOffset: tz.Offset, Zone: tz.Shown(), Wide: tz.Wide, ZoneRange: tz.Range, SleepFrom: best, SleepTo: (best + 6) % 24, PeakHour: peak, Events: tz.Events}
 	if tz.Events > 0 {
 		s.NightShare = float64(int(float64(night)/float64(tz.Events)*100)) / 100
 	}
-	if all > 0 {
-		s.WeekendShare = float64(int(float64(weekend)/float64(all)*100)) / 100
+	var quiet float64
+	if all > 0 && weekOK {
+		days := [7]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+		qi, qn := 0, 1<<30
+		for d := 0; d < 7; d++ {
+			if n := perDay[d] + perDay[(d+1)%7]; n < qn {
+				qi, qn = d, n
+			}
+		}
+		quiet = float64(qn) / float64(all)
+		s.QuietDays = days[qi] + " and " + days[(qi+1)%7]
+		s.QuietShare = float64(int(quiet*100)) / 100
 	}
 	var pat []string
 	switch {
@@ -365,10 +386,19 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 		pat = append(pat, "mostly active in the evening")
 	}
 	switch {
-	case all > 0 && s.WeekendShare >= 0.40:
-		pat = append(pat, "more active at weekends than on weekdays")
-	case all > 0 && s.WeekendShare <= 0.12:
-		pat = append(pat, "almost silent at weekends")
+	case !weekOK:
+		pat = append(pat, "weekday pattern not judged ("+weekSample.WeekReason()+")")
+	case quiet <= 0.12: // two even days would be 0.29 of the week
+		pat = append(pat, "almost silent on "+s.QuietDays+" (the days off are read from the data, not assumed)")
+	case quiet <= 0.20:
+		pat = append(pat, "quieter on "+s.QuietDays)
+	}
+	if tz.Range != "" && tz.Lo != tz.Hi {
+		if tz.Wide {
+			pat = append(pat, "time zone not known ("+tz.Range+"): hours are given in UTC, no local clock time is claimed")
+		} else {
+			pat = append(pat, "time zone uncertain ("+tz.Range+"): hours are shown for "+tz.Label)
+		}
 	}
 	if len(pat) == 0 {
 		pat = append(pat, "no strong daily pattern")
@@ -470,4 +500,13 @@ func firstNonEmpty(v ...string) string {
 		}
 	}
 	return ""
+}
+
+// floorDiv divides rounding towards minus infinity (day shifts when an offset is negative).
+func floorDiv(a, b int) int {
+	q := a / b
+	if (a%b != 0) && ((a < 0) != (b < 0)) {
+		q--
+	}
+	return q
 }

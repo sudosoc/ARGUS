@@ -77,8 +77,7 @@ func (s *Server) handleHypotheses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rep.Hypotheses = clean
-	id := sc.caseID
+	s.cases.update(sc.caseID, rep)
 	sc.mu.Unlock()
-	s.cases.update(id, rep)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

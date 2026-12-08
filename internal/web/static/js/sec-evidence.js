@@ -9,12 +9,73 @@
   const K = UI.kit;
   const lc = (s) => String(s || "").toLowerCase();
 
+
+  /** One collector: what it checked and found, how long it took, what failed, what it printed. */
+  UI.showCollector = function showCollector(name) {
+    const M = UI.M ? UI.M() : null, rep = (UI.S && UI.S.report) || {};
+    const runs = (rep.modules || []).filter((m) => m.name === name);
+    const fails = (rep.failures || []).filter((f) => f.module === name);
+    const fs = (UI.S ? UI.S.findings : []).filter((f) => f.module === name);
+    const tools = (rep.tool_runs || []).filter((t) => t.tool === name || (t.tool || "").startsWith(name));
+    const sum = (k) => runs.reduce((a, r) => a + (r[k] || 0), 0);
+    const skipped = (rep.skipped || []).find((x) => x.split(": ")[0] === name);
+    const causes = {};
+    for (const f of fails) causes[f.cause || "other"] = (causes[f.cause || "other"] || 0) + 1;
+    UI.showRecord({
+      title: name, kicker: "collector",
+      nums: [[sum("checked"), "checks", { lead: true }], [sum("found"), "hits"], [sum("errors"), "errors", { warn: sum("errors") > 0 }], [fs.length, "findings"], [sum("duration_ms") ? UI.dur(sum("duration_ms")) : "—", "time"]],
+      rows: { collector: name, "needs": UI.MODULE_NEEDS && UI.MODULE_NEEDS[name], reliability: (UI.RELIABILITY[name] || [])[0], why: (UI.RELIABILITY[name] || [])[1], "did not run": skipped ? skipped.split(": ").slice(1).join(": ") : "", "error causes": Object.entries(causes).map(([k, v]) => k.replace(/_/g, " ") + " " + v).join(" · ") },
+      sections: [["Runs", runs.length ? UI.kit.table([{ label: "Followed lead", get: (r) => r.via || "main search" }, { label: "Checked", cls: "r", get: (r) => r.checked }, { label: "Found", cls: "r", get: (r) => r.found }, { label: "Errors", cls: "r", get: (r) => r.errors }, { label: "Time", cls: "r", get: (r) => (r.duration_ms / 1000).toFixed(1) + "s" }, { label: "Error", get: (r) => r.error || "" }], runs, { tools: false }) : null],
+        ["Checks that gave no answer", fails.length ? UI.kit.table([{ label: "Source", get: (f) => f.source }, { label: "Cause", get: (f) => (f.cause || "other").replace(/_/g, " ") }, { label: "Error", get: (f) => f.error }], fails, { onRow: UI.showFailure, page: 25, tools: false }) : null],
+        ["Findings", fs.length ? UI.findingChips(fs, 30) : null],
+        ["Raw tool output", tools.length ? UI.kit.table([{ label: "Tool", get: (t) => t.tool }, { label: "Command", get: (t) => t.command || "" }, { label: "Bytes", cls: "r", get: (t) => t.bytes || (t.output || "").length }], tools, { onRow: UI.showToolRun, tools: false }) : null]],
+      noteKey: "collector:" + name, raw: { runs, skipped: skipped || null },
+    });
+  };
+  UI.showFailure = function showFailure(f) {
+    const same = ((UI.S && UI.S.report && UI.S.report.failures) || []).filter((x) => x !== f && x.module === f.module && (x.cause || "") === (f.cause || ""));
+    UI.showRecord({
+      title: f.source || f.module, kicker: "coverage gap · " + (f.cause || "other").replace(/_/g, " "), copy: f.error,
+      badge: el("span", { class: "tag " + (["bot_check", "sign_in", "forbidden"].includes(f.cause) ? "mod" : "bad"), text: (f.cause || "other").replace(/_/g, " ") }),
+      nums: [[same.length + 1, "checks with this cause in this collector"]],
+      rows: { collector: f.module, source: f.source, error: f.error, cause: f.cause, detail: f.detail, "address asked": f.url, "found by following": f.via },
+      links: [{ label: "Open it by hand", url: f.url, why: "the check could not read it automatically; absence of a result is not evidence" }],
+      noteKey: "gap:" + f.module + "|" + f.source, raw: f,
+    });
+  };
+  UI.showToolRun = function showToolRun(t) {
+    UI.showRecord({
+      title: t.tool, kicker: "raw tool output", copy: t.output || "",
+      nums: [[UI.n(t.bytes || (t.output || "").length), "bytes", { lead: true }], [t.duration_ms ? (t.duration_ms / 1000).toFixed(1) + "s" : "—", "run time"], [t.truncated ? "yes" : "no", "capture limit reached", { warn: !!t.truncated }]],
+      rows: { tool: t.tool, command: t.command, "found by following": t.via, error: t.error },
+      sections: [["Output", el("pre", { class: "rawout mono", text: t.output || "(no output)" })], ["stderr", t.stderr ? el("pre", { class: "rawout mono", text: t.stderr }) : null]],
+      noteKey: "toolrun:" + t.tool,
+    });
+  };
+
+  // -------------------------------------------------------------- pages read
+  const accessTally = (list) => { const n = {}; for (const e of list) n[e.access || "unknown"] = (n[e.access || "unknown"] || 0) + 1; return n; };
+  const pages = { id: "pages", label: "Pages read", icon: "network", group: "Evidence", count: (M) => (M.rep.evidence || []).length,
+    render(page, M) {
+      const list = M.rep.evidence || [];
+      if (!list.length) { page.append(K.empty("network", "No pages recorded", "Every public page ARGUS reads is recorded here with the time, the answer and a fingerprint of what came back.", "run an investigation that reads web pages (a username, a domain).")); return; }
+      const tally = accessTally(list), bad = list.filter((e) => e.access !== "ok").length;
+      page.append(K.stats([[list.length, "pages and API answers", { lead: true }], [tally.ok || 0, "read normally"], [bad, "refused or failed", { warn: bad > 0 }], [new Set(list.map((e) => UI.host(e.url))).size, "sites"], [list.filter((e) => e.cached).length, "from cache"], [UI.n(list.reduce((a, e) => a + (e.bytes || 0), 0)), "bytes read"]]));
+      page.append(K.hint("The proof of what was read: the address, the moment, how the site answered and the SHA-256 of the body. A finding that cites one of these can be checked against the same page later."));
+      page.append(K.panel("How the sites answered", "pulse", K.bars(Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k.replace(/_/g, " "), n]))));
+      page.append(K.panel("Every page", "list", K.opts({ count: list.length }), K.table([
+        { label: "ID", get: (e) => e.id }, { label: "Kind", get: (e) => e.kind }, { label: "Access", get: (e) => (e.access || "").replace(/_/g, " ") }, { label: "Status", cls: "r", get: (e) => e.status || "" },
+        { label: "Address", get: (e) => e.url }, { label: "Ended at", get: (e) => (e.final && e.final !== e.url ? e.final : "") }, { label: "Read at (UTC)", get: (e) => String(e.fetched_at || "").replace("T", " ").slice(0, 19) },
+        { label: "Bytes", cls: "r", get: (e) => e.bytes || "" }, { label: "SHA-256", get: (e) => (e.sha256 ? e.sha256.slice(0, 12) + "…" : "") }, { label: "Cached", get: (e) => (e.cached ? "yes" : "") },
+        { label: "Collector", get: (e) => e.module || "" }, { label: "Note", get: (e) => e.note || "" }], list, { onRow: UI.showEvidence, name: "pages-read" })));
+    } };
+
   // -------------------------------------------------------------- evidence
   const registry = { id: "registry", label: "Source registry", icon: "layers", group: "Evidence", count: (M) => regRows(M).length,
     render(page, M) {
       const rows = regRows(M);
       page.append(K.stats([[rows.length, "sources", { lead: true }], [new Set(rows.map((r) => r.module)).size, "collectors"], [new Set(rows.map((r) => r.host).filter(Boolean)).size, "distinct sites"]]));
-      page.append(K.panel("Every source that produced evidence", "layers", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (r) => r.module }, { label: "Source", get: (r) => r.source }, { label: "Results", cls: "r", get: (r) => r.n }, { label: "Best confidence", get: (r) => K.conf(r.conf) }, { label: "Site", get: (r) => r.host }], rows, { onRow: (r) => UI.gotoFindings({ mods: [r.module], q: r.source }), empty: "No sources yet." })));
+      page.append(K.panel("Every source that produced evidence", "layers", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (r) => r.module }, { label: "Source", get: (r) => r.source }, { label: "Results", cls: "r", get: (r) => r.n }, { label: "Best confidence", get: (r) => K.conf(r.conf) }, { label: "Site", get: (r) => r.host }], rows, { onRow: (r) => { const fs = M.hits.filter((f) => f.module === r.module && f.source === r.source); UI.showRecord({ title: r.source, kicker: "source · " + r.module, nums: [[r.n, "results", { lead: true }], [Math.round(r.conf * 100) + "%", "best confidence"]], rows: { collector: r.module, source: r.source, site: r.host, reliability: (UI.RELIABILITY[r.module] || [])[0], why: (UI.RELIABILITY[r.module] || [])[1] }, sections: [["Results", UI.findingChips(fs, 60)]], noteKey: "source:" + r.module + "|" + r.source }); }, empty: "No sources yet." })));
     } };
   function regRows(M) {
     const m = new Map();
@@ -75,7 +136,7 @@
       const rows = M.modStats().filter((s) => s.first);
       const r = M.rep;
       page.append(K.stats([[r.started_at ? K.dt(Date.parse(r.started_at)) : K.dt(M.S.created), "started"], [r.finished_at ? K.dt(Date.parse(r.finished_at)) : "running…", "finished"], [rows.length, "collectors with results"]]));
-      page.append(K.panel("When each collector produced its evidence", "clock", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (s) => s.name }, { label: "First result", get: (s) => K.dt(s.first) }, { label: "Last result", get: (s) => K.dt(s.last) }, { label: "Run time", cls: "r", get: (s) => (s.ms ? UI.dur(s.ms) : "") }], rows)));
+      page.append(K.panel("When each collector produced its evidence", "clock", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (s) => s.name }, { label: "First result", get: (s) => K.dt(s.first) }, { label: "Last result", get: (s) => K.dt(s.last) }, { label: "Run time", cls: "r", get: (s) => (s.ms ? UI.dur(s.ms) : "") }], rows, { onRow: (s) => UI.showCollector(s.name) })));
       page.append(K.hint("All times are UTC. Evidence reflects the public state of each source at that moment; pages and profiles change."));
     } };
 
@@ -129,19 +190,37 @@
   UI.evidenceHash = async (f) => { if (!hashCache.has(f)) hashCache.set(f, await sha(canon(f))); return hashCache.get(f); };
 
   // ------------------------------------------------------------ coverage
-  const coverage = { id: "coverage", label: "Collection coverage", icon: "shield", group: "Coverage & integrity", legacy: "coverage", always: true, count: (M) => M.failures.length };
+  const coverage = { id: "coverage", label: "Collection coverage", icon: "shield", group: "Coverage & integrity", always: true, count: (M) => M.failures.length,
+    render(page) { const root = el("div", { class: "cov-root" }); page.append(root); UI.views.coverage(root); } };
 
   const sources = { id: "sources", label: "Source coverage", icon: "server", group: "Coverage & integrity", always: true,
     render(page, M) {
       const ran = new Map(M.modules.map((m) => [m.name, m]));
       const skipped = new Map((M.rep.skipped || []).map((s) => { const [n, ...r] = s.split(": "); return [n, r.join(": ")]; }));
       const names = (UI.info ? UI.info.modules.map((m) => m.name) : []).sort((a, b) => UI.modRank(a) - UI.modRank(b));
-      const rows = names.map((n) => { const r = ran.get(n), live = M.S.mod.get(n); return { n, needs: UI.MODULE_NEEDS[n] || "any input", status: r || live ? "ran" : skipped.has(n) ? skipped.get(n) : M.done ? "not run" : "waiting", checked: r ? r.checked : live ? live.n : 0, found: r ? r.found : live ? live.hit : 0, err: r ? r.errors : live ? live.err : 0 }; });
-      const ranN = rows.filter((r) => r.status === "ran").length;
+      const BLOCKED = new Set(["bot_check", "sign_in", "forbidden", "rate_limited"]);
+      const causeOf = (f) => f.cause || "other";
+      const rows = names.map((n) => {
+        const r = ran.get(n), live = M.S.mod.get(n);
+        const checked = r ? r.checked : live ? live.n : 0, found = r ? r.found : live ? live.hit : 0, err = r ? r.errors : live ? live.err : 0;
+        const fails = M.failures.filter((f) => f.module === n);
+        const causes = new Map();
+        for (const f of fails) causes.set(causeOf(f), (causes.get(causeOf(f)) || 0) + 1);
+        const top = [...causes.entries()].sort((a, b) => b[1] - a[1])[0];
+        const keyless = M.hits.some((f) => f.module === n && /API key|switched off/.test((f.details || {}).skipped || ""));
+        let status, cause = "";
+        if (keyless) status = "needs key";
+        else if (!(r || live)) { status = M.done ? "not selected" : "waiting"; cause = skipped.get(n) || ""; }
+        else if (top && BLOCKED.has(top[0]) && top[1] >= Math.max(1, Math.floor(fails.length / 2))) { status = "blocked"; cause = top[0].replace(/_/g, " ") + " (" + top[1] + ")"; }
+        else if (err > 0 && checked > 0 && err >= checked && found === 0) { status = "failed"; cause = top ? top[0].replace(/_/g, " ") + " (" + top[1] + ")" : "see Collection coverage"; }
+        else { status = "ok"; if (err > 0 && top) cause = err + " checks failed, mostly " + top[0].replace(/_/g, " "); }
+        return { n, needs: UI.MODULE_NEEDS[n] || "any input", status, cause, checked, found, err };
+      });
+      const ranN = rows.filter((r) => ["ok", "blocked", "failed"].includes(r.status)).length;
       const health = UI.btn("Check which public services are reachable now", { cls: "sm", icon: "pulse" });
       health.addEventListener("click", () => UI.showHealth());
-      page.append(K.stats([[ranN + " / " + names.length, "collectors ran", { lead: true }], [rows.filter((r) => r.err > 0).length, "with errors", { warn: rows.some((r) => r.err > 0) }], [rows.filter((r) => r.status !== "ran").length, "did not run"]]));
-      page.append(K.panel("Every collector", "server", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (r) => r.n }, { label: "Needs", get: (r) => r.needs }, { label: "State", get: (r) => r.status }, { label: "Checks", cls: "r", get: (r) => UI.n(r.checked) }, { label: "Hits", cls: "r", get: (r) => UI.n(r.found) }, { label: "Errors", cls: "r", get: (r) => (r.err ? UI.n(r.err) : "") }], rows), health));
+      page.append(K.stats([[ranN + " / " + names.length, "collectors ran", { lead: true }], [rows.filter((r) => r.err > 0).length, "with errors", { warn: rows.some((r) => r.err > 0) }], [rows.filter((r) => !["ok", "blocked", "failed"].includes(r.status)).length, "did not run"]]));
+      page.append(K.panel("Every collector", "server", K.opts({ count: rows.length }), K.table([{ label: "Collector", get: (r) => r.n }, { label: "Needs", get: (r) => r.needs }, { label: "State", get: (r) => r.status }, { label: "Cause", get: (r) => r.cause }, { label: "Checks", cls: "r", get: (r) => UI.n(r.checked) }, { label: "Hits", cls: "r", get: (r) => UI.n(r.found) }, { label: "Errors", cls: "r", get: (r) => (r.err ? UI.n(r.err) : "") }], rows, { onRow: (r) => UI.showCollector(r.n), name: "srccov" }), health));
     } };
 
   const missing = { id: "missing", label: "Missing data", icon: "uncertain", group: "Coverage & integrity", always: true,
@@ -164,7 +243,7 @@
       const missingN = items.filter((i) => !i[1]).length;
       page.append(K.stats([[items.length - missingN + " / " + items.length, "attributes covered", { lead: true }], [missingN, "missing", { warn: missingN > 0 }], [(M.rep.skipped || []).length, "collectors skipped"], [M.leads.length, "manual leads"]]));
       page.append(K.panel("What the investigation did not find", "uncertain", K.table([{ label: "Attribute", get: (i) => i[0] }, { label: "Found", get: (i) => (i[1] ? "yes" : "no") }, { label: "How to fill it", get: (i) => (i[1] ? "" : i[2]) }], items)));
-      if ((M.rep.skipped || []).length) page.append(K.panel("Collectors that did not run", "server", K.table([{ label: "Collector", get: (s) => s.split(": ")[0] }, { label: "Reason", get: (s) => s.split(": ").slice(1).join(": ") }], M.rep.skipped)));
+      if ((M.rep.skipped || []).length) page.append(K.panel("Collectors that did not run", "server", K.table([{ label: "Collector", get: (s) => s.split(": ")[0] }, { label: "Reason", get: (s) => s.split(": ").slice(1).join(": ") }], M.rep.skipped, { onRow: (s) => UI.showCollector(s.split(": ")[0]) })));
       if (M.leads.length) {
         const b = UI.btn("Open the manual leads", { cls: "sm", icon: "external" });
         b.addEventListener("click", () => UI.go("evidence", "coverage"));
@@ -192,7 +271,7 @@
       const d = M.duplicates();
       page.append(K.stats([[d.length, "duplicate groups", { lead: true }], [d.reduce((a, g) => a + g.items.length - 1, 0), "redundant items"], [d.filter((g) => g.kind === "identical picture").length, "identical pictures"]]));
       page.append(K.hint("The same page reached through two collectors, a finding emitted twice, or one picture on several accounts. Duplicates inflate counts; picture duplicates are also evidence two accounts are linked."));
-      page.append(K.panel("Duplicates", "layers", K.opts({ count: d.length }), K.table([{ label: "Kind", get: (g) => g.kind }, { label: "Item", get: (g) => g.key }, { label: "Copies", cls: "r", get: (g) => g.items.length }, { label: "Reported by", get: (g) => [...new Set(g.items.map((x) => x.module ? x.module + ": " + x.source : (x.sources || [])[0] || ""))].slice(0, 4).join(" · ") }], d, { empty: "No duplicates detected." })));
+      page.append(K.panel("Duplicates", "layers", K.opts({ count: d.length }), K.table([{ label: "Kind", get: (g) => g.kind }, { label: "Item", get: (g) => g.key }, { label: "Copies", cls: "r", get: (g) => g.items.length }, { label: "Reported by", get: (g) => [...new Set(g.items.map((x) => x.module ? x.module + ": " + x.source : (x.sources || [])[0] || ""))].slice(0, 4).join(" · ") }], d, { empty: "No duplicates detected.", onRow: (g) => UI.showRecord({ title: String(g.key), kicker: "duplicate · " + g.kind, nums: [[g.items.length, "copies", { lead: true }]], rows: { kind: g.kind, item: g.key }, sections: [["Copies", UI.findingChips(g.items.filter((x) => x.module)), ], ["Pictures", g.items.some((x) => !x.module) ? UI.kit.table([{ label: "Source", get: (p) => (p.sources || []).join(" · ") }, { label: "Address", get: (p) => p.url }], g.items.filter((x) => !x.module), { onRow: (p) => UI.showPhoto(p), tools: false }) : null]] }) })));
     } };
 
   const score = { id: "score", label: "Confidence score", icon: "pulse", group: "Coverage & integrity", always: true,
@@ -214,5 +293,5 @@
       page.append(K.panel("How the score is built", "list", K.table([{ label: "Component", get: (p) => p[0] }, { label: "Value", get: (p) => K.conf(p[1]) }, { label: "Weight", cls: "r", get: (p) => Math.round((p[2] / w) * 100) + "%" }, { label: "Based on", get: (p) => p[3] }], parts)));
     } };
 
-  UI.defineTab({ id: "evidence", label: "Evidence", icon: "shield", count: (M) => M.failures.length, warn: true, sections: [registry, library, reliability, confidence, timestamps, provenance, hashes, coverage, sources, missing, validation, conflicts, duplicates, score] });
+  UI.defineTab({ id: "evidence", label: "Evidence", icon: "shield", count: () => UI.gapCount(), warn: true, sections: [pages, registry, library, reliability, confidence, timestamps, provenance, hashes, coverage, sources, missing, validation, conflicts, duplicates, score] });
 })();

@@ -214,7 +214,7 @@ func TestEveryRunKeepsItsCompleteOutput(t *testing.T) {
 		Parse: func(Inputs, []string, string) []models.Finding { return nil }} // a parser that finds nothing
 	s := &Scanner{cfg: Config{MaxProcs: 1, MaxOutput: 1 << 20}, tools: []*Tool{tool}}
 	var got []models.Finding
-	s.run(context.Background(), Inputs{Domain: "example.com"}, job{tool, goBin, []string{"version"}}, func(f models.Finding) { got = append(got, f) })
+	s.run(context.Background(), nil, Inputs{Domain: "example.com"}, job{tool, goBin, []string{"version"}}, func(f models.Finding) { got = append(got, f) })
 	if len(got) != 1 || got[0].Category != "toolrun" {
 		t.Fatalf("a run whose parser finds nothing must still store its output: %+v", got)
 	}

@@ -25,13 +25,27 @@
 
   K.hint = (t) => el("p", { class: "hint", text: t });
 
+  /** "N unverified hits are hidden" with a switch; shown on the lists that would otherwise contain them. */
+  K.unverifiedBar = (M) => {
+    const n = (M.unverifiedAll || []).length;
+    if (!n) return null;
+    const cb = el("input", { type: "checkbox", id: "unvToggle" });
+    cb.checked = UI.unverified.shown();
+    cb.addEventListener("change", () => { UI.unverified.set(cb.checked); UI.render(); });
+    return el("div", { class: "callout" }, UI.icon("alert"), el("span", {},
+      el("b", { text: UI.n(n) + " unverified hits" }), document.createTextNode(" "),
+      document.createTextNode("A site answered, but the answer cannot be told apart from the page it shows for any name, or only a site search matched. They are kept in the case and hidden here. "),
+      el("label", { class: "inline" }, cb, document.createTextNode(" Show unverified hits"))));
+  };
+
   /** KPI strip: [[n, label, {warn, icon}], ...] */
   K.stats = (items) => el("div", { class: "kpis" }, ...items.filter(Boolean).map(([n, label, o = {}]) =>
     el("div", { class: "kpi static" + (o.warn ? " warn" : "") + (o.lead ? " lead" : "") }, el("span", { class: "n num", text: typeof n === "number" ? UI.n(n) : String(n) }), el("span", { class: "l" }, o.icon ? UI.icon(o.icon) : null, label))));
 
   /** Empty state that also says what would fill the page. */
   K.empty = (icon, title, text, unlock) => el("div", { class: "empty-state" }, UI.icon(icon, "big"), el("h3", { text: title }), el("p", { text }),
-    unlock ? el("p", { class: "unlock" }, el("b", { text: "To fill this page: " }), unlock) : null);
+    unlock ? el("p", { class: "unlock" }, el("b", { text: "To fill this page: " }), unlock) : null,
+    unlock ? (() => { const b = el("button", { type: "button", class: "btn sm", text: "Add it and search again" }); b.addEventListener("click", () => { UI.showPanel(true); UI.panelTab("new"); }); return b; })() : null);
 
   /** Meter + percent. */
   K.conf = (c) => UI.meter ? UI.meter(UI.pct(c), true) : el("span", { text: UI.pct(c) + "%" });
@@ -48,67 +62,193 @@
     return box;
   };
 
+  // ------------------------------------------------------------ shared bits
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } },
+  };
+  K.store = store;
+
+  /** Text with every match of `needle` wrapped in <mark>; plain text when there is no needle. */
+  K.mark = (text, needle) => {
+    const s = text == null ? "" : String(text);
+    const n = (needle || "").trim().toLowerCase();
+    if (!n) return document.createTextNode(s);
+    const low = s.toLowerCase();
+    const frag = document.createDocumentFragment();
+    let at = 0, i;
+    while ((i = low.indexOf(n, at)) >= 0) {
+      if (i > at) frag.append(document.createTextNode(s.slice(at, i)));
+      frag.append(el("mark", { class: "hl", text: s.slice(i, i + n.length) }));
+      at = i + n.length;
+    }
+    if (at < s.length) frag.append(document.createTextNode(s.slice(at)));
+    return frag;
+  };
+
+  const csvCell = (v) => {
+    let s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // neutralise spreadsheet formula injection
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const mdCell = (s) => String(s == null ? "" : s).replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
+  const cellText = (v) => (v instanceof Node ? v.textContent : v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
+  K.toCSV = (head, rows) => [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
+  K.toMarkdown = (head, rows) => "| " + head.map(mdCell).join(" | ") + " |\n|" + head.map(() => "---").join("|") + "|\n" + rows.map((r) => "| " + r.map(mdCell).join(" | ") + " |").join("\n") + "\n";
+
+  const numOf = (v) => { const n = typeof v === "number" ? v : parseFloat(String(v).replace(/[, %]/g, "")); return Number.isFinite(n) && /^[\s\d.,%+-]+[kKmM]?$/.test(String(v)) ? n : null; };
+  const compare = (x, y) => {
+    const a = numOf(x), b = numOf(y);
+    if (a != null && b != null) return a - b;
+    if (x === "" || x == null) return y === "" || y == null ? 0 : 1; // blanks last
+    if (y === "" || y == null) return -1;
+    return String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: "base" });
+  };
+
   /**
-   * Table. cols: [{label, get(row) -> string|Node, cls, sort(row)}]. Rows paginate by 100.
-   * onRow(row) makes rows clickable.
+   * Table. cols: [{label, get(row) -> string|Node, cell(row) -> Node (optional display, get stays the text used to sort, filter and copy), cls, sort(row), sortable:false}]. Rows paginate by 100.
+   * onRow(row) makes rows clickable. Headers sort (the choice is remembered per table), a filter box and
+   * copy-as-CSV / Markdown buttons appear above tables with more than a couple of rows.
+   * name: stable id for the remembered sort; defaults to the column labels.
    */
-  K.table = (cols, rows, { onRow, page = 100, empty = "Nothing to show.", cls = "" } = {}) => {
+  K.table = (cols, rows, { onRow, page = 100, empty = "Nothing to show.", cls = "", name, tools = true } = {}) => {
     if (!rows.length) return el("p", { class: "empty-line", text: empty });
-    let shown = page;
-    const wrap = el("div", { class: "tablewrap" });
+    const skey = "argus_tsort:" + (name || cols.map((c) => c.label).join("|"));
+    let shown = page, needle = "", sortCol = -1, dir = 1;
+    try { const sv = JSON.parse(store.get(skey) || "null"); if (sv && sv.i >= 0 && sv.i < cols.length && cols[sv.i].sortable !== false) { sortCol = sv.i; dir = sv.d === -1 ? -1 : 1; } } catch (e) { /* ignore */ }
+
+    const texts = new Map(); // row -> [cell text per column], computed once
+    const textsOf = (r) => { let t = texts.get(r); if (!t) { t = cols.map((c) => cellText(c.get(r))); texts.set(r, t); } return t; };
+    const keyOf = (c, i, r) => (c.sort ? c.sort(r) : textsOf(r)[i]);
+    let view = rows;
+    const recompute = () => {
+      const q = needle.trim().toLowerCase();
+      view = q ? rows.filter((r) => textsOf(r).some((t) => t.toLowerCase().includes(q))) : rows.slice();
+      if (sortCol >= 0) {
+        const c = cols[sortCol], keys = new Map(view.map((r) => [r, keyOf(c, sortCol, r)]));
+        view = view.map((r, i) => [r, i]).sort((a, b) => compare(keys.get(a[0]), keys.get(b[0])) * dir || a[1] - b[1]).map((x) => x[0]);
+      }
+    };
+
+    const wrap = el("div", { class: "tablewrap sticky" });
     const table = el("table", { class: "ctable " + cls });
-    table.append(el("thead", {}, el("tr", {}, ...cols.map((c) => el("th", { scope: "col", class: c.cls || "", text: c.label })))));
+    const ths = cols.map((c, i) => {
+      const th = el("th", { scope: "col", class: c.cls || "" });
+      if (c.sortable === false) th.textContent = c.label;
+      else {
+        const b = el("button", { type: "button", class: "th-btn", title: "Sort by this column" }, el("span", { text: c.label }), UI.icon("sort"));
+        b.addEventListener("click", () => { if (sortCol === i) dir = -dir; else { sortCol = i; dir = 1; } store.set(skey, JSON.stringify({ i: sortCol, d: dir })); shown = page; draw(); });
+        th.append(b);
+      }
+      return th;
+    });
+    table.append(el("thead", {}, el("tr", {}, ...ths)));
     const tb = el("tbody");
     table.append(tb);
     const more = UI.btn("", { cls: "sm" });
+    const count = el("span", { class: "muted num tt-count", "aria-live": "polite" });
+    const clear = UI.btn("Clear filter", { cls: "sm ghost" });
+    clear.hidden = true;
+    const filterBox = el("input", { type: "search", class: "tt-filter", placeholder: "Filter this table…", "aria-label": "Filter this table", autocomplete: "off" });
+
     const draw = () => {
+      recompute();
+      ths.forEach((th, i) => { const on = i === sortCol; th.setAttribute("aria-sort", on ? (dir > 0 ? "ascending" : "descending") : "none"); th.classList.toggle("sorted", on); });
       tb.replaceChildren();
-      for (const r of rows.slice(0, shown)) {
+      for (const r of view.slice(0, shown)) {
         const tr = el("tr", { class: onRow ? "clickable" : "" });
-        for (const c of cols) {
-          const v = c.get(r);
-          tr.append(el("td", { class: c.cls || "" }, v instanceof Node ? v : document.createTextNode(v == null ? "" : String(v))));
-        }
-        if (onRow) { tr.tabIndex = 0; tr.addEventListener("click", () => onRow(r)); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") onRow(r); }); }
+        cols.forEach((c, i) => {
+          const v = c.cell ? c.cell(r) : c.get(r);
+          const td = el("td", { class: c.cls || "" });
+          if (v instanceof Node) td.append(v);
+          else td.append(needle ? K.mark(v, needle) : document.createTextNode(v == null ? "" : String(v)));
+          tr.append(td);
+        });
+        if (onRow) { tr.tabIndex = 0; tr.addEventListener("click", (e) => { if (e.target.closest("a, button, input")) return; onRow(r); }); tr.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === tr) onRow(r); }); }
         tb.append(tr);
       }
-      more.hidden = shown >= rows.length;
-      more.replaceChildren(el("span", { text: `Show ${Math.min(page, rows.length - shown)} more (${UI.n(rows.length - shown)} left)` }));
+      if (!view.length) {
+        const b = UI.btn("Clear filter", { cls: "sm" });
+        b.addEventListener("click", () => { filterBox.value = ""; needle = ""; draw(); });
+        tb.append(el("tr", {}, el("td", { colspan: String(cols.length) }, el("span", { class: "empty-line", text: "No row matches this filter. " }), b)));
+      }
+      count.textContent = needle ? `${UI.n(view.length)} of ${UI.n(rows.length)} rows` : `${UI.n(rows.length)} rows`;
+      clear.hidden = !needle;
+      more.hidden = shown >= view.length;
+      more.replaceChildren(el("span", { text: `Show ${Math.min(page, view.length - shown)} more (${UI.n(view.length - shown)} left)` }));
     };
     more.addEventListener("click", () => { shown += page; draw(); });
+    filterBox.addEventListener("input", UI.debounce(() => { needle = filterBox.value; shown = page; draw(); }, 120));
+    clear.addEventListener("click", () => { filterBox.value = ""; needle = ""; shown = page; draw(); });
+
+    const exportRows = () => view.map((r) => textsOf(r));
+    const head = cols.map((c) => c.label);
+    const bar = el("div", { class: "tabletools" });
+    if (rows.length > 8) bar.append(el("div", { class: "searchbox" }, UI.icon("search"), filterBox));
+    bar.append(count, clear, el("span", { class: "grow" }));
+    bar.append(UI.btn("CSV", { cls: "sm", icon: "copy", title: "Copy the rows shown (after filtering and sorting) as CSV", on: () => UI.copy(K.toCSV(head, exportRows()), "table as CSV") }),
+      UI.btn("Markdown", { cls: "sm", icon: "copy", title: "Copy the rows shown (after filtering and sorting) as a Markdown table", on: () => UI.copy(K.toMarkdown(head, exportRows()), "table as Markdown") }));
+    const isCompact = () => document.documentElement.getAttribute("data-density") === "compact";
+    const dens = UI.btn(isCompact() ? "Comfortable rows" : "Compact rows", { cls: "sm", icon: "rows", title: "Switch row density for every table (remembered)" });
+    dens.addEventListener("click", () => { if (UI.toggleDensity) UI.toggleDensity(); dens.replaceChildren(UI.icon("rows"), document.createTextNode(isCompact() ? "Comfortable rows" : "Compact rows")); });
+    bar.append(dens);
+
     draw();
     wrap.append(table);
-    return el("div", {}, wrap, more);
+    return el("div", { class: "ktable" }, tools && rows.length > 3 ? bar : null, wrap, more);
+  };
+
+  /** What a finding's attribution says in words: existence and ownership are different questions. */
+  UI.attribution = (f) => {
+    if (f.attribution != null) return `Belongs to the subject ${UI.pct(f.attribution)}%`;
+    const person = f.record || (["social", "profiles", "profilecard", "people"].includes(f.module) && f.url && f.category !== "toolrun" && (f.status === "found" || f.status === "uncertain"));
+    return person ? "Not linked to any resolved person" : "";
   };
 
   /** One finding as a compact row: status, source, category, confidence and its first details. */
-  K.findingRow = (f, { showModule = true } = {}) => {
+  K.findingRow = (f, { showModule = true, needle = "" } = {}) => {
     const d = Object.entries(f.details || {}).filter(([k]) => !["note", "http_status", "md5"].includes(k)).slice(0, 3);
     const row = el("button", { type: "button", class: "frow2" },
       el("span", { class: "fr-status" }, UI.statusBadge(f.status, true)),
       el("span", { class: "fr-main" },
-        el("span", { class: "fr-title", text: f.source }),
+        el("span", { class: "fr-title" }, K.mark(f.source, needle)),
         el("span", { class: "fr-meta" }, showModule ? el("span", { class: "tag mod", text: f.module }) : null, el("span", { class: "tag" }, UI.icon(UI.cat(f.category).icon), UI.cat(f.category).label),
-          f.via ? el("span", { class: "tag via", text: "via " + f.via }) : null),
-        d.length ? el("span", { class: "fr-det" }, d.map(([k, v]) => el("span", { class: "fr-kv" }, el("i", { text: k + " " }), UI.clip(String(v).replace(/\s+/g, " "), 110)))) : null),
+          f.via ? el("span", { class: "tag via", text: "via " + f.via }) : null,
+          UI.attribution(f) ? el("span", { class: "tag attr", title: "Confidence says the page exists; this says whether it is the subject's", text: UI.attribution(f) }) : null),
+        d.length ? el("span", { class: "fr-det" }, d.map(([k, v]) => el("span", { class: "fr-kv" }, el("i", { text: k + " " }), K.mark(UI.clip(String(v).replace(/\s+/g, " "), 110), needle)))) : null),
       el("span", { class: "fr-conf" }, K.conf(f.confidence)));
     row.addEventListener("click", () => UI.showFinding(f));
     return row;
   };
 
-  /** Panel with a paginated list of findings. */
+  /** Panel with a paginated list of findings. Long lists get a filter box with highlighted matches and a result count. */
   K.findings = (title, icon, list, { empty = "No findings in this group.", page = 50, showModule = true, sub } = {}) => {
     const p = K.panel(title, icon, K.opts({ count: list.length, sub }));
     if (!list.length) { p.append(el("p", { class: "empty-line", text: empty })); return p; }
     const box = el("div", { class: "flist" });
-    let shown = page;
+    let shown = page, needle = "", view = list;
     const more = UI.btn("", { cls: "sm" });
+    const count = el("span", { class: "muted num tt-count", "aria-live": "polite" });
+    const clear = UI.btn("Clear filter", { cls: "sm ghost" });
+    clear.hidden = true;
+    const hay = (f) => (UI.haystack ? UI.haystack(f) : (f.source + " " + (f.url || "")).toLowerCase());
     const draw = () => {
-      box.replaceChildren(...list.slice(0, shown).map((f) => K.findingRow(f, { showModule })));
-      more.hidden = shown >= list.length;
-      more.replaceChildren(el("span", { text: `Show ${Math.min(page, list.length - shown)} more (${UI.n(list.length - shown)} left)` }));
+      const q = needle.trim().toLowerCase();
+      view = q ? list.filter((f) => hay(f).includes(q)) : list;
+      box.replaceChildren(...view.slice(0, shown).map((f) => K.findingRow(f, { showModule, needle: q })));
+      if (!view.length) box.append(el("p", { class: "empty-line", text: "No finding matches this filter." }));
+      count.textContent = q ? `${UI.n(view.length)} of ${UI.n(list.length)} findings` : "";
+      clear.hidden = !q;
+      more.hidden = shown >= view.length;
+      more.replaceChildren(el("span", { text: `Show ${Math.min(page, view.length - shown)} more (${UI.n(view.length - shown)} left)` }));
     };
     more.addEventListener("click", () => { shown += page; draw(); });
+    if (list.length > 12) {
+      const q = el("input", { type: "search", class: "tt-filter", placeholder: "Filter these findings…", "aria-label": "Filter these findings", autocomplete: "off" });
+      q.addEventListener("input", UI.debounce(() => { needle = q.value; shown = page; draw(); }, 120));
+      clear.addEventListener("click", () => { q.value = ""; needle = ""; shown = page; draw(); });
+      p.append(el("div", { class: "tabletools" }, el("div", { class: "searchbox" }, UI.icon("search"), q), count, clear));
+    }
     draw();
     p.append(box, more);
     return p;

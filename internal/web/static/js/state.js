@@ -41,6 +41,7 @@
   // ------------------------------------------------------------ scan lifecycle
   UI.openScan = function openScan(id) {
     if (UI.S && UI.S.es) UI.S.es.close();
+    UI.clearBanner("stream");
     const S = (UI.S = UI.newState(id));
     UI.session.set("last", id);
     UI.closeDrawer();
@@ -52,13 +53,14 @@
     $("targetChips").replaceChildren();
     UI.setState("running");
     UI.resetViews();
-    UI.selectTab(UI.tab || "identity", true);
+    UI.restorePos(id);
     UI.paintRun();
 
     UI.api("/api/scans/" + id).then((s) => {
       S.target = s.target;
       S.created = Date.parse(s.created) || S.created;
       renderTargetChips();
+      UI.restoreSaved();
       UI.scheduleRender();
     }).catch(() => {});
 
@@ -69,9 +71,11 @@
     es.addEventListener("modules", (e) => { S.live = JSON.parse(e.data) || {}; UI.paintRun(); });
     es.addEventListener("identities", (e) => UI.onIdentities(JSON.parse(e.data)));
     es.addEventListener("done", (e) => { UI.onDone(JSON.parse(e.data)); es.close(); });
+    es.addEventListener("open", () => UI.clearBanner("stream"));
     es.addEventListener("error", (e) => {
-      if (e.data) { UI.onFailed(JSON.parse(e.data).error); es.close(); }
-      // otherwise a transient network error: EventSource reconnects with Last-Event-ID
+      if (e.data) { UI.clearBanner("stream"); UI.onFailed(JSON.parse(e.data).error); es.close(); return; }
+      // otherwise a transient network error: EventSource reconnects with Last-Event-ID; say so while it does
+      if (S.state === "running" && UI.S === S) UI.banner("stream", es.readyState === 2 ? "The live stream stopped. The investigation may still be running on the server." : "Live updates paused. Reconnecting…", { label: "Reconnect now", run: () => { UI.clearBanner("stream"); UI.openScan(S.id); } });
     });
     UI.refreshHistory();
   };
@@ -121,7 +125,7 @@
   };
 
   // The server sends an empty list as null; make every list an array so views can index it freely.
-  const LISTS = ["matched", "reasons", "conflicts", "names", "headlines", "employers", "locations", "education", "interests", "emails", "phones", "usernames", "websites", "photos", "documents", "records"];
+  const LISTS = ["matched", "reasons", "conflicts", "names", "headlines", "employers", "locations", "education", "interests", "emails", "phones", "usernames", "websites", "photos", "documents", "records", "merges"];
   UI.normIdentities = (ids) => (ids || []).map((i) => { for (const k of LISTS) if (!Array.isArray(i[k])) i[k] = []; return i; });
 
   UI.onIdentities = function onIdentities(d) {
@@ -145,6 +149,7 @@
 
   UI.onDone = function onDone(rep) {
     const S = UI.S;
+    UI.clearBanner("stream");
     S.report = rep;
     S.target = rep.target || S.target;
     if (rep.identities) { S.identities = UI.normIdentities(rep.identities); S.ambiguity = rep.ambiguity || ""; }
@@ -165,10 +170,20 @@
     UI.refreshHistory();
   };
 
+  /** One definition of the run's gaps, used by the header, the Evidence badge, the Summary and the coverage page:
+   * real = checks that failed for a reason worth retrying or fixing; byDesign = walls the site put up on purpose (never worked around);
+   * dead = definitions whose site no longer exists; all = every check that gave no answer. */
+  UI.gapSummary = () => {
+    const S = UI.S, r = S && S.report;
+    if (!r) return { real: S ? S.errs : 0, byDesign: 0, dead: 0, all: S ? S.errs : 0 };
+    const all = (r.failures || []).length, c = r.coverage;
+    return c ? { real: c.real, byDesign: c.by_design, dead: c.dead || 0, all } : { real: all, byDesign: 0, dead: 0, all };
+  };
   UI.gapCount = () => {
     const S = UI.S;
     if (!S) return 0;
-    return S.report ? (S.report.failures || []).length : S.errs;
+    if (S.report) return S.report.coverage ? S.report.coverage.real : (S.report.failures || []).length; // walls put up on purpose are not gaps of the run
+    return S.errs;
   };
 
   // ------------------------------------------------------- live collector rows
@@ -199,19 +214,25 @@
       const t = S.modT[mod];
       const stopped = S.state !== "running";
       const lv = S.live[mod];
-      let state = isDone || (stopped && S.state === "done") ? "done" : stopped ? "idle" : "run";
+      // a collector the saved report lists as run produced its results, even when the case was stopped or reopened (no live progress)
+      const ran = S.dur && S.dur[mod] != null;
+      let state = isDone || (stopped && (S.state === "done" || ran)) ? "done" : stopped ? "idle" : "run";
       if (lv && !stopped) state = lv.state === "done" ? "done" : lv.state === "failed" ? "fail" : lv.state === "waiting" ? "wait" : "run";
       row.className = "crow st-" + state + (cnt.err ? " has-err" : "");
       const nowEl = row.querySelector(".c-now");
       let now = "";
-      if (lv && state === "run") now = lv.now ? "checking " + lv.now : total > 0 ? "working · " + done + " of " + total + " done" : Date.now() - (Date.parse(lv.started) || Date.now()) > 4000 ? "working…" : "starting…";
+      const left = lv && lv.phase_until && Date.parse(lv.phase_until) > 0 ? Math.max(0, Math.ceil((Date.parse(lv.phase_until) - Date.now()) / 1000)) : 0;
+      if (lv && state === "run" && lv.phase === "retry") now = "retrying " + lv.phase_n + " slow sites (timeout in " + left + "s)";
+      else if (lv && state === "run" && lv.phase === "finish") now = "finishing";
+      else if (lv && state === "run" && lv.phase === "scan" && lv.now) now = "scan · checking " + lv.now;
+      else if (lv && state === "run") now = lv.now ? "checking " + lv.now : total > 0 ? "working · " + done + " of " + total + " done" : Date.now() - (Date.parse(lv.started) || Date.now()) > 4000 ? "working…" : "starting…";
       else if (state === "wait") now = "waiting to start";
       else if (state === "fail") now = "stopped: " + (lv.error || "error");
       else if (state === "done" && lv) now = "finished";
       nowEl.textContent = now;
       nowEl.title = now;
       row.querySelector(".c-ico").replaceChildren(UI.icon(state === "done" ? "check" : state === "run" ? "pulse" : state === "fail" ? "alert" : "circle"));
-      row.querySelector(".meter-fill").style.width = Math.round((state === "done" && S.state === "done" ? 1 : frac) * 100) + "%";
+      row.querySelector(".meter-fill").style.width = Math.round((state === "done" && (S.state === "done" || ran) ? 1 : frac) * 100) + "%";
       row.querySelector(".c-prog").textContent = total ? done + "/" + total : "·";
       row.querySelector(".c-hit").textContent = cnt.hit + " hit" + (cnt.hit === 1 ? "" : "s");
       const errEl = row.querySelector(".c-err");
@@ -220,18 +241,40 @@
       const lms = lv && Date.parse(lv.started) > 0 ? (Date.parse(lv.ended) > 0 ? Date.parse(lv.ended) : Date.now()) - Date.parse(lv.started) : 0;
       const ms = S.dur && S.dur[mod] != null ? S.dur[mod] : lms || (t ? (t.end || Date.now()) - t.start : 0);
       row.querySelector(".c-time").textContent = ms ? UI.dur(ms) : "";
-      sum += state === "done" && S.state === "done" ? 1 : frac;
+      sum += state === "done" && (S.state === "done" || ran) ? 1 : frac;
       nTracked++;
-      if (isDone || S.state === "done") finished++;
+      if (isDone || S.state === "done" || (stopped && ran)) finished++;
     }
     const overall = S.state === "done" ? 1 : nTracked ? sum / nTracked : 0;
     $("overallFill").style.width = Math.round(overall * 100) + "%";
     const gaps = UI.gapCount();
     const word = { running: "Collecting", done: "Complete", cancelled: "Stopped", failed: "Failed" }[S.state];
+    // a rough time left: elapsed time scaled by the share still to do. It needs a few seconds of progress to mean anything,
+    // and collectors that do not know their total (a search that discovers more work) can make it grow, so it is only a guide.
+    let left = "";
+    const spent = Date.now() - S.created;
+    if (S.state === "running" && overall >= 0.08 && overall < 0.995 && spent > 5000) {
+      const est = Math.round((spent * (1 - overall)) / overall);
+      S.eta = S.eta ? Math.round(S.eta * 0.7 + est * 0.3) : est; // smoothed, so the figure does not jump
+      left = UI.dur(S.eta);
+    }
     $("overallText").textContent = S.state === "failed" ? "Failed: " + (S.failMsg || "unknown error")
       : `${word} · ${finished}/${nTracked || "…"} collectors · ${UI.n(S.findings.length)} findings · ${UI.n(S.entities.size)} entities`;
+    $("etaText").textContent = left ? (UI.tr ? UI.tr("about") : "about") + " " + left + " " + (UI.tr ? UI.tr("left") : "left") : "";
+    const pctNow = Math.round(overall * 100);
+    const track = $("overallFill").parentElement;
+    track.setAttribute("role", "progressbar"); track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100"); track.setAttribute("aria-label", "Overall progress");
+    track.setAttribute("aria-valuenow", String(pctNow));
+    // the browser tab shows progress, so a long run can be left in the background
+    document.title = document.title.replace(/^(\(\d+%\)|✓) /, "");
+    if (S.state === "running") document.title = "(" + pctNow + "%) " + document.title;
+    else if (S.state === "done") document.title = "✓ " + document.title;
     const gp = $("gapPill");
     gp.hidden = gaps === 0;
+    if (!gp.dataset.wired) { // the badge is a shortcut to the page that explains the gaps
+      gp.dataset.wired = "1";
+      gp.addEventListener("click", () => UI.go("evidence", "coverage"));
+    }
     gp.replaceChildren(UI.icon("alert"), el("span", { text: UI.n(gaps) + (gaps === 1 ? " coverage gap" : " coverage gaps") }));
     $("elapsed").textContent = UI.dur((S.report ? Date.parse(S.report.finished_at) - Date.parse(S.report.started_at) : now - S.created) || 0);
     // Collapsed by default once finished, unless the analyst chose otherwise.
@@ -326,7 +369,7 @@
       const sources = (e.findings || []).map((f) => f.source);
       out.push({
         url: e.value, sources: r.sources && r.sources.length ? r.sources : sources, group: r.group || 0, width: r.width, height: r.height,
-        bytes: r.bytes, sha256: r.sha256, dhash: r.dhash, error: r.error, gps: r.gps, taken: r.taken, camera: r.camera, meta: r.meta,
+        bytes: r.bytes, sha256: r.sha256, dhash: r.dhash, error: r.error, gps: r.gps, taken: r.taken, camera: r.camera, meta: r.meta, brand: r.brand,
       });
     }
     out.sort((a, b) => (b.group > 0) - (a.group > 0) || a.group - b.group || (a.error ? 1 : 0) - (b.error ? 1 : 0));
@@ -360,11 +403,23 @@
   UI.resetHooks = [];
 
   // ----------------------------------------------------------------- wiring
+  // Stop asks twice: the first click arms the button for a few seconds, the second one stops. What was found so far is kept.
+  let armTimer = 0;
+  const stopLabel = () => $("cancelBtn").querySelector("span");
+  const disarm = () => { clearTimeout(armTimer); armTimer = 0; $("cancelBtn").classList.remove("armed"); stopLabel().textContent = UI.tr ? UI.tr("Stop") : "Stop"; };
   $("cancelBtn").addEventListener("click", async () => {
     if (!UI.S) return;
     const b = $("cancelBtn");
+    if (!armTimer) {
+      b.classList.add("armed");
+      stopLabel().textContent = UI.tr ? UI.tr("Click again to stop") : "Click again to stop";
+      UI.toast("Stopping keeps everything found so far in the case. Click Stop again to confirm.");
+      armTimer = setTimeout(disarm, 5000);
+      return;
+    }
+    disarm();
     b.disabled = true;
-    try { await UI.api("/api/scans/" + UI.S.id + "/cancel", { method: "POST", body: "{}" }); UI.toast("Stopping collectors…"); } catch (e) { UI.toast("Could not stop: " + e.message + ". Try again."); b.disabled = false; }
+    try { await UI.api("/api/scans/" + UI.S.id + "/cancel", { method: "POST", body: "{}" }); UI.toast("Stopping collectors… what was found so far is kept."); } catch (e) { UI.toast("Could not stop: " + e.message + ". Try again."); b.disabled = false; }
   });
   $("liveToggle").addEventListener("click", () => {
     const open = $("livePanel").hidden;

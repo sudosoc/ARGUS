@@ -27,6 +27,7 @@ import (
 	"github.com/sudosoc/argus/internal/files"
 	"github.com/sudosoc/argus/internal/history"
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/modules/social"
 	"github.com/sudosoc/argus/internal/output"
@@ -77,6 +78,9 @@ func run() int {
 		useBrowser = flag.Bool("browser", false, "read LinkedIn public profiles with your installed Chrome/Edge (headless, logged out) when plain HTTP is refused")
 		aggress    = flag.Bool("aggressive", false, "maximum coverage: derive usernames, verify hits, deeper and wider pivoting, more dorks")
 		depth      = flag.Int("pivot-depth", def.PivotDepth, "rounds of following discovered leads")
+		discover   = flag.Bool("discover", false, "automatic discovery: keep following confirmed leads while they produce new evidence (up to -max-depth); unconfirmed leads wait for your approval; everything is logged")
+		maxDepth   = flag.Int("max-depth", 5, "with -discover: most rounds of following")
+		discBudget = flag.Duration("discover-budget", 0, "with -discover: time allowed for the following rounds, e.g. 10m (0 = no limit)")
 
 		webAddr  = flag.String("web", "", "start the web UI on this address instead of scanning (e.g. 127.0.0.1:8080)")
 		webToken = flag.String("web-token", "", "access token for the web UI (default: random, printed at startup)")
@@ -98,6 +102,7 @@ func run() int {
 		listMods   = flag.Bool("list-modules", false, "list modules and exit")
 		goalFlag   = flag.String("goal", "", "collect only what answers one question: identify | verify | exposure | infrastructure (default: every collector that applies)")
 		planOnly   = flag.Bool("plan", false, "show what would be collected, from which of your inputs and where it would be sent, then exit without collecting")
+		brandHash  = flag.Bool("brand-hash", false, "print the perceptual hash of each picture address or file given after the options (to list site default pictures in ARGUS_BRAND_HASHES), and exit")
 		selfTest   = flag.Bool("selftest-sites", false, "test every social site against a known account, disable unreliable ones, and exit")
 		allSites   = flag.Bool("all-sites", false, "use every social site, including ones a self-test disabled")
 		workers    = flag.Int("workers", def.Workers, "concurrent workers in the shared pool")
@@ -178,7 +183,7 @@ func run() int {
 	}
 
 	ui := output.NewConsole(*noColor)
-	if extra := flag.Args(); len(extra) > 0 {
+	if extra := flag.Args(); len(extra) > 0 && !*brandHash {
 		ui.Warn("ignored extra words after the options: %s. Put a value that has spaces in quotes, e.g. -n \"First Last\"; -u takes one handle.", strings.Join(extra, " "))
 	}
 
@@ -195,7 +200,7 @@ func run() int {
 	opts := app.Options{
 		Workers: *workers, Timeout: *timeout, Retries: *retries, Proxies: proxyList, Insecure: *insecure, InFlight: *inflight,
 		Modules: splitCSV(*modules), Derive: *derive, KeepAll: *verbose,
-		NoPivot: *noPivot, MaxPivots: *maxPivots, PivotDepth: *depth, NoWayback: *noWayback, Aggressive: *aggress, Browser: *useBrowser,
+		NoPivot: *noPivot, MaxPivots: *maxPivots, PivotDepth: *depth, Discover: *discover, MaxDepth: *maxDepth, DiscoverBudget: *discBudget, NoWayback: *noWayback, Aggressive: *aggress, Browser: *useBrowser,
 		SiteTier: parseTier(*siteTier), SitesFile: *sitesFile, Categories: splitCSV(*categories), Verify: *verify,
 		DorkEngines: splitCSV(*dorkEngine), DorkDelay: *dorkDelay, MaxDorks: *maxDorks,
 		Tools: splitCSV(*tools), ToolsFile: *toolsFile, ToolTimeout: *toolCap,
@@ -216,6 +221,9 @@ func run() int {
 	defer stop()
 
 	opts.AllSites = *allSites
+	if *brandHash {
+		return runBrandHash(ctx, ui, flag.Args(), *timeout)
+	}
 	if *selfTest {
 		return runSelfTest(ctx, ui, opts, *timeout)
 	}
@@ -505,8 +513,48 @@ func printPlan(run []scanner.Scanner, skipped []string) {
 		}
 		fmt.Printf("  %-10s %s\n             reads: %s · sends to: %s · %s\n", sc.Name(), m.Question, strings.Join(m.Uses, ", "), to, m.Weight)
 	}
+	var chosen []string
+	for _, sc := range run {
+		chosen = append(chosen, sc.Name())
+	}
+	if nm := plan.NamePivotFor(chosen); len(nm) > 0 {
+		fmt.Printf("May also run if a name is found: %s\n  %s\n", strings.Join(nm, ", "), plan.NamePivotNote)
+	}
 	if len(skipped) > 0 {
 		fmt.Printf("Not run (%d): %s\n", len(skipped), strings.Join(skipped, "; "))
 	}
 	fmt.Println("Never collected or analysed, even if it appears in the evidence: " + strings.Join(sensitive.Categories, "; ") + ".")
+}
+
+// runBrandHash prints "hash  source" for every picture given, so the hashes of default or brand pictures can be listed in
+// ARGUS_BRAND_HASHES. Addresses are fetched through the same guarded client as every picture; files are read locally.
+func runBrandHash(ctx context.Context, ui *output.Console, args []string, timeout time.Duration) int {
+	if len(args) == 0 {
+		ui.Error("give one or more picture addresses or files after -brand-hash")
+		return 2
+	}
+	hc, err := httpx.New(httpx.Options{Timeout: timeout, Retries: 1})
+	if err != nil {
+		ui.Error("%v", err)
+		return 2
+	}
+	code := 0
+	for _, a := range args {
+		var img *media.Image
+		if strings.HasPrefix(a, "http://") || strings.HasPrefix(a, "https://") {
+			img, err = media.Fetch(ctx, hc, a)
+		} else {
+			var data []byte
+			if data, err = os.ReadFile(a); err == nil {
+				img, err = media.AnalyseBytes(ctx, a, data, 20<<20)
+			}
+		}
+		if err != nil || img == nil {
+			ui.Error("%s: %v", a, err)
+			code = 1
+			continue
+		}
+		fmt.Printf("%s  %dx%d  %s\n", img.DHashHex(), img.Width, img.Height, a)
+	}
+	return code
 }

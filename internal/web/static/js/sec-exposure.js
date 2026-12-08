@@ -36,7 +36,7 @@
       const rows = typeCounts(M);
       page.append(K.stats([[rows.length, "kinds of data exposed", { lead: true }]]));
       page.append(K.hint("Only the categories (for example “Passwords”, “Phone numbers”) are listed: they say what an attacker could have, not the values."));
-      page.append(K.panel("What kinds of data were exposed", "list", K.bars(rows.slice(0, 30)), rows.length ? null : K.hint("No breach reported data types.")));
+      page.append(K.panel("What kinds of data were exposed", "list", K.bars(rows.slice(0, 30), { onClick: (t) => { const fs = M.hits.filter((f) => isBreach(f) && split((f.details || {})["data types exposed"]).includes(t)); UI.showRecord({ title: t, kicker: "exposed kind of data", nums: [[fs.length, "breach findings", { lead: true, warn: true }]], sections: [["Reported by", UI.findingChips(fs)]], rows: { "kind of data": t, breaches: [...new Set(fs.flatMap((f) => split((f.details || {}).names)))].join(", ") } }); } }), rows.length ? null : K.hint("No breach reported data types.")));
     } };
   function typeCounts(M) {
     const c = new Map();
@@ -56,14 +56,14 @@
     render(page, M) {
       const rows = histRows(M);
       page.append(K.stats([[rows.length, "dated exposures", { lead: true }]]));
-      page.append(K.panel("When data was exposed", "clock", K.opts({ count: rows.length }), K.table([{ label: "When", get: (r) => r.when }, { label: "What", get: (r) => r.what }, { label: "Source", get: (r) => r.source }], rows, { empty: "No dated exposure." })));
+      page.append(K.panel("When data was exposed", "clock", K.opts({ count: rows.length }), K.table([{ label: "When", get: (r) => r.when }, { label: "What", get: (r) => r.what }, { label: "Source", get: (r) => r.source }], rows, { empty: "No dated exposure.", onRow: (r) => UI.showFinding(r.f) })));
     } };
   function histRows(M) {
     const rows = [];
     for (const f of M.hits) {
       const d = f.details || {};
-      if (isBreach(f) && d["years exposed"]) for (const y of split(d["years exposed"])) rows.push({ when: y, what: "appears in a breach dataset" + (d.names ? " (" + UI.clip(d.names, 70) + ")" : ""), source: f.source });
-      else if (isStealer(f)) { const m = JSON.stringify(d).match(/\d{4}-\d{2}-\d{2}/g); if (m) rows.push({ when: m[m.length - 1], what: "infostealer log entry (latest)", source: f.source }); }
+      if (isBreach(f) && d["years exposed"]) for (const y of split(d["years exposed"])) rows.push({ when: y, what: "appears in a breach dataset" + (d.names ? " (" + UI.clip(d.names, 70) + ")" : ""), source: f.source, f });
+      else if (isStealer(f)) { const m = JSON.stringify(d).match(/\d{4}-\d{2}-\d{2}/g); if (m) rows.push({ when: m[m.length - 1], what: "infostealer log entry (latest)", source: f.source, f }); }
     }
     return rows.sort((a, b) => b.when.localeCompare(a.when));
   }

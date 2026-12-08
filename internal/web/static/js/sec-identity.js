@@ -9,7 +9,7 @@
   const lc = (s) => String(s || "").toLowerCase();
 
   // ---- Overview: the dashboard stays as it was
-  UI.defineTab({ id: "overview", label: "Overview", icon: "layers", sections: [{ id: "summary", label: "Summary", icon: "layers", legacy: "overview", always: true }] });
+  UI.defineTab({ id: "overview", label: "Overview", icon: "layers", sections: [{ id: "summary", label: "Counts and key facts", icon: "layers", legacy: "overview", always: true }] });
 
   // ---------------------------------------------------------------- helpers
   const usernameRows = (M) => {
@@ -45,7 +45,7 @@
       page.append(K.stats([[rows.length, "names & aliases", { lead: true }], [(t.aliases || []).length, "derived handles"], [M.entsOf("name").length, "names found"]]));
       page.append(K.panel("Names and aliases", "tag", K.opts({ count: rows.length }),
         K.hint("Every spelling the investigation used or discovered. Derived handles are what SUDOSOC ARGUS probes on the username sites when it only has a name or an e-mail."),
-        K.table([{ label: "Name / alias", get: (r) => r.v }, { label: "Origin", get: (r) => [...r.kinds].join(" · ") }, { label: "Stated by", get: (r) => [...r.src].join(", ") }], rows, { empty: "No aliases yet." })));
+        K.table([{ label: "Name / alias", get: (r) => r.v }, { label: "Origin", get: (r) => [...r.kinds].join(" · ") }, { label: "Stated by", get: (r) => [...r.src].join(", ") }], rows, { empty: "No aliases yet.", onRow: (r) => UI.showCard({ kicker: "Name or alias", title: r.v, sub: [...r.kinds].join(" · "), stats: [[[...r.src].length, "platforms state it"], [[...r.kinds].length, "origins"]], copy: r.v, sections: [["Origin", el("ul", { class: "plain" }, ...[...r.kinds].map((k) => el("li", { text: k })))], ["Stated by", [...r.src].length ? el("div", { class: "chips" }, ...[...r.src].map((x) => el("span", { class: "chip" }, el("span", { class: "chip-v", text: x })))) : null]], noteKey: "alias:" + lc(r.v) }) })));
     },
   };
 
@@ -58,7 +58,16 @@
       page.append(K.panel("Handles", "at", K.opts({ count: rows.length }),
         K.table([{ label: "Handle", get: (r) => r.name }, { label: "Role", get: (r) => [...r.role].slice(0, 3).join(" · ") }, { label: "Platforms", cls: "r", get: (r) => r.platforms.size },
           { label: "Where", get: (r) => [...r.platforms].slice(0, 8).join(", ") + (r.platforms.size > 8 ? ` +${r.platforms.size - 8}` : "") }], rows,
-          { onRow: (r) => UI.gotoFindings({ q: r.name }), empty: "No usernames." })));
+          { onRow: (r) => {
+            const accts = ((M.rep && M.rep.accounts) || []).filter((a) => lc(a.handle).split("@")[0] === lc(r.name));
+            const go = UI.btn("Show matching findings", { cls: "sm", icon: "search" });
+            go.addEventListener("click", () => { UI.closeDrawer(); UI.gotoFindings({ q: r.name }); });
+            UI.showCard({ kicker: "Handle", title: r.name, sub: [...r.role].join(" · "), stats: [[r.platforms.size, "platforms"], [r.n, "sightings"], [r.conf ? UI.pct(r.conf) + "%" : "—", "best confidence"]], copy: r.name, actions: [go],
+              sections: [["Platforms", el("div", { class: "chips" }, ...[...r.platforms].map((x) => el("span", { class: "chip" }, el("span", { class: "chip-v", text: x }))))],
+                ["Accounts read", accts.length ? el("ul", { class: "plain" }, ...accts.map((a) => { const b = UI.btn("Open", { cls: "xs" }); b.addEventListener("click", () => UI.showAccount(a)); return el("li", {}, el("b", { text: a.platform }), " @" + a.handle + " ", b); })) : null],
+                ["Addresses", r.urls.length ? el("ul", { class: "plain" }, ...r.urls.slice(0, 30).map((u) => { const h = UI.safeHref(u); return el("li", {}, h ? el("a", { href: h, target: "_blank", rel: "noopener noreferrer", text: UI.clip(u, 70) }) : u); })) : null]],
+              noteKey: "handle:" + lc(r.name) });
+          }, empty: "No usernames." })));
     },
   };
 
@@ -112,7 +121,7 @@
       page.append(K.stats([[rows.length, "identifiers", { lead: true }], [Object.keys(byKind).length, "kinds"]]));
       page.append(K.panel("Stable identifiers", "hash", K.opts({ count: rows.length }),
         K.hint("Values that identify an account, key or asset on their own: platform IDs, key fingerprints, wallets, analytics IDs, picture hashes."),
-        K.table([{ label: "Kind", get: (r) => r.kind }, { label: "Value", get: (r) => r.value }, { label: "From", get: (r) => r.from }], rows, { empty: "No identifiers yet." })));
+        K.table([{ label: "Kind", get: (r) => r.kind }, { label: "Value", get: (r) => r.value }, { label: "From", get: (r) => r.from }], rows, { empty: "No identifiers yet.", onRow: (r) => UI.showCard({ kicker: "Identifier · " + r.kind, title: String(r.value), sub: "From " + (r.from || "—"), stats: [[r.kind, "kind"]], copy: String(r.value), sections: [["Where it came from", el("p", { text: r.from || "—" })], ["Use", K.hint("A stable identifier names an account, key or asset on its own. The same value on two platforms is strong evidence they belong together.")]], json: r, noteKey: "ident:" + r.kind + ":" + lc(r.value) }) })));
     },
   };
   function idRows(M) {
@@ -142,10 +151,11 @@
       page.append(K.stats([[confirmed, "confirmed facts (2+ platforms)", { lead: true }], [own, "self-reported"], [facts.length - confirmed - own, "single third-party source"], [(p.conflicts || []).length, "conflicts", { warn: (p.conflicts || []).length > 0 }]]));
       page.append(K.panel("Why this person matches", "check",
         (p.matched || []).length ? K.chips(p.matched.map((m) => ({ k: "matches", v: m }))) : K.hint("No supplied identifier matched directly."),
-        (p.reasons || []).length ? el("ul", {}, ...p.reasons.map((r) => el("li", { text: r }))) : null));
+        (p.reasons || []).length ? UI.mergeList(p) : null,
+        (UI.S.report && (UI.S.report.identity_splits || []).length) ? UI.btn("Restore all undone merges", { cls: "sm ghost", on: () => UI.resetMerges() }) : null));
       if ((p.conflicts || []).length) page.append(K.panel("Where sources disagree", "alert", el("ul", {}, ...p.conflicts.map((c) => el("li", { text: c })))));
       page.append(K.panel("Evidence behind each fact", "list", K.opts({ count: facts.length }),
-        K.table([{ label: "Attribute", get: (x) => x.k }, { label: "Value", get: (x) => x.f.value }, { label: "Status", get: (x) => (x.f.confirmed ? "confirmed" : x.f.self ? "self-reported" : "single source") }, { label: "Stated by", get: (x) => (x.f.sources || []).join(", ") }], facts)));
+        K.table([{ label: "Attribute", get: (x) => x.k }, { label: "Value", get: (x) => x.f.value }, { label: "Status", get: (x) => (x.f.confirmed ? "confirmed" : x.f.self ? "self-reported" : "single source") }, { label: "Stated by", get: (x) => (x.f.sources || []).join(", ") }], facts, { onRow: (x) => UI.showFact(x.k, x.f, p) })));
     },
   };
 

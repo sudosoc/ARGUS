@@ -18,12 +18,15 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/sudosoc/argus/internal/extract"
 	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/scanner"
+	"github.com/sudosoc/argus/internal/siteid"
 	"github.com/sudosoc/argus/internal/util"
 )
 
@@ -35,14 +38,26 @@ type Config struct {
 	// DisabledFile lists sites a self-test found unreliable; they are skipped.
 	// Empty means use every site.
 	DisabledFile string
+	// DeadFile remembers definitions whose domain no longer exists (see dead.go); two confirmations in separate runs switch one off.
+	DeadFile string
 	// Tier is the scan strength level (see LevelQuick … LevelAll); 0 means extended.
 	Tier int
+	// OnlySites restricts the scan to these site names (the "retry the failed checks" run); empty = all.
+	OnlySites []string
+	// RetryBudget is the wall-clock limit of the second pass over transient failures (0 = DefaultRetryBudget). Checks it did not get to
+	// are reported as gaps with the reason "retry budget exhausted"; they can be repeated with "Retry failed checks only".
+	RetryBudget time.Duration
 }
+
+// DefaultRetryBudget is how long the second pass may run: slow sites are tried once more, but a few that never answer must not keep the
+// whole collector (and everything that waits for it) busy for minutes.
+const DefaultRetryBudget = 90 * time.Second
 
 // Scanner is the social-media username module.
 type Scanner struct {
 	cfg   Config
 	sites []Site
+	gone  goneHosts
 }
 
 var _ scanner.Scanner = (*Scanner)(nil)
@@ -65,6 +80,9 @@ func New(cfg Config) (*Scanner, error) {
 	maxTier := cfg.Tier
 	if maxTier <= 0 {
 		maxTier = LevelExtended
+	}
+	if len(cfg.OnlySites) > 0 {
+		maxTier = LevelAll // a retry names its sites; the strength level must not drop them
 	}
 	{
 		kept := sites[:0]
@@ -103,6 +121,19 @@ func New(cfg Config) (*Scanner, error) {
 		}
 		sites = filtered
 	}
+	if len(cfg.OnlySites) > 0 {
+		want := map[string]bool{}
+		for _, n := range cfg.OnlySites {
+			want[n] = true
+		}
+		kept := sites[:0]
+		for _, st := range sites {
+			if want[st.Name] {
+				kept = append(kept, st)
+			}
+		}
+		sites = kept
+	}
 	return &Scanner{cfg: cfg, sites: sites}, nil
 }
 
@@ -131,12 +162,31 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		table = append(table, site.Name+"\t"+user+"\t"+outcome+"\t"+strconv.Itoa(code)+"\t"+link)
 		tblMu.Unlock()
 	}
+	// Several definitions can describe one site (Peoople has one per profile kind): the same profile is reported once.
+	var famMu sync.Mutex
+	famSeen := map[string]string{}
+	claim := func(site *Site, user string) string {
+		k := familyKey(site, user)
+		famMu.Lock()
+		defer famMu.Unlock()
+		if first, dup := famSeen[k]; dup {
+			return first
+		}
+		famSeen[k] = site.Name
+		return ""
+	}
 	report := func() {
 		n := int(done.Add(1))
 		if d.Progress != nil {
 			d.Progress(s.Name(), n, total)
 		}
 	}
+	phase := func(name string, n int, until time.Time) {
+		if d.Phase != nil {
+			d.Phase(name, n, until)
+		}
+	}
+	phase("scan", total, time.Time{})
 
 submit:
 	for _, user := range users {
@@ -146,7 +196,7 @@ submit:
 			err := d.Pool.Submit(ctx, func() {
 				defer wg.Done()
 				defer report()
-				if s.check(ctx, d.HTTP, site, user, emit, false, rec) {
+				if s.check(ctx, d.HTTP, site, user, emit, false, rec, claim) {
 					retryMu.Lock()
 					retry = append(retry, retryJob{site, user})
 					retryMu.Unlock()
@@ -160,20 +210,81 @@ submit:
 	}
 	wg.Wait()
 
-	// Second pass: connection-level failures (timeouts, DNS) on a busy or
-	// congested link are usually transient. Retry just those, gently, and only
-	// report an error if they fail again.
+	// Second pass: connection-level failures (timeouts, DNS) on a busy or congested link are usually transient. Retry just those, gently,
+	// within a fixed time budget: sites that still have not answered when it ends are reported as gaps, not waited for.
 	if len(retry) > 0 && ctx.Err() == nil {
+		budget := s.cfg.RetryBudget
+		if budget <= 0 {
+			budget = DefaultRetryBudget
+		}
+		// Let rate limits cool down before the second look, then go gently.
+		select {
+		case <-ctx.Done():
+		case <-time.After(retryPause):
+		}
+		rctx, cancel := context.WithTimeout(ctx, budget)
+		phase("retry", len(retry), time.Now().Add(budget))
+		exhausted := func(j retryJob) {
+			msg := "retry budget exhausted: the first attempt failed, and the second pass ran out of its " + budget.String() + " limit before this site could be checked again"
+			link := j.site.prettyURL(j.user)
+			rec(j.site, j.user, "failed: "+msg, 0, link)
+			emit(models.Finding{Source: j.site.Name, Category: j.site.Cat, URL: link, Status: models.StatusError, Details: map[string]string{"error": msg}})
+		}
 		sem := make(chan struct{}, 12)
 		for _, j := range retry {
+			if ctx.Err() != nil {
+				break
+			}
+			acquired := false
+			select {
+			case sem <- struct{}{}:
+				acquired = true
+			case <-rctx.Done():
+			}
+			if !acquired || rctx.Err() != nil {
+				if acquired {
+					<-sem
+				}
+				exhausted(j)
+				continue
+			}
 			wg.Add(1)
-			sem <- struct{}{}
 			go func() {
 				defer func() { <-sem; wg.Done() }()
-				s.check(ctx, d.HTTP, j.site, j.user, emit, true, rec)
+				answered := false // the check reached an outcome (found, absent or failed) and recorded it
+				s.check(rctx, d.HTTP, j.site, j.user, emit, true, func(st *Site, u, o string, c int, l string) {
+					answered = true
+					rec(st, u, o, c, l)
+				}, claim)
+				if !answered && rctx.Err() != nil && ctx.Err() == nil {
+					exhausted(j) // cut off by the budget while waiting for the site
+				}
 			}()
 		}
 		wg.Wait()
+		cancel()
+	}
+	phase("finish", 0, time.Time{})
+
+	// Definitions whose site is gone: remembered, and switched off once two runs have confirmed it.
+	if names := s.deadSites(); len(names) > 0 {
+		if off := noteDead(s.cfg.DeadFile, names, time.Now()); len(off) > 0 && s.cfg.DisabledFile != "" {
+			cur := LoadDisabled(s.cfg.DisabledFile)
+			var all []string
+			for n := range cur {
+				all = append(all, n)
+			}
+			add := 0
+			for _, n := range off {
+				if !cur[n] {
+					all = append(all, n)
+					add++
+				}
+			}
+			if add > 0 {
+				_ = SaveDisabled(s.cfg.DisabledFile, all)
+			}
+		}
 	}
 
 	// The full table of what was checked and what came back (found, not found,
@@ -186,6 +297,9 @@ submit:
 	}
 	return ctx.Err()
 }
+
+// retryPause is how long the second pass waits before it re-checks the transient failures.
+var retryPause = 3 * time.Second
 
 type retryJob struct {
 	site *Site
@@ -204,7 +318,7 @@ const (
 // check probes one site for one username and emits the outcome. When final is
 // false, a connection-level failure is not reported: check returns true so the
 // caller can retry it later.
-func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string)) (retry bool) {
+func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string), claim func(*Site, string) string) (retry bool) {
 	if ctx.Err() != nil || !site.applicable(user) {
 		return false
 	}
@@ -220,8 +334,14 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		}
 		f := base
 		f.Status = models.StatusError
-		f.Details = map[string]string{"error": err.Error()}
-		rec(site, user, "failed: "+err.Error(), 0, base.URL)
+		msg := err.Error()
+		if models.CauseOf(msg) == models.CauseDNS {
+			if host := hostOf(base.URL); s.gone.check(ctx, host, site.Name) {
+				msg = "dead definition: " + host + " no longer exists (DNS said so twice and a control lookup worked)"
+			}
+		}
+		f.Details = map[string]string{"error": msg}
+		rec(site, user, "failed: "+msg, 0, base.URL)
 		emit(f)
 		return false
 	}
@@ -229,10 +349,15 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 	switch v {
 	case vPresent:
 		conf := 0.6 // status code alone
+		state := "status code only"
 		if site.hasMarker() {
 			conf = 0.9 // positive content marker as well
+			state = "content marker"
 		}
-		if s.cfg.Verify {
+		// A signature that is only a status code cannot tell a profile from a site that answers 200 for any name (forum
+		// templates, soft 404s). Those hits are always checked with a random username: if the site also "finds" that,
+		// the hit is rejected. Sites with their own content marker are checked only when the operator asked (-verify).
+		if s.cfg.Verify || !site.hasMarker() {
 			canary := randomCanary()
 			cv, _, cerr := probe(ctx, c, site, canary)
 			switch {
@@ -248,12 +373,36 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 				return false
 			case cerr == nil && cv == vAbsent:
 				conf = minF(conf+0.05, 0.95)
+				state = "confirmed: a random username is absent on this site"
+			default:
+				// the control request failed or was inconclusive: keep the hit, but say it is unverified
+				if !site.hasMarker() {
+					conf = minF(conf, 0.4)
+					state = "unverified: status code only, the control check was inconclusive"
+				}
 			}
+		}
+		// A 200 page that is really a sign-up, log-in, landing, parked or "no such account" page is not a profile,
+		// whatever the site's signature says; a site with its own positive marker is trusted for landing copy only.
+		if r := pagecheck.Page(bodyText(resp), site.Name); r != pagecheck.OK && (!site.hasMarker() || r == pagecheck.Signup || r == pagecheck.Login || r == pagecheck.Missing || r == pagecheck.Parked) {
+			f := base
+			f.Status = models.StatusNotFound
+			f.Details = map[string]string{"reason": "the page is a " + string(r) + ", not a profile"}
+			rec(site, user, "rejected: "+string(r), resp.StatusCode, base.URL)
+			emit(f)
+			return false
+		}
+		if first := claim(site, user); first != "" {
+			rec(site, user, "found (the same profile as "+first+", reported once)", resp.StatusCode, base.URL)
+			return false
 		}
 		f := base
 		f.Status = models.StatusFound
 		f.Confidence = conf
-		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode)}
+		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "verification": state}
+		if strings.HasPrefix(state, "unverified") {
+			f.Details["unverified"] = "yes"
+		}
 		if isSearchURL(f.URL) {
 			// a search endpoint lists names that contain the term, so a hit may be someone else with a similar name
 			f.Confidence = minF(conf, 0.45)
@@ -268,23 +417,53 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 			if m.Description != "" {
 				f.Details["description"] = util.Clip(m.Description, 220)
 			}
-			if m.OGImage != "" {
+			if m.OGImage != "" && !pagecheck.Brand(m.OGImage, base.URL) {
 				f.Details["avatar"] = util.Clip(m.OGImage, 300)
 			}
 		}
 		rec(site, user, "found", resp.StatusCode, base.URL)
 		emit(f)
 	case vBlocked:
+		// Rate limits and server trouble pass; a bot check or login wall does not (and is never worked around).
+		why := blockedWhy(resp)
+		if !final && models.Transient(models.CauseOf(why)) {
+			return true
+		}
 		f := base
 		f.Status = models.StatusError
-		f.Details = map[string]string{"error": "blocked or rate-limited", "http_status": strconv.Itoa(resp.StatusCode)}
-		rec(site, user, "blocked or rate-limited", resp.StatusCode, base.URL)
+		f.Details = map[string]string{"error": why, "http_status": strconv.Itoa(resp.StatusCode)}
+		rec(site, user, why, resp.StatusCode, base.URL)
 		emit(f)
 	case vUnknown:
+		// The page matched neither signature. A template that answers the same way for any name is not evidence: ask the site about a random
+		// username too. Same status and a page of the same shape (title, size within 15 %) = the site says nothing about the name, so drop
+		// the hit; a clearly different answer lifts it from "unverified"; no usable control leaves it as it was (unverified, 30 %).
+		control := ""
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			if cv, cresp, cerr := probe(ctx, c, site, randomCanary()); ctx.Err() != nil {
+				return false
+			} else if cerr == nil && cresp != nil && cv != vBlocked {
+				if sameShape(resp, cresp) {
+					f := base
+					f.Status = models.StatusNotFound
+					f.Details = map[string]string{"reason": "the site answers a random username the same way: its page says nothing about this name"}
+					rec(site, user, "rejected: a random username gets the same page", resp.StatusCode, base.URL)
+					emit(f)
+					return false
+				}
+				control = "a random username gets a different page"
+			}
+		}
 		f := base
 		f.Status = models.StatusUncertain
 		f.Confidence = 0.3
-		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "note": "response matched no known signature"}
+		if control != "" {
+			f.Confidence = 0.5
+		}
+		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "note": "response matched no known signature", "unverified": "yes", "verification": "unverified: the page matched neither the found nor the missing signature"}
+		if control != "" {
+			f.Details["verification"] = "unverified: the page matched neither signature, but " + control
+		}
 		// Only surfaced when the status is a success code; other statuses are noise.
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			emit(f)
@@ -317,6 +496,21 @@ func probe(ctx context.Context, c *httpx.Client, site *Site, user string) (verdi
 		return vUnknown, nil, err
 	}
 	return classify(site, resp), resp, nil
+}
+
+// blockedWhy words a refused check so the cause can be read back from it (models.CauseOf).
+func blockedWhy(r *httpx.Response) string {
+	switch {
+	case r.StatusCode == 429:
+		return "blocked: too many requests (HTTP 429)"
+	case r.StatusCode >= 500:
+		return "blocked: server error (HTTP " + strconv.Itoa(r.StatusCode) + ")"
+	case isWall(bodyText(r)):
+		return "blocked by a bot check or login page"
+	case r.StatusCode == 403 || r.StatusCode == 401 || r.StatusCode == 451:
+		return "blocked: forbidden (HTTP " + strconv.Itoa(r.StatusCode) + ")"
+	}
+	return "blocked or rate-limited"
 }
 
 // classify applies the site's signatures to a response.
@@ -421,6 +615,27 @@ var (
 )
 
 // bodyText is the response body as UTF-8 text (pages served as windows-1251, Shift_JIS … are converted).
+// sameShape reports whether two responses are the same template: same status, same title and a body within 15 % of the same size.
+func sameShape(a, b *httpx.Response) bool {
+	if a.StatusCode != b.StatusCode {
+		return false
+	}
+	ba, bb := bodyText(a), bodyText(b)
+	if la, lb := float64(len(ba)), float64(len(bb)); la == 0 || lb == 0 || la/lb > 1.15 || lb/la > 1.15 {
+		return false
+	}
+	ta, tb := titles(ba), titles(bb)
+	if len(ta) != len(tb) {
+		return false
+	}
+	for i := range ta {
+		if ta[i] != tb[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func bodyText(r *httpx.Response) string {
 	return string(fetch.ToUTF8(r.Body, r.Header.Get("Content-Type")))
 }
@@ -461,3 +676,21 @@ var searchURL = regexp.MustCompile(`(?i)(/search\b|search\.php|searchpage|advanc
 
 // isSearchURL reports whether a check address is a site search rather than a profile page.
 func isSearchURL(u string) bool { return searchURL.MatchString(u) }
+
+// familyKey identifies "the same account on the same site" across the several definitions one site may have.
+func familyKey(site *Site, user string) string {
+	return siteid.Family(site.Name, site.prettyURL(user), user)
+}
+
+// deadSites lists the definitions whose host was confirmed gone in this run.
+func (s *Scanner) deadSites() []string {
+	s.gone.mu.Lock()
+	defer s.gone.mu.Unlock()
+	var out []string
+	for i := range s.sites {
+		if h := hostOf(s.sites[i].prettyURL("x")); h != "" && s.gone.seen[h] {
+			out = append(out, s.sites[i].Name)
+		}
+	}
+	return out
+}

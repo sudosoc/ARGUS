@@ -94,3 +94,22 @@ func TestParseBrave(t *testing.T) {
 		t.Fatalf("got %+v %v", r, err)
 	}
 }
+
+// A block that holds a checkout link before the real result must not lend its URL to the next node's title.
+func TestParseBraveKeepsURLAndTitleOfOneNode(t *testing.T) {
+	body := `<div class="snippet" data-type="web"><div class="result-content">` +
+		`<a href="https://account.brave.com/?intent=checkout&amp;product=premium" class="promo">Upgrade</a>` +
+		`<a href="https://github.com/sudosoc/SUDOPLAY/releases" class="svelte l1"><div class="title search-snippet-title" title="Release SUDOPLAY 0.16.0 · sudosoc/SUDOPLAY · GitHub">x</div></a>` +
+		`<div class="generic-snippet"><div class="content t">notes</div></div></div></div>` +
+		`<div class="snippet" data-type="web"><a href="https://account.brave.com/?intent=checkout" class="x"><div class="title t" title="Brave Premium">y</div></a></div>`
+	r, err := brave{}.parse(200, []byte(body))
+	if err != nil || len(r) != 2 {
+		t.Fatalf("got %+v %v", r, err)
+	}
+	if r[0].URL != "https://github.com/sudosoc/SUDOPLAY/releases" || !strings.Contains(r[0].Title, "SUDOPLAY 0.16.0") {
+		t.Errorf("url and title come from different nodes: %+v", r[0])
+	}
+	if kept := dropEngineHosts("brave", r); len(kept) != 1 || kept[0].URL != r[0].URL {
+		t.Errorf("the engine's own page must be dropped: %+v", kept)
+	}
+}

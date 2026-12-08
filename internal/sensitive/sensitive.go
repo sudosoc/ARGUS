@@ -177,8 +177,17 @@ func Scrub(v any) int {
 
 func scrub(v reflect.Value, n *int) {
 	switch v.Kind() {
-	case reflect.Ptr, reflect.Interface:
+	case reflect.Ptr:
 		if !v.IsNil() {
+			scrub(v.Elem(), n)
+		}
+	case reflect.Interface:
+		if !v.IsNil() && v.CanSet() {
+			c := reflect.New(v.Elem().Type()).Elem() // the held value is not addressable: scrub a copy and store it back
+			c.Set(v.Elem())
+			scrub(c, n)
+			v.Set(c)
+		} else if !v.IsNil() {
 			scrub(v.Elem(), n)
 		}
 	case reflect.Struct:
@@ -192,13 +201,16 @@ func scrub(v reflect.Value, n *int) {
 			scrub(v.Index(i), n)
 		}
 	case reflect.Map:
-		for _, k := range v.MapKeys() {
-			e := v.MapIndex(k)
+		for _, k2 := range v.MapKeys() {
+			e := v.MapIndex(k2)
 			if e.Kind() == reflect.String && Is(e.String()) {
-				v.SetMapIndex(k, reflect.ValueOf(Withheld).Convert(e.Type()))
+				v.SetMapIndex(k2, reflect.ValueOf(Withheld).Convert(e.Type()))
 				*n++
-			} else if e.Kind() == reflect.Ptr || e.Kind() == reflect.Struct || e.Kind() == reflect.Slice {
-				scrub(e, n)
+			} else if k := e.Kind(); k == reflect.Ptr || k == reflect.Struct || k == reflect.Slice || k == reflect.Interface || k == reflect.Map || k == reflect.Array {
+				c := reflect.New(e.Type()).Elem()
+				c.Set(e)
+				scrub(c, n)
+				v.SetMapIndex(k2, c)
 			}
 		}
 	case reflect.String:

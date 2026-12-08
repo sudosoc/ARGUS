@@ -42,8 +42,8 @@ func Run(rep *models.Report) ([]models.Correlation, []models.Relation) {
 	var out []models.Correlation
 	for i := 0; i < len(acc); i++ {
 		for j := i + 1; j < len(acc); j++ {
-			if !idx.related(i, j) {
-				continue
+			if acc[i].Org != "" || acc[j].Org != "" || !idx.related(i, j) {
+				continue // an organisation's page is an account that exists, never one that is linked to a person
 			}
 			if c, ok := pair(idx, acc[i], acc[j]); ok {
 				out = append(out, c)
@@ -88,7 +88,7 @@ type accInfo struct {
 func newIndex(rep *models.Report) *index {
 	ix := &index{hash: map[string]uint64{}, hashUsed: map[uint64]int{}, style: map[string]*Style{}, styled: map[string]bool{}, byKey: map[string]models.Account{}}
 	for _, p := range rep.Photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			if v, err := strconv.ParseUint(p.DHash, 16, 64); err == nil {
 				ix.hash[p.URL] = v
 			}
@@ -287,7 +287,13 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	if v := shared(a.Phones, b.Phones); v != "" {
 		add("identifier", 0.85, "the same phone number, "+v+", is on both")
 	}
-	for k, v := range a.IDs {
+	idKinds := make([]string, 0, len(a.IDs))
+	for k := range a.IDs {
+		idKinds = append(idKinds, k)
+	}
+	sort.Strings(idKinds) // signals come out in the same order on every run
+	for _, k := range idKinds {
+		v := a.IDs[k]
 		if w, ok := b.IDs[k]; ok && strings.EqualFold(v, w) && v != "" {
 			add("identifier", 0.9, "the same "+k+" ("+v+") is on both")
 		}

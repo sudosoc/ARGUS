@@ -9,6 +9,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -29,8 +30,10 @@ import (
 	"github.com/sudosoc/argus/internal/modules/dorks"
 	"github.com/sudosoc/argus/internal/modules/footprint"
 	"github.com/sudosoc/argus/internal/modules/iddecode"
+	"github.com/sudosoc/argus/internal/modules/idproofs"
 	"github.com/sudosoc/argus/internal/modules/images"
 	"github.com/sudosoc/argus/internal/modules/ip"
+	"github.com/sudosoc/argus/internal/modules/keyed"
 	"github.com/sudosoc/argus/internal/modules/keys"
 	"github.com/sudosoc/argus/internal/modules/lookalike"
 	"github.com/sudosoc/argus/internal/modules/mentions"
@@ -54,27 +57,31 @@ type Options struct {
 	// HistoryPath is where earlier readings of each public profile are kept (empty: no history is kept or compared).
 	HistoryPath string
 	// engine / transport
-	Workers    int
-	Timeout    time.Duration
-	Retries    int
-	Proxies    []string
-	Insecure   bool
-	InFlight   int // max simultaneous HTTP requests (0 = default)
-	Modules    []string
-	Derive     bool
-	KeepAll    bool
-	NoPivot    bool // do not follow discovered emails/domains/IPs/usernames
-	MaxPivots  int
-	PivotDepth int
-	Browser    bool // read LinkedIn public profiles with the local headless browser when HTTP is refused
-	Aggressive bool // maximum coverage: derive usernames, verify hits, deeper/wider pivoting, more dorks
+	Workers        int
+	Timeout        time.Duration
+	Retries        int
+	Proxies        []string
+	Insecure       bool
+	InFlight       int // max simultaneous HTTP requests (0 = default)
+	Modules        []string
+	Derive         bool
+	KeepAll        bool
+	NoPivot        bool // do not follow discovered emails/domains/IPs/usernames
+	MaxPivots      int
+	Discover       bool          // automatic discovery: adaptive depth, unconfirmed leads wait for approval
+	MaxDepth       int           // ceiling for adaptive rounds
+	DiscoverBudget time.Duration // time allowed for the following rounds
+	PivotDepth     int
+	Browser        bool // read LinkedIn public profiles with the local headless browser when HTTP is refused
+	Aggressive     bool // maximum coverage: derive usernames, verify hits, deeper/wider pivoting, more dorks
 
 	// social
 	SitesFile  string
 	Categories []string
 	Verify     bool
-	SiteTier   int  // scan strength: 1 quick, 2 core, 3 extended, 4 wide, 5 all (the CLI and UI default); 0 = extended
-	AllSites   bool // ignore the list of sites disabled by -selftest-sites
+	SiteTier   int      // scan strength: 1 quick, 2 core, 3 extended, 4 wide, 5 all (the CLI and UI default); 0 = extended
+	AllSites   bool     // ignore the list of sites disabled by -selftest-sites
+	OnlySites  []string // check just these site names (re-run of the failed checks)
 
 	// dorks / footprint
 	NoWayback   bool // skip the Internet Archive query in the domain module
@@ -119,6 +126,7 @@ func Build(o Options) (*Built, error) {
 	eng := engine.New(engine.Config{
 		Workers: o.Workers, Modules: o.Modules, DeriveFromName: o.Derive, KeepAll: o.KeepAll,
 		Pivot: !o.NoPivot, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
+		Adaptive: o.Discover, MaxDepth: o.MaxDepth, TimeBudget: o.DiscoverBudget, ApproveLeads: o.Discover,
 	}, httpClient)
 
 	eng.Meta = map[string]string{
@@ -128,7 +136,7 @@ func Build(o Options) (*Built, error) {
 
 	socialMod, err := social.New(social.Config{
 		SitesFile: ResolveSites(o.SitesFile), Categories: o.Categories, Verify: o.Verify, Tier: o.SiteTier,
-		DisabledFile: disabledFile(o.AllSites),
+		DisabledFile: disabledFile(o.AllSites), DeadFile: deadFile(o.AllSites), OnlySites: o.OnlySites, RetryBudget: retryBudget(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("social module: %w", err)
@@ -191,6 +199,8 @@ func Build(o Options) (*Built, error) {
 	eng.Register(asn.New())
 	eng.Register(iddecode.New())
 	eng.Register(keys.New())
+	eng.Register(idproofs.New())
+	eng.Register(keyed.New(o.Keys))
 	eng.Register(lookalike.New())
 	eng.Register(uploads.New())
 	eng.Register(contextual.New())
@@ -282,4 +292,20 @@ func disabledFile(all bool) string {
 		return ""
 	}
 	return DisabledSitesPath()
+}
+
+// deadFile is where definitions found gone are counted (next to the disabled list); empty when every site is wanted.
+func deadFile(all bool) string {
+	if all || DisabledSitesPath() == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(DisabledSitesPath()), "dead-sites.json")
+}
+
+// retryBudget is the time the username scan's second pass may take: ARGUS_RETRY_BUDGET_S seconds (default 90).
+func retryBudget() time.Duration {
+	if n, err := strconv.Atoi(os.Getenv("ARGUS_RETRY_BUDGET_S")); err == nil && n > 0 {
+		return time.Duration(n) * time.Second
+	}
+	return social.DefaultRetryBudget
 }

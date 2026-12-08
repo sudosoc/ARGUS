@@ -49,7 +49,7 @@
   let cache = { key: "", list: [] };
   function filtered() {
     const S = UI.S;
-    const key = [S.id, S.rev, F.q, [...F.mods].join(), [...F.cats].join(), [...F.stats].join(), F.conf, F.sort, F.dir, F.group].join("|");
+    const key = [S.id, S.rev, F.q, [...F.mods].join(), [...F.cats].join(), [...F.stats].join(), F.conf, F.sort, F.dir, F.group, UI.unverified.shown() ? 1 : 0].join("|");
     if (cache.key === key) return cache.list;
     const q = F.q.trim().toLowerCase();
     const list = S.findings.filter((f) => {
@@ -57,6 +57,7 @@
       if (F.cats.size && !F.cats.has(f.category || "other")) return false;
       if (F.stats.size && !F.stats.has(f.status)) return false;
       if (f.confidence < F.conf) return false;
+      if (!UI.unverified.shown() && UI.unverified.is(f)) return false;
       return !q || haystack(f).includes(q);
     });
     const cmp = SORTS[F.sort];
@@ -143,13 +144,14 @@
   function evidenceCell(f) {
     const td = el("td", { class: "c-evid" });
     const entries = Object.entries(f.details || {}).sort((a, b) => MINOR.has(a[0]) - MINOR.has(b[0]));
-    for (const [k, v] of entries.slice(0, 2)) td.append(el("div", { class: "ev-line" }, el("span", { class: "ev-k", text: k }), el("span", { text: UI.clip(String(v), 120) })));
+    for (const [k, v] of entries.slice(0, 2)) td.append(el("div", { class: "ev-line" }, el("span", { class: "ev-k", text: k }), el("span", {}, UI.kit.mark(UI.clip(String(v), 120), F.q))));
     if (entries.length > 2) td.append(el("div", { class: "hint", text: `+${entries.length - 2} more` }));
     return td;
   }
 
   function detailRow(f, cols) {
     const meta = { collector: f.module, category: UI.cat(f.category).label, status: f.status, confidence: UI.pct(f.confidence) + "%" };
+    if (UI.attribution(f)) meta.attribution = UI.attribution(f);
     if (f.via) meta["found by following"] = f.via;
     if (f.timestamp) meta.collected = f.timestamp;
     if (f.url) meta.url = f.url;
@@ -186,7 +188,7 @@
     cb.addEventListener("click", (e) => e.stopPropagation());
     const title = el("div", { class: "ftitle" },
       el("span", { class: "expander" + (F.open.has(f) ? " on" : "") }, UI.icon("chevron")),
-      href ? el("a", { href, target: "_blank", rel: "noopener noreferrer", text: UI.clip(f.source, 120), title: f.url }) : el("span", { text: UI.clip(f.source, 120) }));
+      href ? el("a", { href, target: "_blank", rel: "noopener noreferrer", title: f.url }, UI.kit.mark(UI.clip(f.source, 120), F.q)) : el("span", {}, UI.kit.mark(UI.clip(f.source, 120), F.q)));
     const cat = UI.cat(f.category);
     const sub = el("div", { class: "fsub" }, el("span", { class: "tag" }, UI.icon(cat.icon), cat.label));
     if (f.via) sub.append(el("span", { class: "tag via", text: "via " + UI.clip(f.via, 40) }));
@@ -223,11 +225,20 @@
       s.addEventListener("change", () => { onchange(s.value); F.page = 0; paint(); });
       return s;
     };
+    const unvToggle = () => {
+      const cb = el("input", { type: "checkbox", id: "fUnv" });
+      cb.checked = UI.unverified.shown();
+      cb.addEventListener("change", () => { UI.unverified.set(cb.checked); F.page = 0; UI.render(); });
+      const lab = el("label", { class: "inline", id: "fUnvLab", hidden: true, title: "Hits that could not be told apart from a page shown for any name, or that only matched a site search" },
+        cb, el("span", { text: "Show unverified hits" }), el("span", { class: "num", id: "fUnvN" }));
+      return lab;
+    };
     const tool = el("div", { class: "ftool" },
       el("div", { class: "searchbox grow" }, UI.icon("search"), q),
       facet("mods", "Collector", "layers"), facet("cats", "Category", "tag"), facet("stats", "Status", "check"),
       sel("fConf", "Minimum confidence", [["0", "Any confidence"], ["0.5", "≥ 50%"], ["0.7", "≥ 70%"], ["0.8", "≥ 80%"], ["0.9", "≥ 90%"]], (v) => (F.conf = parseFloat(v))),
       sel("fGroup", "Group by", [["none", "No grouping"], ["module", "Group by collector"], ["category", "Group by category"]], (v) => (F.group = v)),
+      unvToggle(),
       UI.btn("Export", { icon: "download", cls: "", title: "Export selected or filtered findings", on: (e) => exportMenu(e.currentTarget) }));
     const chips = el("div", { class: "fchips", id: "fChips", "aria-live": "polite" });
     const selbar = el("div", { class: "selbar", id: "fSelbar", hidden: true }, el("span", { id: "fSelText" }),
@@ -301,6 +312,12 @@
     // header controls reflect state
     $("fq").value = F.q;
     $("fConf").value = String(F.conf);
+    {
+      const n = UI.S.findings.filter((f) => UI.unverified.is(f) && (f.status === "found" || f.status === "uncertain")).length;
+      $("fUnvLab").hidden = n === 0;
+      $("fUnvN").textContent = " (" + UI.n(n) + ")";
+      $("fUnv").checked = UI.unverified.shown();
+    }
     $("fGroup").value = F.group;
     for (const b of document.querySelectorAll(".facet-btn")) {
       const n = F[b.dataset.kind].size;

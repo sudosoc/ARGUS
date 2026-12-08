@@ -68,6 +68,13 @@ window.UI = window.UI || {};
     get(k, d) { try { const v = localStorage.getItem("argus_" + k); return v === null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem("argus_" + k, v); } catch (e) { /* private mode */ } },
   };
+  // Hits the collector itself marks as unverified (a status-code-only match whose control check failed, a site search,
+  // a page that matched neither signature). They are kept in the case, but hidden from the lists until asked for.
+  UI.unverified = {
+    is: (f) => !!(f && f.details && f.details.unverified === "yes"),
+    shown: () => UI.store.get("show_unverified", "0") === "1",
+    set: (v) => UI.store.set("show_unverified", v ? "1" : "0"),
+  };
   // sessionStorage remembers the open case across a reload of this tab only.
   UI.session = {
     get(k) { try { return sessionStorage.getItem("argus_" + k); } catch (e) { return null; } },
@@ -110,15 +117,36 @@ window.UI = window.UI || {};
   };
 
   // -------------------------------------------------------------- toast
-  UI.toast = function toast(msg) {
+  // At most three toasts are visible; the same message shown twice is one toast whose timer restarts.
+  // opts: { kind: "error" | "ok", undo: fn (adds an Undo button), ms: how long it stays }.
+  UI.toast = function toast(msg, opts) {
     const box = $("toasts");
-    if (!box) return;
-    const t = el("div", { class: "toast", text: msg });
-    box.append(t);
-    setTimeout(() => t.remove(), 2600);
+    if (!box) return null;
+    const o = typeof opts === "string" ? { kind: opts } : opts || {};
+    let t = [...box.children].find((x) => x.dataset.msg === msg && !o.undo);
+    if (!t) {
+      while (box.children.length >= 3) box.firstChild.remove();
+      t = el("div", { class: "toast" + (o.kind ? " " + o.kind : ""), "data-msg": msg, role: o.kind === "error" ? "alert" : null }, el("span", { class: "toast-t", text: msg }));
+      if (o.undo) {
+        const u = el("button", { type: "button", class: "toast-undo", text: "Undo" });
+        u.addEventListener("click", () => { clearTimeout(t._timer); t.remove(); try { o.undo(); } catch (e) { console.error(e); } });
+        t.append(u);
+      }
+      const arm = () => { clearTimeout(t._timer); t._timer = setTimeout(() => t.remove(), o.ms || (o.undo ? 7000 : o.kind === "error" ? 5000 : 2600)); };
+      t._arm = arm;
+      t.addEventListener("mouseenter", () => clearTimeout(t._timer));
+      t.addEventListener("mouseleave", arm);
+      t.addEventListener("focusin", () => clearTimeout(t._timer));
+      t.addEventListener("focusout", arm);
+      box.append(t);
+    }
+    t._arm();
+    return t;
   };
 
-  UI.copy = async function copy(text, what) {
+  /** Copy text; resolves to true when it worked. The caller (or this function) tells the person either way. */
+  UI.copy = async function copy(text, what, quiet) {
+    let ok = true;
     try {
       await navigator.clipboard.writeText(text);
     } catch (e) {
@@ -127,10 +155,11 @@ window.UI = window.UI || {};
       ta.value = text;
       document.body.append(ta);
       ta.select();
-      try { document.execCommand("copy"); } catch (e2) { /* ignore */ }
+      try { ok = document.execCommand("copy"); } catch (e2) { ok = false; }
       ta.remove();
     }
-    UI.toast("Copied " + (what || "to clipboard"));
+    if (!quiet) UI.toast(ok ? "Copied " + (what || "to clipboard") : "Could not copy: select the text and press Ctrl+C", ok ? "" : "error");
+    return ok;
   };
 
   UI.download = function download(name, text, mime) {
@@ -142,10 +171,21 @@ window.UI = window.UI || {};
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
 
-  /** Small icon-only copy button. */
+  /** Small icon-only copy button. It shows a check mark and says "Copied" for a moment, so the click is never silent. */
   UI.copyBtn = function copyBtn(getText, what) {
     const b = UI.btn("", { icon: "copy", cls: "icon-btn xs", title: "Copy " + (what || "value") });
-    b.addEventListener("click", (e) => { e.stopPropagation(); UI.copy(typeof getText === "function" ? getText() : getText, what); });
+    let timer = 0;
+    b.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const title = b.title;
+      const ok = await UI.copy(typeof getText === "function" ? getText() : getText, what);
+      if (!ok) return;
+      clearTimeout(timer);
+      b.classList.add("copied");
+      b.replaceChildren(UI.icon("check"), el("span", { class: "sr-only", text: "Copied" }));
+      b.title = "Copied";
+      timer = setTimeout(() => { b.classList.remove("copied"); b.replaceChildren(UI.icon("copy")); b.title = title; }, 1400);
+    });
     return b;
   };
 
@@ -188,13 +228,13 @@ window.UI = window.UI || {};
     social: "username", profiles: "username", profilecard: "username", domain: "domain", ip: "IP", asn: "ASN", company: "company", people: "full name", images: "name or username",
     activity: "username", breach: "e-mail", sitefiles: "domain", bizreg: "company", devtrace: "username or e-mail", mentions: "full name", docmeta: "domain",
     records: "name, domain or IP", footprint: "e-mail / phone", phone: "phone", crypto: "wallet", dorks: "anything", syswrap: "domain / username", syswrapopt: "username or e-mail",
-    iddecode: "username or ID", keys: "e-mail or username", lookalike: "domain", webhistory: "domain", sanctions: "name or company", bskygraph: "username", codesearch: "username, e-mail or domain",
+    iddecode: "username or ID", keys: "e-mail or username", idproofs: "e-mail or name@server", keyed: "IP, domain, e-mail or company (needs key)", lookalike: "domain", webhistory: "domain", sanctions: "name or company", bskygraph: "username", codesearch: "username, e-mail or domain",
     uploads: "an uploaded file", context: "coordinates or a period",
     postsmastodon: "username", postsbluesky: "username", postsgithub: "username", postsreddit: "username", postsinstagram: "username", poststelegram: "channel name",
     secretscan: "GitHub username", postshackernews: "username", poststackoverflow: "numeric user id", postslemmy: "name@server", postswikipedia: "username", postsyoutube: "channel id (UC…)",
     postsmedium: "username", postssubstack: "newsletter name", postswordpress: "blog name", poststumblr: "blog name", postsdevto: "username",
   };
-  UI.MODULE_ORDER = ["social", "profiles", "profilecard", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "iddecode", "keys", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "uploads", "context", "dorks", "syswrap", "syswrapopt", "secretscan", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram", "postshackernews", "poststackoverflow", "postslemmy", "postswikipedia", "postsyoutube", "postsmedium", "postssubstack", "postswordpress", "poststumblr", "postsdevto"];
+  UI.MODULE_ORDER = ["social", "profiles", "profilecard", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "iddecode", "keys", "idproofs", "keyed", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "uploads", "context", "dorks", "syswrap", "syswrapopt", "secretscan", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram", "postshackernews", "poststackoverflow", "postslemmy", "postswikipedia", "postsyoutube", "postsmedium", "postssubstack", "postswordpress", "poststumblr", "postsdevto"];
   UI.modRank = (m) => { const i = UI.MODULE_ORDER.indexOf(m); return i < 0 ? 999 : i; };
 
   // --------------------------------------------------------- hint buttons

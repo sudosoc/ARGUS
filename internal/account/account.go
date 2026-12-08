@@ -7,6 +7,7 @@
 package account
 
 import (
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"net/url"
 	"sort"
 	"strconv"
@@ -47,7 +48,7 @@ var idKeys = map[string]string{"numeric id": "numeric id", "steam id": "steam id
 func Build(rep *models.Report, hist *history.Store, now time.Time) []models.Account {
 	hashOf := map[string]string{}
 	for _, p := range rep.Photos {
-		if len(p.DHash) == 16 {
+		if len(p.DHash) == 16 && p.Brand == "" {
 			hashOf[p.URL] = p.DHash
 		}
 	}
@@ -100,6 +101,10 @@ func Build(rep *models.Report, hist *history.Store, now time.Time) []models.Acco
 	var out []models.Account
 	for _, k := range order {
 		a := accts[k]
+		a.Name = pagecheck.StructuredName(a.Name, a.Platform, a.Handle) // a page-title template is not a name; a short API display name is
+		if org, why := pagecheck.Organisation(a.Name, a.Bio, a.Numbers); org {
+			a.Org = why
+		}
 		classify(a)
 		activity(a, byAccount[Platform(a.Platform)+":"+baseHandle(a.Handle)])
 		if hist != nil {
@@ -179,16 +184,21 @@ func mergeFinding(a *models.Account, f models.Finding) {
 	}
 	// accounts the personal site(s) this profile links to say are the owner's
 	confirmed := d["verified by their own site"] != ""
-	for k, v := range d {
+	siteKeys := make([]string, 0, 4)
+	for k := range d {
 		if strings.HasPrefix(k, "site ") && strings.HasSuffix(k, " links to") {
-			for _, item := range strings.Split(v, " · ") {
-				if p, h, ok := strings.Cut(item, ": "); ok {
-					via := "a personal site that does not link back (a lead only)"
-					if confirmed {
-						via = "a personal site that links back to this profile"
-					}
-					addClaim(a, models.Claimed{Platform: p, Handle: strings.ToLower(h), Via: via, Confirmed: confirmed})
+			siteKeys = append(siteKeys, k)
+		}
+	}
+	sort.Strings(siteKeys) // claims are added in the same order on every run
+	for _, k := range siteKeys {
+		for _, item := range strings.Split(d[k], " · ") {
+			if p, h, ok := strings.Cut(item, ": "); ok {
+				via := "a personal site that does not link back (a lead only)"
+				if confirmed {
+					via = "a personal site that links back to this profile"
 				}
+				addClaim(a, models.Claimed{Platform: p, Handle: strings.ToLower(h), Via: via, Confirmed: confirmed})
 			}
 		}
 	}

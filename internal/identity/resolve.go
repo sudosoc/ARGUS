@@ -112,7 +112,13 @@ func newNode(in Input) *node {
 			add("phone:" + d)
 		}
 	}
-	for k, v := range r.IDs {
+	idKinds := make([]string, 0, len(r.IDs))
+	for k := range r.IDs {
+		idKinds = append(idKinds, k)
+	}
+	sort.Strings(idKinds) // map order must not decide which record becomes the first holder of a key
+	for _, k := range idKinds {
+		v := r.IDs[k]
 		k, v = strings.ToLower(k), strings.ToLower(strings.TrimSpace(v))
 		if v == "" {
 			continue
@@ -138,12 +144,12 @@ func newNode(in Input) *node {
 			continue
 		}
 		if h := hostOf(w); h != "" && !platformHosts[h] {
-			add("site:" + h)
+			add(siteKey(w, h))
 		}
 	}
 	if r.Platform == "Website" && r.URL != "" {
 		if h := hostOf(r.URL); h != "" && !platformHosts[h] {
-			add("site:" + h)
+			add(siteKey(r.URL, h))
 		}
 	}
 	if r.Name != "" {
@@ -172,7 +178,24 @@ func (u *uf) find(x int) int {
 }
 
 // Resolve clusters records into identities and ranks them against the anchors.
-func Resolve(inputs []Input, a Anchors) Result {
+func Resolve(inputs []Input, a Anchors) Result { return ResolveWith(inputs, a, Options{}) }
+
+// Options tune a resolution.
+type Options struct {
+	// Never lists pairs of record keys the operator split: they are never put in one person again.
+	Never []models.Split
+}
+
+// edge is one piece of evidence that joined two records.
+type edge struct {
+	a, b     int
+	reason   string
+	kind     string // identifier | picture | name
+	strength float64
+}
+
+// ResolveWith is Resolve with the operator's undone merges applied.
+func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 	n := len(inputs)
 	if n == 0 {
 		return Result{}
@@ -183,11 +206,30 @@ func Resolve(inputs []Input, a Anchors) Result {
 	}
 	u := newUF(n)
 	reasons := map[int][]string{} // root -> reasons (re-keyed after all unions)
-	type edge struct {
-		a, b   int
-		reason string
-	}
 	var edges []edge
+	never := map[[2]string]bool{}
+	for _, sp := range opt.Never {
+		never[[2]string{sp.A, sp.B}], never[[2]string{sp.B, sp.A}] = true, true
+	}
+	keyOf := func(i int) string { return recordKey(nodes[i].in) }
+	// undone reports whether the operator split a record of x's cluster from a record of y's
+	undone := func(x, y int) bool {
+		if len(never) == 0 {
+			return false
+		}
+		rx, ry := u.find(x), u.find(y)
+		for i := range nodes {
+			if u.find(i) != rx {
+				continue
+			}
+			for j := range nodes {
+				if u.find(j) == ry && never[[2]string{keyOf(i), keyOf(j)}] {
+					return true
+				}
+			}
+		}
+		return false
+	}
 
 	// clusterUniq returns the unique-ID values present in the cluster of x.
 	clusterUniq := func(x int) map[string]string {
@@ -212,9 +254,9 @@ func Resolve(inputs []Input, a Anchors) Result {
 		return false
 	}
 	var blocked [][2]int // same-platform duplicates that some evidence tried to join
-	union := func(x, y int, why string, enforcePlatform bool) {
+	union := func(x, y int, why, kind string, strength float64, enforcePlatform bool) {
 		rx, ry := u.find(x), u.find(y)
-		if rx == ry || conflict(x, y) {
+		if rx == ry || conflict(x, y) || undone(x, y) {
 			return
 		}
 		// Two different accounts on the same platform are two accounts (a person has
@@ -225,7 +267,7 @@ func Resolve(inputs []Input, a Anchors) Result {
 			return
 		}
 		u.p[rx] = ry
-		edges = append(edges, edge{x, y, why})
+		edges = append(edges, edge{x, y, why, kind, strength})
 	}
 
 	// 1. strong keys
@@ -233,17 +275,31 @@ func Resolve(inputs []Input, a Anchors) Result {
 	for i, nd := range nodes {
 		for _, k := range nd.keys {
 			if j, ok := first[k]; ok {
-				union(i, j, fmt.Sprintf("%s and %s share %s", nodes[j].in.Rec.Platform, nd.in.Rec.Platform, describeKey(k)), !strings.HasPrefix(k, "id:"))
+				union(i, j, pairWhy(nodes[j].in.Rec.Platform, nd.in.Rec.Platform, "share "+describeKey(k), "agree"), "identifier", keyStrength(k), !strings.HasPrefix(k, "id:"))
 			} else {
 				first[k] = i
 			}
 		}
 	}
-	// 2. the same profile picture
+	// 2. the same profile picture. A picture that many records share (a stock image, a default avatar the filters did not
+	// know) says nothing about one person, so a picture counts only while at most four records carry it.
+	near := func(i, j int) bool {
+		return nodes[i].in.HasHash && nodes[j].in.HasHash && bits.OnesCount64(nodes[i].in.PhotoHash^nodes[j].in.PhotoHash) <= 6
+	}
+	groupOf := make([]int, n)
+	for i := 0; i < n; i++ {
+		groupOf[i] = 1
+		for j := 0; j < n; j++ {
+			if j != i && near(i, j) {
+				groupOf[i]++
+			}
+		}
+	}
 	for i := 0; i < n; i++ {
 		for j := i + 1; j < n; j++ {
-			if nodes[i].in.HasHash && nodes[j].in.HasHash && bits.OnesCount64(nodes[i].in.PhotoHash^nodes[j].in.PhotoHash) <= 6 {
-				union(i, j, fmt.Sprintf("%s and %s use the same profile picture", nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform), true)
+			// both pictures must be rare: a stock image on one side is no evidence even if the other side looks unique
+			if groupOf[i] <= 4 && groupOf[j] <= 4 && near(i, j) {
+				union(i, j, pairWhy(nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform, "use the same profile picture", "agree"), "picture", 0.6, true)
 			}
 		}
 	}
@@ -260,28 +316,40 @@ func Resolve(inputs []Input, a Anchors) Result {
 				}
 				sup, what := supports(nodes[i].in.Rec, nodes[j].in.Rec)
 				if (nm == NameStrong && sup >= 2) || (nm == NamePartial && sup >= 3) {
-					union(i, j, fmt.Sprintf("%s and %s: same name and same %s", nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform, strings.Join(what, ", ")), true)
+					why := fmt.Sprintf("%s and %s: same name and same %s", nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform, strings.Join(what, ", "))
+					if sameHandleAcrossPlatforms(nodes[i].in.Rec, nodes[j].in.Rec) {
+						why += " (the same handle on both is not counted as evidence)"
+					}
+					union(i, j, why, "name", 0.45, true)
 				}
 			}
 		}
 	}
+	edgesOf := map[int][]edge{}
 	for _, e := range edges {
 		r := u.find(e.a)
 		reasons[r] = append(reasons[r], e.reason)
+		edgesOf[r] = append(edgesOf[r], e)
 	}
 
 	// clusters
 	members := map[int][]int{}
+	var roots []int // in order of first member, so equal scores never depend on map order
 	for i := range nodes {
-		members[u.find(i)] = append(members[u.find(i)], i)
+		r := u.find(i)
+		if _, ok := members[r]; !ok {
+			roots = append(roots, r)
+		}
+		members[r] = append(members[r], i)
 	}
 	type built struct {
 		id      models.Identity
 		members []int
 	}
 	var bs []built
-	for root, m := range members {
-		bs = append(bs, built{build(nodes, m, a, reasons[root]), m})
+	for _, root := range roots {
+		m := members[root]
+		bs = append(bs, built{build(nodes, m, a, reasons[root], edgesOf[root]), m})
 	}
 	sort.SliceStable(bs, func(i, j int) bool {
 		if bs[i].id.Score != bs[j].id.Score {
@@ -323,6 +391,7 @@ func Resolve(inputs []Input, a Anchors) Result {
 			ids[lo].Reasons = append(ids[lo].Reasons, fmt.Sprintf("looks like a duplicate or copy of the better-matching identity #%d (same platform, same details)", ids[hi].ID))
 		}
 	}
+	adoptSiblingNames(ids, a)
 	res := Result{Identities: ids}
 	if a.Name != "" {
 		for _, id := range ids {
@@ -412,11 +481,9 @@ func supports(a, b models.Record) (int, []string) {
 	if bioSimilar(a.Bio, b.Bio) {
 		what = append(what, "bio text")
 	}
-	// The same handle on two different platforms next to the same name is strong
-	// evidence of one person (it counts double).
-	if sameHandleAcrossPlatforms(a, b) {
-		what = append(what, "handle", "handle on both platforms")
-	}
+	// The same handle on two platforms is NOT counted: a handle is free to take, so it can never join two
+	// records, alone or as support for a name (impersonators and namesakes use the same handle). It is only
+	// shown as a note on a merge that other evidence already justifies.
 	return len(what), what
 }
 
@@ -561,4 +628,128 @@ func bioSimilar(a, b string) bool {
 		}
 	}
 	return float64(inter)/float64(union) >= 0.85
+}
+
+// pathHosts host many people's pages under one name (linktr.ee/alice, about.me/bob): sharing the host says nothing, only the
+// first path segment identifies the page.
+var pathHosts = map[string]bool{
+	"linktr.ee": true, "about.me": true, "bio.link": true, "beacons.ai": true, "lnk.bio": true, "solo.to": true, "taplink.cc": true,
+	"campsite.bio": true, "linkin.bio": true, "allmylinks.com": true, "linkpop.com": true, "ko-fi.com": true, "patreon.com": true,
+	"buymeacoffee.com": true, "gumroad.com": true, "carrd.co": true, "linktree.com": true, "medium.com": true, "substack.com": true,
+	"notion.site": true, "sites.google.com": true, "docs.google.com": true, "drive.google.com": true, "wa.me": true, "t.me": true,
+	"web.archive.org": true, "archive.org": true, "dropbox.com": true, "bitbucket.org": true, "sourceforge.net": true, "npmjs.com": true,
+	"pypi.org": true, "hub.docker.com": true, "behance.net": true, "dribbble.com": true, "vimeo.com": true, "soundcloud.com": true,
+}
+
+// siteKey is the strong key of a personal site: its host, or host and first path segment on a shared host.
+func siteKey(raw, host string) string {
+	if pathHosts[host] {
+		if u, err := url.Parse(raw); err == nil {
+			seg := strings.ToLower(strings.TrimPrefix(strings.SplitN(strings.Trim(u.Path, "/"), "/", 2)[0], "@"))
+			if seg == "" {
+				return "" // the bare host of a shared service identifies nobody
+			}
+			return "site:" + host + "/" + seg
+		}
+		return ""
+	}
+	return "site:" + host
+}
+
+// keyStrength is how much one shared strong key is worth by itself.
+func keyStrength(k string) float64 {
+	switch {
+	case strings.HasPrefix(k, "id:"), strings.HasPrefix(k, "email:"), strings.HasPrefix(k, "phone:"):
+		return 0.9
+	case strings.HasPrefix(k, "acct:"):
+		return 0.8
+	case strings.HasPrefix(k, "site:"):
+		return 0.5
+	}
+	return 0.4
+}
+
+// recordKey is the stable id of a record: its address, or platform and source when it has none.
+func recordKey(in Input) string {
+	if u := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(in.Rec.URL), "/")); u != "" {
+		return u
+	}
+	return strings.ToLower(in.Rec.Platform) + "|" + strings.ToLower(in.Source)
+}
+
+// pairWhy words a merge reason. Two readings of one platform (a profile and the commits or README of the same account) are
+// said as such, not as "GitHub and GitHub share…".
+func pairWhy(a, b, what, same string) string {
+	if strings.EqualFold(a, b) {
+		return "Several readings of the same " + a + " account " + same + ": " + what
+	}
+	return a + " and " + b + " " + what
+}
+
+// adoptSiblingNames gives an unnamed identity the self-reported name of another identity that carries the same typed handle.
+// The two are NOT merged (a shared handle alone never merges accounts, see union): the name is added as a fact whose Note says it
+// was borrowed, from which site, and that the accounts stay separate, so the best match is not shown as "Unnamed profile" while a
+// name its own handle points to sits one row below. Only a name the owner chose (a profile field or a page/payment title) is borrowed,
+// never a commit author line and never a handle.
+func adoptSiblingNames(ids []models.Identity, a Anchors) {
+	typed := map[string]bool{}
+	for _, h := range []string{a.Username, a.Alias} {
+		if h = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(h), "@")); h != "" {
+			typed[h] = true
+		}
+	}
+	if len(typed) == 0 {
+		return
+	}
+	has := func(id *models.Identity) bool {
+		for _, u := range id.Usernames {
+			h := strings.ToLower(u.Value)
+			if _, rest, ok := strings.Cut(h, ":"); ok {
+				h = rest
+			}
+			if typed[h] {
+				return true
+			}
+		}
+		return false
+	}
+	for i := range ids {
+		me := &ids[i]
+		if me.Weak || !has(me) {
+			continue
+		}
+		named := false
+		for _, n := range me.Names {
+			if !handleLike(n.Value, me) {
+				named = true
+			}
+		}
+		if named {
+			continue
+		}
+		var best *models.Fact
+		for j := range ids {
+			if j == i || ids[j].Weak || !has(&ids[j]) {
+				continue
+			}
+			for _, n := range ids[j].Names {
+				if handleLike(n.Value, &ids[j]) || !n.Self || (n.Kind != "profile" && n.Kind != "title") {
+					continue
+				}
+				n := n
+				if best == nil || len(strings.Fields(n.Value)) > len(strings.Fields(best.Value)) {
+					best = &n // the fullest name wins; ties keep the better-matching identity
+				}
+			}
+		}
+		if best != nil {
+			f := *best
+			f.Note = "borrowed from " + strings.Join(f.Sources, ", ") + " (same handle, accounts not merged)"
+			f.Confirmed = false
+			f.Trust = min(f.Trust, 0.4)
+			me.Names = append([]models.Fact{f}, me.Names...)
+			me.Label = label(me)
+			me.Reasons = append(me.Reasons, "name taken from the "+strings.Join(f.Sources, ", ")+" account that has the same handle; the two accounts were not merged")
+		}
+	}
 }

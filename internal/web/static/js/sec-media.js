@@ -27,9 +27,17 @@
       page.append(K.panel("Picture metadata", "camera", K.opts({ count: rows.length }), K.table([
         { label: "Picture", get: (p) => (p.sources || [])[0] ? String(p.sources[0]).replace(/^[a-z]+: /, "") : UI.host(p.url) }, { label: "Device", get: (p) => p.camera || "" }, { label: "Taken", get: (p) => p.taken || "" },
         { label: "GPS", get: (p) => p.gps || "" }, { label: "Software / author", get: (p) => [p.meta && p.meta.Software, p.meta && (p.meta.Artist || p.meta.Creator)].filter(Boolean).join(" · ") },
-        { label: "Serial", get: (p) => (p.meta && (p.meta.SerialNumber || p.meta.BodySerialNumber)) || "" }, { label: "Text in picture (OCR)", get: (p) => (p.meta && p.meta.OCRText ? UI.clip(p.meta.OCRText.replace(/\s+/g, " "), 90) : "") }], rows, { onRow: (p) => UI.showPhoto(p), empty: "No picture carried metadata." })));
+        { label: "Serial", get: (p) => (p.meta && (p.meta.SerialNumber || p.meta.BodySerialNumber)) || "" }, { label: "Text in picture (OCR)", get: (p) => (p.meta && p.meta.OCRText ? UI.clip(p.meta.OCRText.replace(/\s+/g, " "), 90) : "") },
+        { label: "Other tags", get: (p) => Object.entries(p.meta || {}).filter(([k]) => !["Software", "Artist", "Creator", "SerialNumber", "BodySerialNumber", "OCRText"].includes(k)).map(([k, v]) => k + ": " + UI.clip(String(v), 40)).join(" · ") },
+        { label: "File", get: (p) => [fileType(p), p.bytes ? UI.n(p.bytes) + " B" : "", p.width ? p.width + "×" + p.height : ""].filter(Boolean).join(" · ") },
+        { label: "SHA-256", get: (p) => (p.sha256 ? p.sha256.slice(0, 12) + "…" : "") }], rows, { onRow: (p) => UI.showPhoto(p, rows), empty: "No picture carried metadata.", name: "picmeta" })));
+      const unread = M.photos.filter((p) => p.error || p.brand);
+      if (unread.length) page.append(K.panel("Pictures that could not be read or are not portraits", "uncertain", K.opts({ count: unread.length }), K.hint("A site logo or a default avatar is never compared or grouped. A picture that could not be decoded is kept with the reason."),
+        K.table([{ label: "Picture", get: (p) => ((p.sources || [])[0] || UI.host(p.url)).replace(/^[a-z]+: /, "") }, { label: "Why", get: (p) => p.error || (p.brand ? "not a portrait: " + p.brand : "") }, { label: "Address", get: (p) => p.url }, { label: "SHA-256", get: (p) => (p.sha256 ? p.sha256.slice(0, 12) + "…" : "") }], unread, { onRow: (p) => UI.showPhoto(p, unread), name: "picunread" })));
       page.append(K.findings("Documents and files with metadata", "file", docs, { empty: "No document metadata.", showModule: false }));
     } };
+  // photoList() does not carry the content type; read it from the report's own record of the picture
+  const fileType = (p) => { const r = ((UI.S && UI.S.report && UI.S.report.photos) || []).find((x) => x.url === p.url); return (r && r.content_type) || p.content_type || ""; };
   const hasMeta = (p) => p.gps || p.taken || p.camera || (p.meta && Object.keys(p.meta).length);
 
   const similarity = { id: "similarity", label: "Image similarity", icon: "layers", count: (M) => M.photos.filter((p) => p.dhash).length > 1 ? sim(M).groups.length + sim(M).near.length : 0,
@@ -37,8 +45,8 @@
       const { groups, near } = sim(M);
       page.append(K.stats([[M.photos.length, "pictures", { lead: true }], [groups.length, "identical groups"], [near.length, "near-duplicates"]]));
       page.append(K.hint("Pictures are compared by a perceptual hash: the same photo at another size or compression matches. A photo shared by several accounts is strong evidence they belong together."));
-      for (const g of groups) page.append(K.panel("Same picture · G" + g.id, "image", K.opts({ count: g.items.length }), K.table([{ label: "Source", get: (p) => (p.sources || []).join(" · ").replace(/[a-z]+: /g, "") }, { label: "Size", get: (p) => (p.width ? p.width + "×" + p.height : "") }], g.items, { onRow: (p) => UI.showPhoto(p) })));
-      if (near.length) page.append(K.panel("Very similar (not identical)", "uncertain", K.opts({ count: near.length }), K.table([{ label: "Picture A", get: (n) => (n.a.sources || [])[0] || UI.host(n.a.url) }, { label: "Picture B", get: (n) => (n.b.sources || [])[0] || UI.host(n.b.url) }, { label: "Distance", cls: "r", get: (n) => n.d + " / 64" }], near)));
+      for (const g of groups) page.append(K.panel("Same picture · G" + g.id, "image", K.opts({ count: g.items.length }), K.table([{ label: "Source", get: (p) => (p.sources || []).join(" · ").replace(/[a-z]+: /g, "") }, { label: "Size", get: (p) => (p.width ? p.width + "×" + p.height : "") }, { label: "Taken", get: (p) => p.taken || "" }, { label: "SHA-256", get: (p) => (p.sha256 ? p.sha256.slice(0, 12) + "…" : "") }], g.items, { onRow: (p) => UI.showPhoto(p, g.items) })));
+      if (near.length) page.append(K.panel("Very similar (not identical)", "uncertain", K.opts({ count: near.length }), K.table([{ label: "Picture A", get: (n) => (n.a.sources || [])[0] || UI.host(n.a.url) }, { label: "Picture B", get: (n) => (n.b.sources || [])[0] || UI.host(n.b.url) }, { label: "Distance", cls: "r", get: (n) => n.d + " / 64" }], near, { onRow: (n) => UI.showPhoto(n.a, [n.a, n.b]) })));
       if (!groups.length && !near.length) page.append(K.empty("image", "No similar pictures", "Pictures were compared and none repeats.", "more accounts with profile pictures raise the chance of a match."));
     } };
   function sim(M) {

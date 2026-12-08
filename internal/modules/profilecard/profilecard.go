@@ -27,6 +27,7 @@ import (
 	"github.com/sudosoc/argus/internal/fetch"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/scanner"
 )
 
@@ -208,6 +209,9 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 		return f
 	case fetch.RateLimited, fetch.Blocked, fetch.Challenge:
 		f.Status, f.Details["error"] = models.StatusError, fmt.Sprintf("%s refused the request (%s, HTTP %d): not read", sp.name, accessWords(pg.Access), pg.Status)
+		if pg.Status >= 600 {
+			f.Details["error"] += " — " + pg.Evidence.Note
+		}
 		return f
 	case fetch.SignIn:
 		f.Status, f.Details["error"] = models.StatusError, sp.name+" sent a sign-in page: nothing can be read without an account (the account may exist)"
@@ -223,6 +227,16 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 		return f
 	}
 	doc := string(pg.Body)
+	// sign-up, log-in, landing, parked and soft-404 pages answer 200 for any handle: nothing may be read from them
+	if r := pagecheck.Page(doc, sp.name); r != pagecheck.OK {
+		f.Details["access"] = fetch.NotFound
+		if r == pagecheck.Wall {
+			f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" sent a "+string(r)+": nothing can be read (the account may exist)", fetch.Challenge
+			return f
+		}
+		f.Status, f.Details["reason"] = models.StatusNotFound, "the page is a "+string(r)+", not a profile"
+		return f
+	}
 	cd := tidy(sp.parse(doc, handle), sp)
 	if cd.empty() || isWall(sp, cd, doc) {
 		f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)", fetch.SignIn
@@ -272,8 +286,12 @@ func tidy(cd card, sp spec) card {
 	}
 	cd.Bio = strings.TrimSpace(html.UnescapeString(cd.Bio))
 	cd.Photo = strings.TrimSpace(html.UnescapeString(cd.Photo))
-	if cd.Photo != "" && !strings.HasPrefix(cd.Photo, "http") {
-		cd.Photo = ""
+	if cd.Photo != "" && (!strings.HasPrefix(cd.Photo, "http") || pagecheck.Brand(cd.Photo, "")) {
+		cd.Photo = "" // the site's own logo or default artwork is not the person's picture
+	}
+	if cd.Name != "" {
+		// "Sign Up", "About - Site", "X on Site", "X's profile": the site's template is stripped, and a title that is no name leaves none
+		cd.Name = pagecheck.NameFor(cd.Name, sp.name, cd.Handle)
 	}
 	if cd.Handle == "" {
 		cd.Handle = ""
@@ -287,6 +305,7 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 	d := f.Details
 	if cd.Name != "" {
 		d["name"] = cd.Name
+		d["name source"] = "page title, self-reported by the page's owner"
 	}
 	if cd.Bio != "" {
 		d["bio"] = cd.Bio
@@ -314,7 +333,7 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 	if len(links) > 0 {
 		d["links"] = strings.Join(first(links, 12), " · ")
 	}
-	rec := &models.Record{Platform: sp.name, URL: f.URL, Name: cd.Name, Bio: cd.Bio, Photo: cd.Photo, Self: true,
+	rec := &models.Record{Platform: sp.name, URL: f.URL, Name: cd.Name, NameKind: "title", Bio: cd.Bio, Photo: cd.Photo, Self: true,
 		Usernames: []string{strings.ToLower(sp.name) + ":" + strings.ToLower(handle)}}
 	for _, l := range links {
 		rec.Websites = append(rec.Websites, l) // the resolver ignores platform addresses as "personal sites"; Compare uses them as declared links
@@ -327,6 +346,10 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 	for _, p := range extract.Phones(cd.Bio) {
 		rec.Phones = append(rec.Phones, p)
 		f.Entities = append(f.Entities, models.Entity{Type: models.EntPhone, Value: p})
+	}
+	if loc := strings.TrimSpace(cd.Extra["location"]); loc != "" && len(loc) <= 120 {
+		rec.Location = loc
+		d["location"] = loc
 	}
 	f.Record = rec
 	return f
@@ -500,10 +523,54 @@ func ldPerson(v any, c *card) {
 				}
 			}
 		}
+		if typ == "Person" {
+			for _, k := range []string{"homeLocation", "address", "workLocation", "location"} {
+				if pl := ldPlace(t[k]); pl != "" {
+					if c.Extra == nil {
+						c.Extra = map[string]string{}
+					}
+					if c.Extra["location"] == "" {
+						c.Extra["location"] = pl
+					}
+					break
+				}
+			}
+		}
 		if me, ok := t["mainEntity"]; ok {
 			ldPerson(me, c)
 		}
 	}
+}
+
+// ldPlace reads a schema.org place the page states about the person: a text, or a PostalAddress / Place object.
+func ldPlace(v any) string {
+	switch t := v.(type) {
+	case string:
+		return strings.TrimSpace(t)
+	case map[string]any:
+		var parts []string
+		for _, k := range []string{"addressLocality", "addressRegion", "addressCountry"} {
+			switch x := t[k].(type) {
+			case string:
+				if x = strings.TrimSpace(x); x != "" {
+					parts = append(parts, x)
+				}
+			case map[string]any:
+				if n, _ := x["name"].(string); n != "" {
+					parts = append(parts, strings.TrimSpace(n))
+				}
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, ", ")
+		}
+		if a, ok := t["address"]; ok {
+			return ldPlace(a)
+		}
+		n, _ := t["name"].(string)
+		return strings.TrimSpace(n)
+	}
+	return ""
 }
 
 func firstNonEmpty(v ...string) string {

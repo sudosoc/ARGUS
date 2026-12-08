@@ -15,13 +15,14 @@ import (
 
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 )
 
 const maxPhotos = 1000
 
 var (
 	imageKeys     = []string{"avatar", "photo", "picture"}
-	notPortrait   = regexp.MustCompile(`(?i)(logo|favicon|sprite|banner|placeholder|blank|default|no[-_]?avatar|no-title|missing\.|open-?graph|og-image|letter_avatar|noimage|avatar-other|identicon|share\.png|/og/|social[-_]?share|twitter[-_]?card|user-default|/users/thumbs/|tile|icon-\d|/icons?/|\.svg(\?|$)|\.ico(\?|$))`)
+	notPortrait   = pagecheck.NotPortrait
 	profileImgURL = regexp.MustCompile(`(?i)(avatar|profile|user|photo|picture|portrait|pfp|userpic|member|people|account|headshot|gravatar)`)
 )
 
@@ -62,10 +63,15 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 			continue
 		}
 		if s, ok := idx[ent.Value]; ok {
-			s.sources = append(s.sources, ent.Source)
+			if ent.Source != "" && !contains(s.sources, ent.Source) {
+				s.sources = append(s.sources, ent.Source)
+			}
 			continue
 		}
-		idx[ent.Value] = &src{url: ent.Value, sources: []string{ent.Source}}
+		idx[ent.Value] = &src{url: ent.Value, sources: []string{}} // never nil: the report field has no omitempty
+		if ent.Source != "" {
+			idx[ent.Value].sources = append(idx[ent.Value].sources, ent.Source)
+		}
 		order = append(order, ent.Value)
 	}
 	// An entity is de-duplicated across findings, so collect every source from the findings too.
@@ -111,6 +117,24 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 		return
 	}
 
+	// A picture is judged by what was downloaded, not by the address it came from: a resolver's address says nothing about the artwork it
+	// returned. Site artwork and defaults shown for many accounts are kept in the list (with the reason) but never compared or grouped.
+	brand := make([]string, len(imgs))
+	shaSeen := map[string]map[string]bool{}
+	for i, im := range imgs {
+		if im != nil {
+			if shaSeen[im.SHA256] == nil {
+				shaSeen[im.SHA256] = map[string]bool{}
+			}
+			shaSeen[im.SHA256][order[i]] = true
+		}
+	}
+	for i, im := range imgs {
+		if im != nil {
+			brand[i] = pagecheck.BrandImage(order[i], avatarRole(idx[order[i]].sources), im.Width, im.Height, im.DHashHex(), len(shaSeen[im.SHA256]))
+		}
+	}
+
 	// union-find over similar images
 	parent := make([]int, len(order))
 	for i := range parent {
@@ -126,14 +150,14 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 	}
 	for i := range imgs {
 		for j := i + 1; j < len(imgs); j++ {
-			if imgs[i] != nil && imgs[j] != nil && media.Similar(imgs[i], imgs[j]) {
+			if imgs[i] != nil && imgs[j] != nil && brand[i] == "" && brand[j] == "" && media.Similar(imgs[i], imgs[j]) {
 				parent[find(i)] = find(j)
 			}
 		}
 	}
 	members := map[int][]int{}
 	for i := range imgs {
-		if imgs[i] != nil {
+		if imgs[i] != nil && brand[i] == "" {
 			members[find(i)] = append(members[find(i)], i)
 		}
 	}
@@ -165,7 +189,10 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 			if im.HasGPS {
 				p.GPS = fmt.Sprintf("%.6f,%.6f", im.Lat, im.Lon)
 			}
-			p.Group = groupNo[find(i)]
+			p.Brand = brand[i]
+			if brand[i] == "" {
+				p.Group = groupNo[find(i)]
+			}
 		}
 		rep.Photos = append(rep.Photos, p)
 	}
@@ -279,4 +306,14 @@ func isDigits(s string) bool {
 		}
 	}
 	return true
+}
+
+// avatarRole says whether the picture was offered as somebody's profile picture (a source that is an avatar collector).
+func avatarRole(sources []string) bool {
+	for _, s := range sources {
+		if strings.HasPrefix(s, "images: Avatar:") || strings.HasPrefix(s, "Avatar:") {
+			return true
+		}
+	}
+	return false
 }

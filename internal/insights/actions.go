@@ -159,10 +159,15 @@ func actions(c *ctx, in *models.Insights) []models.Action {
 	return dedup
 }
 
+// coverage counts the checks made and those that failed for a reason worth another try. A site that refuses automated readers
+// (bot check, sign-in wall, 403) or no longer exists is not a failure of the run and does not ask for a re-run.
 func coverage(rep *models.Report) (checks, errs int) {
 	for _, m := range rep.Modules {
 		checks += m.Checked
 		errs += m.Errors
+	}
+	if rep.Coverage != nil {
+		errs = rep.Coverage.Real
 	}
 	return
 }

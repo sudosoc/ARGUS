@@ -68,12 +68,16 @@ type Persona struct {
 // Schedule is the daily rhythm read from when the person is active online.
 type Schedule struct {
 	UTCOffset    float64 `json:"utc_offset"`
-	Zone         string  `json:"zone"`
-	SleepFrom    int     `json:"sleep_from"` // local hour the quietest window starts
+	Zone         string  `json:"zone"`           // the range when it is wide (see Wide), else the single offset
+	Wide         bool    `json:"wide,omitempty"` // the time zone is only a range: local hours below assume UTCOffset for display and are shown in UTC by the interface
+	SleepFrom    int     `json:"sleep_from"`     // local hour the quietest window starts
 	SleepTo      int     `json:"sleep_to"`
 	PeakHour     int     `json:"peak_hour"`
-	NightShare   float64 `json:"night_share"`   // share of activity between 22:00 and 05:00 local
-	WeekendShare float64 `json:"weekend_share"` // share on Saturday and Sunday (UTC days)
+	NightShare   float64 `json:"night_share"`           // share of activity between 22:00 and 05:00 local
+	WeekendShare float64 `json:"weekend_share"`         // share on Saturday and Sunday (local days); kept for old reports, no longer used to judge
+	QuietDays    string  `json:"quiet_days,omitempty"`  // the two adjacent local days with the least activity, e.g. "Friday and Saturday"
+	QuietShare   float64 `json:"quiet_share,omitempty"` // their share of all activity (two even days would be 0.29)
+	ZoneRange    string  `json:"zone_range,omitempty"`  // the offsets the quiet hours fit, because the sleep time is an assumption
 	Events       int     `json:"events"`
 	Pattern      string  `json:"pattern"`
 }

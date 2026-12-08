@@ -68,36 +68,53 @@ type Result struct {
 	Error  string `json:"error,omitempty"`
 }
 
-// Check probes every source concurrently (at most 8 at a time).
-func Check(ctx context.Context, c *httpx.Client) []Result {
-	out := make([]Result, len(Sources))
+// probeTimeout is how long one service may take. A service that needs longer is reported as slow, not waited for.
+const probeTimeout = 8 * time.Second
+
+// Stream probes every source (16 at a time, one attempt each) and calls emit with each result the moment it is known,
+// so a slow service never holds back the others. emit is called from several goroutines, one call at a time.
+func Stream(ctx context.Context, c *httpx.Client, emit func(Result)) {
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, 8)
-	for i, s := range Sources {
+	var mu sync.Mutex
+	sem := make(chan struct{}, 16)
+	for _, s := range Sources {
 		wg.Add(1)
 		sem <- struct{}{}
-		go func(i int, s Source) {
+		go func(s Source) {
 			defer func() { <-sem; wg.Done() }()
-			start := time.Now()
-			r := Result{Name: s.Name, Used: s.Used}
-			resp, err := c.Do(ctx, httpx.Request{URL: s.URL, Timeout: 15 * time.Second, MaxBody: 64 << 10,
-				Headers: map[string]string{"User-Agent": "argus/1.0 (+https://github.com/sudosoc/argus)"}})
-			r.MS = time.Since(start).Milliseconds()
-			switch {
-			case err != nil:
-				r.Error = err.Error()
-			default:
-				r.Status = resp.StatusCode
-				// 404 from lookup-style APIs (e.g. no breaches) still proves the service answers
-				r.OK = resp.StatusCode < 400 || resp.StatusCode == 404
-				if !r.OK {
-					r.Error = "HTTP " + strconv.Itoa(resp.StatusCode)
-				}
-			}
-			out[i] = r
-		}(i, s)
+			r := probe(ctx, c, s)
+			mu.Lock()
+			emit(r)
+			mu.Unlock()
+		}(s)
 	}
 	wg.Wait()
+}
+
+func probe(ctx context.Context, c *httpx.Client, s Source) Result {
+	start := time.Now()
+	r := Result{Name: s.Name, Used: s.Used}
+	resp, err := c.Do(ctx, httpx.Request{URL: s.URL, Timeout: probeTimeout, NoRetry: true, MaxBody: 64 << 10,
+		Headers: map[string]string{"User-Agent": "argus/1.0 (+https://github.com/sudosoc/argus)"}})
+	r.MS = time.Since(start).Milliseconds()
+	switch {
+	case err != nil:
+		r.Error = err.Error()
+	default:
+		r.Status = resp.StatusCode
+		// 404 from lookup-style APIs (e.g. no breaches) still proves the service answers
+		r.OK = resp.StatusCode < 400 || resp.StatusCode == 404
+		if !r.OK {
+			r.Error = "HTTP " + strconv.Itoa(resp.StatusCode)
+		}
+	}
+	return r
+}
+
+// Check probes every source and returns the results, failures first.
+func Check(ctx context.Context, c *httpx.Client) []Result {
+	var out []Result
+	Stream(ctx, c, func(r Result) { out = append(out, r) })
 	sort.SliceStable(out, func(a, b int) bool { return !out[a].OK && out[b].OK })
 	return out
 }

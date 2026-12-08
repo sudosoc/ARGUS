@@ -20,13 +20,13 @@
   UI.heatmap = function heatmap(tz) {
     const g = tz && tz.grid_utc;
     if (!g || !g.some((row) => row && row.some((v) => v > 0))) return null;
-    let local = true;
+    let local = !tz.wide; // a wide range names no local clock: UTC is shown first
     const wrap = el("div", { class: "heat-wrap" });
     const btn = UI.btn("", { cls: "sm" });
     const grid = el("div", { class: "heat", role: "img", "aria-label": "Activity by weekday and hour" });
     const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     function draw() {
-      btn.replaceChildren(el("span", { text: local ? `Local time (${tz.label}) · switch to UTC` : "UTC · switch to local time" }));
+      btn.replaceChildren(el("span", { text: local ? (tz.wide ? `Local time, ASSUMING ${tz.label} (the range ${tz.range} is too wide to know) · switch to UTC` : `Local time (${tz.label}) · switch to UTC`) : "UTC · switch to local time" }));
       const off = local ? tz.utc_offset : 0;
       const m = Array.from({ length: 7 }, () => new Array(24).fill(0));
       for (let d = 0; d < 7; d++) for (let h = 0; h < 24; h++) {

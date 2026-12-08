@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -202,5 +203,25 @@ func TestDNSFailureIsANetworkProblemNotAnUnsafeAddress(t *testing.T) {
 	p := For(c).Get(context.Background(), "https://this-name-does-not-exist.invalid/", Options{})
 	if p.Access != Network {
 		t.Errorf("%s: %+v", p.Access, p.Evidence)
+	}
+}
+
+// Last.fm answers automated readers with HTTP 600, which is not a standard status. It used to be reported as a generic "error/600".
+func TestNonStandardStatusIsARefusalWithItsReason(t *testing.T) {
+	f, srv := setup(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(600)
+		_, _ = w.Write([]byte(`<html><body><h1>Your request was blocked</h1><script>x()</script></body></html>`))
+	})
+	p := f.Get(context.Background(), srv.URL+"/user/x", Options{})
+	if p.Access != Blocked || p.Status != 600 {
+		t.Fatalf("a status outside 100-599 is a refusal, got %s/%d", p.Access, p.Status)
+	}
+	for _, want := range []string{"non-standard HTTP status 600", "Your request was blocked"} {
+		if !strings.Contains(p.Evidence.Note, want) {
+			t.Errorf("the note must give the real cause (%q): %q", want, p.Evidence.Note)
+		}
+	}
+	if strings.Contains(p.Evidence.Note, "x()") {
+		t.Error("scripts are not quoted")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -76,7 +77,7 @@ func (s *Searcher) Search(ctx context.Context, c *httpx.Client, query string) ([
 			lastErr = e.name() + " blocked (bot challenge)"
 			continue
 		}
-		return results, e.name(), nil
+		return dropEngineHosts(e.name(), results), e.name(), nil
 	}
 	return nil, "", fmt.Errorf("%s", lastErr)
 }
@@ -106,4 +107,30 @@ func (l *limiter) wait(ctx context.Context) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// engineHosts are the sites a search engine serves its own pages from (sign-in, checkout, settings, cached copies). A result that
+// points there is the engine's own page, never an answer to the dork.
+var engineHosts = map[string][]string{
+	"brave":      {"brave.com"},
+	"bing":       {"bing.com", "microsoft.com", "msn.com"},
+	"duckduckgo": {"duckduckgo.com"},
+	"google":     {"google.com", "googleusercontent.com", "gstatic.com"},
+}
+
+func dropEngineHosts(engine string, in []Result) []Result {
+	var out []Result
+	for _, r := range in {
+		h := host(r.URL)
+		own := h == ""
+		for _, d := range engineHosts[engine] {
+			if h == d || strings.HasSuffix(h, "."+d) {
+				own = true
+			}
+		}
+		if !own {
+			out = append(out, r)
+		}
+	}
+	return out
 }

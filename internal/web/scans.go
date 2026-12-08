@@ -149,31 +149,35 @@ func (sc *scan) finished() bool {
 // engine options is exposed to the browser; paths and external-tool settings
 // stay under the operator's command-line control.
 type ScanRequest struct {
-	FullName   string   `json:"full_name"`
-	Username   string   `json:"username"`
-	Email      string   `json:"email"`
-	Phone      string   `json:"phone"`
-	Domain     string   `json:"domain"`
-	IP         string   `json:"ip"`
-	Company    string   `json:"company"`
-	Location   string   `json:"location"`
-	Alias      string   `json:"alias"`
-	Notes      string   `json:"notes"`
-	ASN        string   `json:"asn"`
-	Wallet     string   `json:"wallet"`
-	Coords     string   `json:"coords"`
-	DateFrom   string   `json:"date_from"`
-	DateTo     string   `json:"date_to"`
-	Files      []string `json:"files"` // ids returned by POST /api/uploads
-	Modules    []string `json:"modules"`
-	Goal       string   `json:"goal"` // the question being answered (internal/plan); recorded in the report
-	Aggressive bool     `json:"aggressive"`
-	Browser    bool     `json:"browser"`
-	Verify     bool     `json:"verify"`
-	SiteTier   string   `json:"site_tier"` // quick | core | extended | wide | all
-	Derive     bool     `json:"derive"`
-	NoPivot    bool     `json:"no_pivot"`
-	Proxies    []string `json:"proxies"`
+	FullName        string   `json:"full_name"`
+	Username        string   `json:"username"`
+	Email           string   `json:"email"`
+	Phone           string   `json:"phone"`
+	Domain          string   `json:"domain"`
+	IP              string   `json:"ip"`
+	Company         string   `json:"company"`
+	Location        string   `json:"location"`
+	Alias           string   `json:"alias"`
+	Notes           string   `json:"notes"`
+	ASN             string   `json:"asn"`
+	Wallet          string   `json:"wallet"`
+	Coords          string   `json:"coords"`
+	DateFrom        string   `json:"date_from"`
+	DateTo          string   `json:"date_to"`
+	Files           []string `json:"files"` // ids returned by POST /api/uploads
+	Modules         []string `json:"modules"`
+	Goal            string   `json:"goal"` // the question being answered (internal/plan); recorded in the report
+	Aggressive      bool     `json:"aggressive"`
+	Browser         bool     `json:"browser"`
+	Verify          bool     `json:"verify"`
+	SiteTier        string   `json:"site_tier"` // quick | core | extended | wide | all
+	Derive          bool     `json:"derive"`
+	NoPivot         bool     `json:"no_pivot"`
+	Discover        bool     `json:"discover"`         // automatic discovery (adaptive depth, approval for unconfirmed leads)
+	DiscoverMinutes int      `json:"discover_minutes"` // time allowed for the following rounds (0 = no limit)
+	Proxies         []string `json:"proxies"`
+	// RetrySites re-runs only these username sites (the checks that failed for a transient reason in an earlier run).
+	RetrySites []string `json:"retry_sites"`
 }
 
 var (
@@ -279,8 +283,19 @@ func (m *manager) prepare(req *ScanRequest) (models.Target, *app.Built, error) {
 	}
 	opts.Derive = req.Derive
 	opts.NoPivot = req.NoPivot
+	if req.Discover && !req.NoPivot {
+		opts.Discover = true
+		opts.DiscoverBudget = time.Duration(min(max(req.DiscoverMinutes, 0), 240)) * time.Minute
+	}
 	opts.Aggressive = req.Aggressive
 	opts.Browser = req.Browser
+	if len(req.RetrySites) > 0 {
+		if len(req.RetrySites) > 20000 {
+			return probe, nil, errors.New("too many sites to retry")
+		}
+		opts.OnlySites = req.RetrySites
+		opts.AllSites = true // a retry names its sites; none is dropped by the tier or the disabled list
+	}
 	if len(req.Proxies) > 0 {
 		opts.Proxies = req.Proxies
 	}

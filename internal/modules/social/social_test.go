@@ -5,14 +5,17 @@ package social
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
@@ -276,6 +279,9 @@ func TestEmbeddedSitesAreWellFormed(t *testing.T) {
 }
 
 func TestScanKeepsTheFullTableOfOutcomes(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/found/"):
@@ -314,7 +320,7 @@ func TestScanKeepsTheFullTableOfOutcomes(t *testing.T) {
 			table = f.Details["output"]
 		}
 	}
-	for _, want := range []string{"Found\tbob\tfound\t200", "Absent\tbob\tnot found\t404", "Limited\tbob\tblocked or rate-limited\t429", "Odd\tbob\tinconclusive: the response matched no signature\t418"} {
+	for _, want := range []string{"Found\tbob\tfound\t200", "Absent\tbob\tnot found\t404", "Limited\tbob\tblocked: too many requests (HTTP 429)\t429", "Odd\tbob\tinconclusive: the response matched no signature\t418"} {
 		if !strings.Contains(table, want) {
 			t.Errorf("table lacks %q:\n%s", want, table)
 		}
@@ -342,5 +348,485 @@ func TestIsMissingTitle(t *testing.T) {
 	}
 	if isMissingTitle("<title>alice - Profile</title>") {
 		t.Error("a normal profile title must not read as missing")
+	}
+}
+
+// P1: a site whose signature cannot tell a profile from its own sign-up/landing page (status-only check) must not report
+// the account as found, and the platform's logo is never kept as the account's avatar.
+func TestGenericPagesAreNotFoundAccounts(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile("../../pagecheck/testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/signup/"):
+			_, _ = w.Write([]byte(read("replit_signup.html")))
+		case strings.HasPrefix(r.URL.Path, "/landing/"):
+			_, _ = w.Write([]byte(read("taplink_landing.html")))
+		case r.URL.Path == "/real/sudosoc": // only the real name has a page; a random one is a 404
+			_, _ = w.Write([]byte(read("profile_ok.html")))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	list := `[{"name":"Signup","uri_check":"` + srv.URL + `/signup/{account}","e_code":200,"m_code":404},
+	 {"name":"Landing","uri_check":"` + srv.URL + `/landing/{account}","e_code":200,"m_code":404},
+	 {"name":"Real","uri_check":"` + srv.URL + `/real/{account}","e_code":200,"m_code":404}]`
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte(list), 0o600)
+	sm, err := New(Config{SitesFile: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	got := map[string]models.Finding{}
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "sudosoc"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { mu.Lock(); got[f.Source] = f; mu.Unlock() }); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Signup", "Landing"} {
+		if got[s].Status != models.StatusNotFound {
+			t.Errorf("%s: a sign-up or landing page is not an account: %+v", s, got[s])
+		}
+	}
+	if got["Real"].Status != models.StatusFound {
+		t.Errorf("a real profile must still be found: %+v", got["Real"])
+	}
+}
+
+// P2: a status-only signature on a site that answers 200 for any name (typical forum template) is rejected by the
+// automatic control check; the same site with a real answer is kept and marked as confirmed.
+func TestStatusOnlyHitsAreCheckedWithARandomName(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/anything/"):
+			_, _ = w.Write([]byte("<html><title>Member list</title>welcome</html>")) // 200 for every name
+		case r.URL.Path == "/strict/bob":
+			_, _ = w.Write([]byte("<html><title>bob</title>bob's page</html>"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	list := `[{"name":"Forum Template","uri_check":"` + srv.URL + `/anything/{account}","e_code":200,"m_code":404,"tags":["forum"]},
+	 {"name":"Strict","uri_check":"` + srv.URL + `/strict/{account}","e_code":200,"m_code":404}]`
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte(list), 0o600)
+	sm, err := New(Config{SitesFile: path, Tier: LevelAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	got := map[string]models.Finding{}
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { mu.Lock(); got[f.Source] = f; mu.Unlock() }); err != nil {
+		t.Fatal(err)
+	}
+	if f := got["Forum Template"]; f.Status != models.StatusNotFound {
+		t.Errorf("a site that answers 200 for any name must not give a hit: %+v", f)
+	}
+	f := got["Strict"]
+	if f.Status != models.StatusFound || !strings.HasPrefix(f.Details["verification"], "confirmed") || f.Details["unverified"] != "" {
+		t.Errorf("a confirmed hit: %+v", f)
+	}
+}
+
+// P2: one site described several times (Peoople: Star, Unicorn, Influencer, Creator) is one finding for one profile.
+func TestOneSiteWithSeveralDefinitionsIsReportedOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/bob/") {
+			_, _ = w.Write([]byte(`<html><title>bob</title>"@type":"BreadcrumbList"</html>`))
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer srv.Close()
+	var defs []string
+	for _, k := range []string{"star", "unicorn", "influencer", "creator"} {
+		defs = append(defs, `{"name":"Peoople (`+k+`)","uri_check":"`+srv.URL+`/en/`+k+`/{account}/","e_code":200,"e_string":"BreadcrumbList","m_code":404}`)
+	}
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join(defs, ",")+"]"), 0o600)
+	sm, err := New(Config{SitesFile: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	var found []models.Finding
+	var table string
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) {
+		mu.Lock()
+		defer mu.Unlock()
+		if f.Status == models.StatusFound && f.Category != "toolrun" {
+			found = append(found, f)
+		}
+		if f.Source == "social: every check" {
+			table = f.Details["output"]
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 {
+		t.Fatalf("the same site must be reported once, got %d: %+v", len(found), found)
+	}
+	if strings.Count(table, "the same profile as") != 3 {
+		t.Errorf("the other definitions stay visible in the table of checks:\n%s", table)
+	}
+}
+
+// scanSites runs the module over a one-off site list and returns every finding.
+func scanSites(t *testing.T, defs []string, cfg Config) []models.Finding {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join(defs, ",")+"]"), 0o600)
+	cfg.SitesFile = path
+	sm, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	var out []models.Finding
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) {
+		mu.Lock()
+		out = append(out, f)
+		mu.Unlock()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestRateLimitedChecksAreRetriedAndBotChecksAreNot(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		n := hits[r.URL.Path]
+		mu.Unlock()
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/flaky/"): // limited once, fine afterwards
+			if n == 1 {
+				w.WriteHeader(429)
+				return
+			}
+			w.WriteHeader(404)
+		case strings.HasPrefix(r.URL.Path, "/limited/"): // limited every time
+			w.WriteHeader(429)
+		case strings.HasPrefix(r.URL.Path, "/botcheck/"):
+			_, _ = w.Write([]byte(`<html><title>Just a moment...</title>Checking your browser</html>`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	def := func(n string) string {
+		return `{"name":"` + n + `","uri_check":"` + srv.URL + `/` + n + `/{account}","e_code":200,"e_string":"x","m_code":404}`
+	}
+	fs := scanSites(t, []string{def("flaky"), def("limited"), def("botcheck")}, Config{})
+	got := map[string]models.Finding{}
+	for _, f := range fs {
+		got[f.Source] = f
+	}
+	if f := got["flaky"]; f.Status != models.StatusNotFound {
+		t.Errorf("a rate limit that clears must end as a normal answer, got %s %v", f.Status, f.Details)
+	}
+	if f := got["limited"]; f.Status != models.StatusError || models.CauseOf(f.Details["error"]) != models.CauseRateLimited {
+		t.Errorf("a site that keeps limiting is a rate_limited gap, got %s %v", f.Status, f.Details)
+	}
+	if hits["/limited/bob"] != 2 {
+		t.Errorf("limited site: first pass plus one retry, got %d requests", hits["/limited/bob"])
+	}
+	if hits["/botcheck/bob"] != 1 {
+		t.Errorf("a bot check is never retried or worked around, got %d requests", hits["/botcheck/bob"])
+	}
+	if f := got["botcheck"]; models.CauseOf(f.Details["error"]) != models.CauseBotCheck {
+		t.Errorf("bot check cause: %v", f.Details)
+	}
+}
+
+func TestOnlySitesKeepsJustTheNamedSites(t *testing.T) {
+	defs := []string{`{"name":"A","uri_check":"http://a.invalid/{account}","e_code":200,"m_code":404}`,
+		`{"name":"B","uri_check":"http://b.invalid/{account}","e_code":200,"m_code":404}`}
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join(defs, ",")+"]"), 0o600)
+	sm, err := New(Config{SitesFile: path, OnlySites: []string{"B"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sm.SiteCount() != 1 || sm.sites[0].Name != "B" {
+		t.Errorf("only B expected, got %d", sm.SiteCount())
+	}
+}
+
+type fakeDNS struct {
+	mu    sync.Mutex
+	calls map[string]int
+	gone  map[string]bool
+	down  bool // the resolver itself fails
+}
+
+func (f *fakeDNS) LookupHost(_ context.Context, host string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.calls == nil {
+		f.calls = map[string]int{}
+	}
+	f.calls[host]++
+	if f.down {
+		return nil, &net.DNSError{Err: "server misbehaving", Name: host}
+	}
+	if f.gone[host] {
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	return []string{"192.0.2.1"}, nil
+}
+
+func TestADefinitionIsDeadOnlyWhenDNSSaysSoTwiceAndTheResolverWorks(t *testing.T) {
+	oldPause, oldRes := deadPause, dnsResolver
+	deadPause = 0
+	defer func() { deadPause, dnsResolver = oldPause, oldRes }()
+	ctx := context.Background()
+	if !confirmGone(ctx, &fakeDNS{gone: map[string]bool{"dead.example": true}}, "dead.example") {
+		t.Error("two NXDOMAIN answers and a working control mean the name is gone")
+	}
+	if confirmGone(ctx, &fakeDNS{gone: map[string]bool{}}, "alive.example") {
+		t.Error("a name that resolves is not gone")
+	}
+	if confirmGone(ctx, &fakeDNS{gone: map[string]bool{"dead.example": true}, down: true}, "dead.example") {
+		t.Error("a broken resolver proves nothing")
+	}
+}
+
+func TestDeadDefinitionsAreSwitchedOffOnlyAfterTwoSeparateRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dead.json")
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if off := noteDead(path, []string{"Gone"}, t0); len(off) != 0 {
+		t.Fatalf("one run is not enough: %v", off)
+	}
+	if off := noteDead(path, []string{"Gone"}, t0.Add(10*time.Minute)); len(off) != 0 {
+		t.Fatalf("the same hour is the same run: %v", off)
+	}
+	if off := noteDead(path, []string{"Gone"}, t0.Add(3*time.Hour)); len(off) != 1 || off[0] != "Gone" {
+		t.Fatalf("a second run confirms it: %v", off)
+	}
+}
+
+func TestDeadHostIsReportedAsADeadDefinition(t *testing.T) {
+	oldPause, oldRes := deadPause, dnsResolver
+	deadPause, dnsResolver = 0, &fakeDNS{gone: map[string]bool{"gone.invalid": true}}
+	oldRetry := retryPause
+	retryPause = 0
+	defer func() { deadPause, dnsResolver, retryPause = oldPause, oldRes, oldRetry }()
+	fs := scanSites(t, []string{`{"name":"Gone","uri_check":"http://gone.invalid/{account}","e_code":200,"m_code":404}`}, Config{})
+	var got models.Finding
+	for _, f := range fs {
+		if f.Source == "Gone" {
+			got = f
+		}
+	}
+	if got.Status != models.StatusError || models.CauseOf(got.Details["error"]) != models.CauseDead {
+		t.Errorf("a gone host is a dead definition, not a plain DNS gap: %v", got.Details)
+	}
+}
+
+// B7: a page that matches neither signature is only worth keeping when the site answers a random name differently.
+func TestUnknownAnswerIsCheckedAgainstARandomName(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/tpl/"): // the same template for any name
+			w.WriteHeader(203)
+			_, _ = w.Write([]byte("<html><title>Members</title>" + strings.Repeat("x", 400) + "</html>"))
+		case strings.HasPrefix(r.URL.Path, "/diff/bob"):
+			w.WriteHeader(203)
+			_, _ = w.Write([]byte("<html><title>bob - Members</title>" + strings.Repeat("profile ", 300) + "</html>"))
+		case strings.HasPrefix(r.URL.Path, "/diff/"):
+			w.WriteHeader(203)
+			_, _ = w.Write([]byte("<html><title>No such member</title>short</html>"))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	list := `[{"name":"Template Forum","uri_check":"` + srv.URL + `/tpl/{account}","e_code":200,"m_code":404},
+	 {"name":"Different Forum","uri_check":"` + srv.URL + `/diff/{account}","e_code":200,"m_code":404}]`
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte(list), 0o600)
+	sm, err := New(Config{SitesFile: path, Tier: LevelAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	got := map[string]models.Finding{}
+	var mu sync.Mutex
+	if err := sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p}, func(f models.Finding) { mu.Lock(); got[f.Source] = f; mu.Unlock() }); err != nil {
+		t.Fatal(err)
+	}
+	if f := got["Template Forum"]; f.Status != models.StatusNotFound {
+		t.Errorf("the same template for a random name is no evidence: %+v", f)
+	}
+	f := got["Different Forum"]
+	if f.Status != models.StatusUncertain || f.Confidence != 0.5 || f.Details["unverified"] != "yes" || !strings.Contains(f.Details["verification"], "different page") {
+		t.Errorf("a differing answer lifts the hit but keeps it unverified: %+v", f)
+	}
+}
+
+// A few sites that never answer must not keep the second pass (and the collector) busy: it stops at its time budget, says which
+// phase it is in, and reports the sites it did not get to as gaps with the reason.
+func TestRetryPhaseStopsAtItsBudgetAndNamesTheGaps(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		n := hits[r.URL.Path]
+		mu.Unlock()
+		if n == 1 { // first look: the connection drops, a transient failure
+			if hj, ok := w.(http.Hijacker); ok {
+				if c, _, err := hj.Hijack(); err == nil {
+					_ = c.Close()
+					return
+				}
+			}
+		}
+		if strings.HasPrefix(r.URL.Path, "/fast/") {
+			w.WriteHeader(404)
+			return
+		}
+		select { // a host that answers the second look only after many seconds
+		case <-r.Context().Done():
+		case <-time.After(20 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	def := func(n string) string {
+		return `{"name":"` + n + `","uri_check":"` + srv.URL + `/` + n + `/{account}","e_code":200,"e_string":"x","m_code":404}`
+	}
+	path := filepath.Join(t.TempDir(), "sites.json")
+	_ = os.WriteFile(path, []byte("["+strings.Join([]string{def("fast"), def("slow1"), def("slow2"), def("slow3")}, ",")+"]"), 0o600)
+	sm, err := New(Config{SitesFile: path, RetryBudget: 400 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := httpx.New(httpx.Options{Retries: 0})
+	p := pool.New(4, 4)
+	defer p.Close()
+	type ph struct {
+		name  string
+		n     int
+		until time.Time
+	}
+	var phases []ph
+	var out []models.Finding
+	var emu sync.Mutex
+	start := time.Now()
+	err = sm.Scan(context.Background(), models.Target{Username: "bob"}, scanner.Deps{HTTP: c, Pool: p,
+		Phase: func(name string, n int, until time.Time) {
+			emu.Lock()
+			phases = append(phases, ph{name, n, until})
+			emu.Unlock()
+		}},
+		func(f models.Finding) { emu.Lock(); out = append(out, f); emu.Unlock() })
+	took := time.Since(start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took > 5*time.Second {
+		t.Fatalf("the second pass was not capped: scan took %s", took)
+	}
+	var names []string
+	for _, x := range phases {
+		names = append(names, x.name)
+	}
+	if strings.Join(names, ",") != "scan,retry,finish" || phases[1].n != 4 || phases[1].until.Before(start) {
+		t.Errorf("phases %+v", phases)
+	}
+	gaps := 0
+	for _, f := range out {
+		switch f.Source {
+		case "fast":
+			if f.Status != models.StatusNotFound {
+				t.Errorf("a site that answers on the second look ends as a normal answer: %s %v", f.Status, f.Details)
+			}
+		case "slow1", "slow2", "slow3":
+			if f.Status != models.StatusError || !strings.Contains(f.Details["error"], "retry budget exhausted") || models.CauseOf(f.Details["error"]) != models.CauseRetryBudget {
+				t.Errorf("%s: %s %v", f.Source, f.Status, f.Details)
+			}
+			gaps++
+		}
+	}
+	if gaps != 3 {
+		t.Errorf("want 3 gaps, got %d in %+v", gaps, out)
+	}
+	if !models.Transient(models.CauseRetryBudget) {
+		t.Error("a gap left by the budget must be retryable")
+	}
+}
+
+// More slow sites than the second pass runs at once: those it never started are gaps too, and the pass still ends at its budget.
+func TestRetryBudgetCoversSitesThatNeverStarted(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits[r.URL.Path]++
+		n := hits[r.URL.Path]
+		mu.Unlock()
+		if hj, ok := w.(http.Hijacker); ok && n == 1 {
+			if c, _, err := hj.Hijack(); err == nil {
+				_ = c.Close()
+				return
+			}
+		}
+		select {
+		case <-r.Context().Done():
+		case <-time.After(20 * time.Second):
+		}
+	}))
+	defer srv.Close()
+	var defs []string
+	for i := 0; i < 20; i++ {
+		n := "s" + strconv.Itoa(i)
+		defs = append(defs, `{"name":"`+n+`","uri_check":"`+srv.URL+`/`+n+`/{account}","e_code":200,"e_string":"x","m_code":404}`)
+	}
+	start := time.Now()
+	fs := scanSites(t, defs, Config{RetryBudget: 300 * time.Millisecond})
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("not capped: %s", time.Since(start))
+	}
+	gaps := 0
+	for _, f := range fs {
+		if f.Status == models.StatusError && strings.Contains(f.Details["error"], "retry budget exhausted") {
+			gaps++
+		}
+	}
+	if gaps != 20 {
+		t.Errorf("want 20 gaps with the reason, got %d", gaps)
 	}
 }
