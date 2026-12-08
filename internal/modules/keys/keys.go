@@ -40,8 +40,9 @@ func (s *Scanner) CanRun(t models.Target) bool { return strings.Contains(t.Email
 var protonDomains = map[string]bool{"proton.me": true, "protonmail.com": true, "pm.me": true, "protonmail.ch": true, "proton.ch": true}
 
 type lookup struct {
-	label string
-	url   string
+	label      string
+	url        string
+	unverified bool // anyone can upload a key with any address to this server
 }
 
 // lookups lists where to ask for email's key.
@@ -53,12 +54,13 @@ func lookups(email string) []lookup {
 	h := openpgp.WKDHash(local)
 	l := url.QueryEscape(local)
 	out := []lookup{
-		{"Web Key Directory (advanced)", "https://openpgpkey." + domain + "/.well-known/openpgpkey/" + domain + "/hu/" + h + "?l=" + l},
-		{"Web Key Directory (direct)", "https://" + domain + "/.well-known/openpgpkey/hu/" + h + "?l=" + l},
-		{"keys.openpgp.org", "https://keys.openpgp.org/vks/v1/by-email/" + url.PathEscape(email)},
+		{label: "Web Key Directory (advanced)", url: "https://openpgpkey." + domain + "/.well-known/openpgpkey/" + domain + "/hu/" + h + "?l=" + l},
+		{label: "Web Key Directory (direct)", url: "https://" + domain + "/.well-known/openpgpkey/hu/" + h + "?l=" + l},
+		{label: "keys.openpgp.org", url: "https://keys.openpgp.org/vks/v1/by-email/" + url.PathEscape(email)},
 	}
+	out = append(out, lookup{label: "keyserver.ubuntu.com (unverified)", url: "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=" + url.QueryEscape(email), unverified: true})
 	if protonDomains[domain] {
-		out = append(out, lookup{"Proton key server", "https://mail-api.proton.me/pks/lookup?op=get&search=" + url.QueryEscape(email)})
+		out = append(out, lookup{label: "Proton key server", url: "https://mail-api.proton.me/pks/lookup?op=get&search=" + url.QueryEscape(email)})
 	}
 	return out
 }
@@ -138,5 +140,13 @@ func finding(email string, lk lookup, k *openpgp.Key) models.Finding {
 		d["key page"] = "https://keys.openpgp.org/search?q=" + k.Fingerprint
 	}
 	conf := 0.9
+	if lk.unverified {
+		conf = 0.5
+		d["note"] = "this key server does not check that the uploader owns the address: anyone can publish a key with any name and address, so treat the names as claims"
+		// nothing on an unchecked key is tied to the address's owner
+		for i := range ents {
+			ents[i].Strong, ents[i].Basis = false, ""
+		}
+	}
 	return models.Finding{Source: "OpenPGP key (" + lk.label + ")", Category: "pgp", URL: lk.url, Status: models.StatusFound, Confidence: conf, Details: d, Entities: ents}
 }

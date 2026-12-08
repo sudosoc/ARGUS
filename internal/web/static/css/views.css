@@ -482,3 +482,47 @@ mark.hl { background: var(--sel); color: inherit; border-radius: 2px; padding: 0
 .tl-filter .chip[aria-pressed=false] { opacity: .5; }
 @media (max-width: 600px) { .tablewrap.sticky { max-height: 60vh; } .tabletools .searchbox { flex: 1 1 100%; } .gtool input[type=range] { width: 90px; } }
 .totop .ic { transform: rotate(-90deg); }
+
+/* ---- People & Summary presentation: fact items, summary rows, shared right-hand card ---- */
+.fitem { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; padding-inline-start: 9px; border-inline-start: 3px solid var(--line-strong); min-width: 0; max-width: 100%; }
+.fitem.f-confirmed { border-inline-start-color: var(--text); }
+.fitem.f-self { border-inline-start-color: var(--text-3); border-inline-start-style: double; border-inline-start-width: 4px; }
+.fitem.f-single { border-inline-start-width: 1px; }
+.fitem .v, .fitem-v { background: none; border: 0; padding: 0; color: var(--text); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; text-decoration: underline dotted var(--text-4); text-underline-offset: 3px; }
+.fitem-v:hover, .fitem-v:focus-visible { text-decoration-style: solid; color: var(--accent); }
+.fitem .v.mono { font-family: var(--mono); font-size: var(--fs-sm); }
+.fitem.f-single .v { color: var(--text-2); }
+.fitem .btn.icon-btn.xs { opacity: .35; } .fitem:hover .btn.icon-btn.xs, .fitem:focus-within .btn.icon-btn.xs { opacity: 1; }
+.avatar.xl { width: 132px; height: 132px; }
+.hero-left { width: 132px; }
+.linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 650; text-align: start; cursor: pointer; }
+.linkish:hover, .linkish:focus-visible { text-decoration: underline; }
+.sumlist { display: grid; gap: 2px; }
+.sumrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-2); width: 100%; text-align: start; padding: 6px var(--sp-2); border: 0; border-bottom: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.sumrow:hover, .sumrow:focus-visible { background: var(--surface-2); }
+.sumrow .sv { overflow-wrap: anywhere; min-width: 0; }
+.sumrow .ss { font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.cardhead { display: flex; gap: var(--sp-3); align-items: flex-start; margin-bottom: var(--sp-3); }
+.cardhead-photo { width: 96px; height: 96px; border-radius: var(--r-md); object-fit: cover; border: 1px solid var(--line); flex: none; cursor: zoom-in; }
+.cardhead-main { display: grid; gap: var(--sp-2); min-width: 0; }
+.cardhead-name { font-size: var(--fs-lg); overflow-wrap: anywhere; }
+.cardacts { margin: var(--sp-3) 0; }
+.statrow { margin-bottom: var(--sp-2); }
+.dsec .thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dsec .thumb { width: 64px; height: 64px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--surface-3); cursor: zoom-in; }
+.act.clickable:hover, .act.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 560px) { .cardhead-photo { width: 72px; height: 72px; } .avatar.xl { width: 96px; height: 96px; } .hero-left { width: 100%; } }
+
+/* ---- Infrastructure / Media & place / Evidence pages (detail panels, clickable rows, map hits) ---- */
+.cluster.clickable { cursor: pointer; border-radius: var(--r-sm, 6px); }
+.cluster.clickable:hover, .cluster.clickable:focus-visible { background: var(--surface-2); outline: none; }
+.ctable tr.clickable:focus-visible td { background: var(--surface-2); }
+.cov-root { display: grid; gap: var(--sp-4); }
+.locmap { max-width: 100%; }
+.drawer .rawout { max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.drawer .kpis { margin-bottom: var(--sp-2); }
+.secpage > .actions, .panel > .actions { margin: var(--sp-2) 0; display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+#drawerBody { overflow-x: hidden; }
+#drawerBody > *, .dsec { min-width: 0; max-width: 100%; }
+.dsec .tablewrap, .dsec .rawout { max-width: 100%; overflow-x: auto; }
+.dsec .kv dd { min-width: 0; }

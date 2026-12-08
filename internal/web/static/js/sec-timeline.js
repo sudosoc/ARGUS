@@ -36,7 +36,7 @@
           return;
         }
         holder.append(UI.timelinePanel(rows));
-        holder.append(K.panel("Every event", "list", K.opts({ count: rows.length }), K.table([{ label: "Date", get: (e) => e.date }, { label: "Event", get: (e) => e.event }, { label: "Source", get: (e) => e.source }, { label: "Link", sortable: false, get: (e) => { const h = e.url && UI.safeHref(e.url); return h ? el("a", { href: h, target: "_blank", rel: "noopener noreferrer", text: UI.host(e.url) }) : ""; } }], [...rows].reverse(), { name: "timeline-events" })));
+        holder.append(K.panel("Every event", "list", K.opts({ count: rows.length }), K.table([{ label: "Date", get: (e) => e.date }, { label: "Event", get: (e) => e.event }, { label: "Source", get: (e) => e.source }, { label: "Link", sortable: false, get: (e) => { const h = e.url && UI.safeHref(e.url); return h ? el("a", { href: h, target: "_blank", rel: "noopener noreferrer", text: UI.host(e.url) }) : ""; } }], [...rows].reverse(), { name: "timeline-events", onRow: UI.showEvent })));
       };
       const paintChips = () => {
         chips.replaceChildren();
@@ -64,6 +64,8 @@
         if (M.tz.span_days) page.append(K.hint(M.tz.events + " events on " + M.tz.active_days + " days over " + M.tz.span_days + " days. " + (M.tz.wide
           ? "The estimate assumes a normal sleep pattern; the range is too wide to name one time zone." + (M.tz.narrow ? " What would narrow it: " + M.tz.narrow + "." : "")
           : "The estimate is good to about an hour or two and assumes a normal sleep pattern.")));
+        const tzx = {}; for (const [k, v] of [["quietest hours (UTC)", M.tz.quiet_utc], ["compared with the location evidence", M.tz.fit], ["typical places", (M.tz.regions || []).join("; ")], ["read from", (M.tz.sources || []).join(", ")], ["event days", M.tz.active_days ? M.tz.active_days + " of " + M.tz.span_days + " days" : ""]]) if (v) tzx[k] = v;
+        if (Object.keys(tzx).length) page.append(K.panel("Time zone evidence", "clock", K.kv(tzx)));
         const h = UI.heatmap(M.tz); if (h) page.append(K.panel("Weekday × hour", "clock", h));
         const hc = UI.hoursChart(M.tz); if (hc) page.append(K.panel("By hour", "pulse", hc));
       }
@@ -98,7 +100,7 @@
     render(page, M) {
       page.append(K.hint("Runs of the same target are saved on this machine. Compare them to see what appeared or disappeared: new accounts, domains that dropped a tracker, people who changed employer."));
       const webChanges = M.hits.filter((f) => f.module === "webhistory" && f.details && f.details["no longer present in the latest capture"]);
-      if (webChanges.length) page.append(K.panel("Changes inside the archived history", "clock", ...webChanges.map((f) => el("div", { class: "hint" }, f.details.domain + ": " + f.details["no longer present in the latest capture"]))));
+      if (webChanges.length) page.append(K.panel("Changes inside the archived history", "clock", ...webChanges.map((f) => el("div", { class: "hint" }, (f.details.domain || f.source) + ": " + f.details["no longer present in the latest capture"]))));
       const box = el("div", {});
       page.append(K.panel("Earlier runs of this target", "folder", box));
       const draw = (list) => {
@@ -118,7 +120,7 @@
       const b = bursts(M);
       page.append(K.stats([[b.length, "periods with activity from 2+ sources", { lead: true }]]));
       page.append(K.hint("Months where several independent sources report dated events at the same time: a new job, a move, a new project, an incident."));
-      page.append(K.panel("Busy periods", "network", K.opts({ count: b.length }), K.table([{ label: "Month", get: (x) => x.m }, { label: "Events", cls: "r", get: (x) => x.n }, { label: "Sources", get: (x) => [...x.src].slice(0, 5).join(" · ") }, { label: "What", get: (x) => x.ev.slice(0, 3).join(" · ") }], b, { empty: "No month has events from more than one source." })));
+      page.append(K.panel("Busy periods", "network", K.opts({ count: b.length }), K.table([{ label: "Month", get: (x) => x.m }, { label: "Events", cls: "r", get: (x) => x.n }, { label: "Sources", get: (x) => [...x.src].slice(0, 5).join(" · ") }, { label: "What", get: (x) => x.ev.slice(0, 3).join(" · ") }], b, { empty: "No month has events from more than one source.", onRow: (x) => UI.showRecord({ title: x.m, kicker: "busy period", nums: [[x.n, "events", { lead: true }], [x.src.size, "sources"]], sections: [["Events", UI.kit.table([{ label: "Date", get: (e) => e.date }, { label: "Event", get: (e) => e.event }, { label: "Source", get: (e) => e.source }], M.timeline.filter((e) => (e.date || "").slice(0, 7) === x.m), { onRow: UI.showEvent, tools: false })]] }) })));
     } };
   function bursts(M) {
     const m = new Map();

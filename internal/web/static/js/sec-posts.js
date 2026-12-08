@@ -28,6 +28,22 @@
   const askFirst = (page) => page.append(K.empty("layers", "No posts were copied", "Posts are copied only from the accounts you choose. In “What will be collected”, tick one of the optional collectors (Mastodon, Bluesky, GitHub or Reddit). Only the username you typed is used; nothing is signed in and nothing private is read.", "start an investigation and tick an optional posts collector."));
   const tag = (text, cls) => el("span", { class: "tag" + (cls ? " " + cls : ""), text });
 
+  /** Right-hand list of the copied items that match, each opening its own post panel. */
+  function showPostList(title, kicker, pred, extra) {
+    const M = UI.M();
+    const hit = postsOf(M).filter(pred);
+    const ul = el("ul", { class: "plain" });
+    for (const p of hit.slice(0, 40)) {
+      const li = el("li", { class: "clickable", tabindex: "0", role: "button" }, el("span", { class: "muted num", text: K.date(p.time) + "  " }), el("b", { text: p.platform + " @" + p.handle + "  " }), el("span", { text: UI.clip(p.text || "", 140) }));
+      const open = () => UI.showPost(p, hit);
+      li.addEventListener("click", open);
+      li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+      ul.append(li);
+    }
+    UI.showCard({ kicker, title, stats: [[hit.length, "copied items match"]], copy: title, sections: [...(extra || []), [hit.length > 40 ? "First 40 of " + hit.length : "Items", hit.length ? ul : K.hint("No copied item matches (the figure comes from the analysis, which may count more than was kept).")]], noteKey: "postfilter:" + kicker + ":" + title });
+  }
+  const mentions = (h) => { const n = String(h).toLowerCase().replace(/^@/, ""); return (p) => String(p.reply_to || "").toLowerCase().includes(n) || String(p.author || "").toLowerCase().includes(n) || String(p.text || "").toLowerCase().includes("@" + n); };
+
   // ----------------------------------------------------------------- feed
   const f = { q: "", platform: "", kind: "", from: "", to: "", pics: false, loc: false, shown: 40 };
   const hasLoc = (p) => !!(p.place || p.lat || p.lon);
@@ -122,7 +138,7 @@
       if (!c.total) { page.append(K.empty("layers", "Nothing to analyse", "No public items could be copied; the Sources section says why.")); return; }
       page.append(K.stats([[c.total, "items copied", { lead: true }], [c.authored, "written by the person"], [c.first ? c.first.slice(0, 4) : "—", "oldest"], [c.last ? K.date(c.last) : "—", "newest"]]));
       if (c.engagement) page.append(K.panel("How much reaction the items get", "pulse", K.kv({ "Average likes": c.engagement.avg_likes, "Average replies": c.engagement.avg_replies, "Most liked": c.engagement.top_likes + " likes", "Based on": c.engagement.items + " items that show a count" }), c.engagement.top_url && UI.safeHref(c.engagement.top_url) ? el("a", { class: "btn sm", href: UI.safeHref(c.engagement.top_url), target: "_blank", rel: "noopener noreferrer" }, UI.icon("external"), el("span", { text: "Open the most liked" })) : null));
-      if ((c.kinds || []).length) page.append(K.panel("What the items are", "list", K.bars(c.kinds.map((k) => [k.label, k.n]))));
+      if ((c.kinds || []).length) page.append(K.panel("What the items are", "list", K.bars(c.kinds.map((k) => [k.label, k.n]), { onClick: (l) => showPostList(l, "Kind of item", (p) => p.kind === l) })));
       if ((c.per_month || []).length) page.append(K.panel("Items per month", "clock", K.bars(c.per_month.map((m) => [m.month, m.n]))));
       if (c.authored >= 5) {
         page.append(K.panel("Hour of the day (UTC)", "clock", K.bars(c.hours.map((n, h) => [String(h).padStart(2, "0") + ":00", n]).filter((r) => r[1] > 0)), K.hint("Peak at " + String(c.peak_hour).padStart(2, "0") + ":00 UTC. Add the person's UTC offset to read local time.")));
@@ -139,9 +155,9 @@
     render(page, M) {
       const c = INS(M);
       if (!c) { if (postsOf(M).length) wait(page); else askFirst(page); return; }
-      if ((c.topics || []).length) page.append(K.panel("Most used tags and subjects", "hash", K.bars(c.topics.map((t) => ["#" + t.label.replace(/^#/, ""), t.n]))));
-      if ((c.interactions || []).length) page.append(K.panel("Who they talk to and share", "network", K.table([{ label: "Account", get: (x) => x.label }, { label: "Score", cls: "r", get: (x) => x.n }, { label: "How", get: (x) => x.note }], c.interactions), K.hint("A reply counts 3, a share 2, a mention 1. Public interaction is a lead about contact, not proof of a relationship.")));
-      if ((c.domains || []).length) page.append(K.panel("Sites they link to", "link", K.bars(c.domains.map((d) => [d.label, d.n]))));
+      if ((c.topics || []).length) page.append(K.panel("Most used tags and subjects", "hash", K.bars(c.topics.map((t) => ["#" + t.label.replace(/^#/, ""), t.n]), { onClick: (l) => showPostList(l, "Topic", (p) => (p.tags || []).some((t) => "#" + t.replace(/^#/, "") === l) || String(p.text || "").toLowerCase().includes(l.toLowerCase())) })));
+      if ((c.interactions || []).length) page.append(K.panel("Who they talk to and share", "network", K.table([{ label: "Account", get: (x) => x.label }, { label: "Score", cls: "r", get: (x) => x.n }, { label: "How", get: (x) => x.note }], c.interactions, { onRow: (x) => showPostList(x.label, "Interaction", mentions(x.label), [["How", x.note ? el("p", { text: x.note }) : null]]) }), K.hint("A reply counts 3, a share 2, a mention 1. Public interaction is a lead about contact, not proof of a relationship.")));
+      if ((c.domains || []).length) page.append(K.panel("Sites they link to", "link", K.bars(c.domains.map((d) => [d.label, d.n]), { onClick: (l) => showPostList(l, "Site linked to", (p) => String(p.text || "").toLowerCase().includes(l.toLowerCase())) })));
       if ((c.languages || []).length) page.append(K.panel("Languages written", "list", K.bars(c.languages.map((l) => [l.label, pct(l.share)]), { max: 100 })));
       if (c.style) {
         const s = c.style;
@@ -162,7 +178,9 @@
       page.append(K.hint("What was copied from each account, and why a place may be partial or empty: a limit, a refusal, or an account that asked not to be shown to people without an account."));
       page.append(K.panel("Where the items came from", "tool", K.table([{ label: "Place", get: (x) => x.platform }, { label: "Account", get: (x) => x.handle }, { label: "Items", cls: "r", get: (x) => x.count },
         { label: "From", get: (x) => K.date(x.oldest) }, { label: "To", get: (x) => K.date(x.newest) }, { label: "Note", get: (x) => x.note || "" }], s,
-        { onRow: (x) => { const h = x.url && UI.safeHref(x.url); if (h) window.open(h, "_blank", "noopener,noreferrer"); } })));
+        { onRow: (x) => { const a = UI.findAccountFor ? UI.findAccountFor(x) : null; const ob = a ? UI.btn("Open the account", { cls: "sm" }) : null; if (ob) ob.addEventListener("click", () => UI.showAccount(a));
+          UI.showCard({ kicker: "Posts source · " + x.platform, title: "@" + x.handle, sub: x.note || "", stats: [[x.count, "items"], [K.date(x.oldest) || "—", "oldest"], [K.date(x.newest) || "—", "newest"]], links: x.url ? [[x.url, "Open the source"]] : [], actions: ob ? [ob] : [],
+            sections: [["Note", x.note ? el("p", { text: x.note }) : K.hint("Nothing unusual: the copy ended at the limit or at the oldest public item.")]], json: x, noteKey: "postsource:" + x.platform + ":" + x.handle }); } })));
     },
   };
 

@@ -28,7 +28,7 @@
       const rows = acctGroups(M);
       page.append(K.stats([[rows.length, "links between accounts", { lead: true }]]));
       page.append(K.panel("Accounts tied together by a shared value", "link", K.opts({ count: rows.length }), K.hint("Two accounts that publish the same e-mail, website, picture or distinctive name are very likely the same person."),
-        K.table([{ label: "Shared", get: (r) => r.type + ": " + r.value }, { label: "Accounts", get: (r) => r.accts.map((f) => f.source).join(" · ") }, { label: "Count", cls: "r", get: (r) => r.accts.length }], rows, { empty: "No two accounts share a value." })));
+        K.table([{ label: "Shared", get: (r) => r.type + ": " + r.value }, { label: "Accounts", get: (r) => r.accts.map((f) => f.source).join(" · ") }, { label: "Count", cls: "r", get: (r) => r.accts.length }], rows, { onRow: (r) => UI.showRecord({ title: r.type + ": " + r.value, kicker: "shared by accounts", nums: [[r.accts.length, "accounts", { lead: true }]], rows: { type: r.type, value: r.value }, sections: [["Accounts", UI.findingChips(r.accts)]], copy: r.value }), empty: "No two accounts share a value." })));
     } };
   function acctGroups(M) {
     const acc = new Set(M.accounts);
@@ -39,7 +39,7 @@
     render(page, M) {
       const rows = infraRows(M);
       page.append(K.stats([[rows.length, "links", { lead: true }], [M.entsOf("domain").length, "domains"], [M.entsOf("ip").length, "IPs"], [M.entsOf("asn").length, "ASNs"]]));
-      page.append(K.panel("How hosts, networks and names connect", "server", K.opts({ count: rows.length }), K.table([{ label: "From", get: (r) => r.a }, { label: "To", get: (r) => r.b }, { label: "Established by", get: (r) => r.via }], rows, { empty: "No infrastructure links. Give a domain or IP." })));
+      page.append(K.panel("How hosts, networks and names connect", "server", K.opts({ count: rows.length }), K.table([{ label: "From", get: (r) => r.a }, { label: "To", get: (r) => r.b }, { label: "Established by", get: (r) => r.via }], rows, { empty: "No infrastructure links. Give a domain or IP.", onRow: (r) => UI.showRecord({ title: r.a + " → " + r.b, kicker: "infrastructure link", rows: { from: r.a, to: r.b, "established by": r.via }, sections: [["Both ends", K.entityChips([r.ea, r.eb])], ["Finding", UI.findingChips([r.f])]] }) })));
     } };
   function infraRows(M) {
     const out = [], seen = new Set(), INF = new Set(["domain", "ip", "asn"]);
@@ -52,7 +52,7 @@
         if (e === anchor || lc(e.value) === lc(anchor.value)) continue;
         const k = lc(anchor.value) + ">" + lc(e.value);
         if (seen.has(k)) continue;
-        seen.add(k); out.push({ a: `${anchor.type} ${anchor.value}`, b: `${e.type} ${e.value}`, via: f.source });
+        seen.add(k); out.push({ a: `${anchor.type} ${anchor.value}`, b: `${e.type} ${e.value}`, via: f.source, f, ea: anchor, eb: e });
       }
     }
     return out;

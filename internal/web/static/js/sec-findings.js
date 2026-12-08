@@ -44,7 +44,7 @@
       const c = M.conflicts();
       page.append(K.stats([[c.length, "disagreements", { lead: true, warn: c.length > 0 }]]));
       if (!c.length) { page.append(K.empty("check", "No conflicts", "The evidence found does not contradict itself.", "")); return; }
-      page.append(K.panel("Where sources disagree", "alert", K.opts({ count: c.length }), K.table([{ label: "Kind", get: (x) => x.kind }, { label: "About", get: (x) => x.title }, { label: "Detail", get: (x) => x.detail }], c)));
+      page.append(K.panel("Where sources disagree", "alert", K.opts({ count: c.length }), K.table([{ label: "Kind", get: (x) => x.kind }, { label: "About", get: (x) => x.title }, { label: "Detail", get: (x) => x.detail }], c, { onRow: (x) => UI.showRecord({ title: x.title, kicker: "conflict · " + x.kind, rows: x, noteKey: "conflict:" + x.kind + "|" + x.title, raw: x }) })));
     } };
 
   const notes = { id: "notes", label: "Analyst notes", icon: "file", always: true, count: (M) => Object.keys(M.notes).filter((k) => k !== "conclusions").length,

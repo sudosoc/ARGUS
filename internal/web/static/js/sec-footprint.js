@@ -35,7 +35,7 @@
       const list = M.hits.filter(ARCHIVE);
       const ev = M.timeline.filter((e) => /archive|first|wayback|account created|joined|registered|created/i.test(e.event + " " + e.source));
       page.append(K.stats([[list.length, "archive findings", { lead: true }], [ev.length, "dated events"]]));
-      if (ev.length) page.append(K.panel("Dated traces", "clock", K.opts({ count: ev.length }), K.table([{ label: "Date", get: (e) => e.date }, { label: "Event", get: (e) => e.event }, { label: "Source", get: (e) => e.source }], [...ev].sort((a, b) => a.date.localeCompare(b.date)))));
+      if (ev.length) page.append(K.panel("Dated traces", "clock", K.opts({ count: ev.length }), K.table([{ label: "Date", get: (e) => e.date }, { label: "Event", get: (e) => e.event }, { label: "Source", get: (e) => e.source }], [...ev].sort((a, b) => a.date.localeCompare(b.date)), { onRow: (e) => UI.showCard({ kicker: "Dated trace · " + e.date, title: e.event, sub: e.source ? "From " + e.source : "", stats: [[e.date, "date"]], links: e.url ? [[e.url, "Open the source"]] : [], copy: e.event, json: e, noteKey: "trace:" + e.date + ":" + e.event }) })));
       page.append(K.findings("From the web archive", "clock", list, { empty: "No archive history. Give a domain or profile link: the Internet Archive is asked when each was first and last captured." }));
     } };
 

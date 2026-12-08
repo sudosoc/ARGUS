@@ -79,7 +79,8 @@
       const a = (tzz.wide ? (tzz.range_lo || 0) : tzz.utc_offset) * 15 - 7.5, b = (tzz.wide ? (tzz.range_hi || 0) : tzz.utc_offset) * 15 + 7.5;
       g.fillStyle = strong; g.globalAlpha = 0.12; g.fillRect(X(a), 0, X(b) - X(a), H); g.globalAlpha = 1;
     }
-    for (const p of geo.points || []) mark(g, kind(p.kind)[0], X(p.lon), Y(p.lat), 4 + p.weight * 6, text, text, 1.4);
+    canvas._hits = [];
+    for (const p of geo.points || []) { mark(g, kind(p.kind)[0], X(p.lon), Y(p.lat), 4 + p.weight * 6, text, text, 1.4); canvas._hits.push({ x: X(p.lon), y: Y(p.lat), p }); }
     const top = (geo.clusters || [])[0];
     if (top) {
       g.beginPath(); g.arc(X(top.lon), Y(top.lat), 15, 0, Math.PI * 2);
@@ -111,7 +112,8 @@
     const markers = () => {
       g.filter = "none";
       const fg = dark ? UI.token("--text") : UI.token("--bg");
-      for (const p of pts) mark(g, kind(p.kind)[0], lon2x(p.lon, z) - x0, lat2y(p.lat, z) - y0, 5 + p.weight * 6, fg, fg, 1.6);
+      canvas._hits = [];
+      for (const p of pts) { mark(g, kind(p.kind)[0], lon2x(p.lon, z) - x0, lat2y(p.lat, z) - y0, 5 + p.weight * 6, fg, fg, 1.6); canvas._hits.push({ x: lon2x(p.lon, z) - x0, y: lat2y(p.lat, z) - y0, p }); }
       const top = (geo.clusters || [])[0];
       if (top) {
         const x = lon2x(top.lon, z) - x0, y = lat2y(top.lat, z) - y0;
@@ -185,6 +187,14 @@
     const mapPanel = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("map"), "Evidence map"));
     const canvas = el("canvas", { class: "locmap", role: "img", "aria-label": "Map of location evidence" });
     mapPanel.append(canvas);
+    // a click on a marker opens that piece of evidence in the details panel
+    canvas.style.cursor = "pointer";
+    canvas.addEventListener("click", (ev) => {
+      const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+      let best = null, bd = 18 * 18;
+      for (const h of canvas._hits || []) { const d = (h.x - x) ** 2 + (h.y - y) ** 2; if (d <= bd) { bd = d; best = h; } }
+      if (best) UI.showGeoPoint(best.p);
+    });
     const legend = el("div", { class: "chips legend" });
     for (const [k, [shape, lab]] of Object.entries(KIND)) legend.append(el("span", { class: "chip" }, UI.shapeIcon(shape), el("span", { class: "chip-v", text: lab })));
     legend.append(el("span", { class: "chip ring" }, el("span", { class: "ringdot" }), el("span", { class: "chip-v", text: "best-supported place" })));
@@ -201,8 +211,11 @@
       const p = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("pin"), "Candidate places", el("span", { class: "count", text: String(geo.clusters.length) })));
       for (const c of geo.clusters) {
         const s = Math.round(c.score * 100);
-        p.append(el("div", { class: "cluster" }, el("span", { class: "num cl-n", text: s + "%" }), UI.meter(s),
-          el("span", { class: "cl-t" }, el("b", { text: c.label }), el("span", { class: "muted", text: "  " + (c.kinds || []).join(" · ") + " · " + c.points.length + " clue" + (c.points.length === 1 ? "" : "s") }))));
+        const crow = el("div", { class: "cluster clickable", role: "button", tabindex: "0", title: "Open the details" }, el("span", { class: "num cl-n", text: s + "%" }), UI.meter(s),
+          el("span", { class: "cl-t" }, el("b", { text: c.label }), el("span", { class: "muted", text: "  " + (c.kinds || []).join(" · ") + " · " + c.points.length + " clue" + (c.points.length === 1 ? "" : "s") })));
+        crow.addEventListener("click", () => UI.showCluster(c));
+        crow.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); UI.showCluster(c); } });
+        p.append(crow);
       }
       two.append(p);
     }
@@ -239,13 +252,16 @@
       const href = UI.safeHref(osmLink(p));
       const resolved = [p.city, p.region, p.country].filter(Boolean).join(", ") || p.place || "map";
       const w = Math.round(p.weight * 100);
-      tb.append(el("tr", {},
+      const trow = el("tr", { class: "clickable", tabindex: "0", title: "Open the details" },
         el("td", { class: "nowrap" }, UI.shapeIcon(kind(p.kind)[0]), " " + p.kind),
         el("td", { text: p.label }),
         el("td", {}, href ? el("a", { href, target: "_blank", rel: "noopener noreferrer", text: resolved }) : document.createTextNode(resolved)),
         el("td", { text: p.precision }),
         el("td", {}, el("span", { class: "meter-wrap" }, UI.meter(w), el("span", { class: "num", text: w + "%" }))),
-        el("td", { class: "muted", text: (p.sources || []).slice(0, 3).join(" · ") })));
+        el("td", { class: "muted", text: (p.sources || []).join(" · ") }));
+      trow.addEventListener("click", (ev) => { if (!ev.target.closest("a")) UI.showGeoPoint(p); });
+      trow.addEventListener("keydown", (ev) => { if (ev.key === "Enter") UI.showGeoPoint(p); });
+      tb.append(trow);
     }
     tbl.append(tb);
     root.append(el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("list"), "Evidence", el("span", { class: "count", text: String(geo.points.length) })), el("div", { class: "tablewrap" }, tbl)));

@@ -57,7 +57,7 @@
     const label = { followed: "Followed", held: "Waiting for approval", skipped: "Skipped", stopped: "Stopped" };
     return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("graph"), "Discovery log", el("span", { class: "count", text: String(d.steps.length) })),
       el("p", { class: "hint", text: d.mode === "adaptive" ? "Automatic discovery: rounds continued while they produced new evidence, up to the depth limit. Unconfirmed leads were not followed without your approval." : "Fixed number of rounds. Each lead below was followed or held back for the reason shown." }),
-      K.stats([[d.rounds, "rounds"], [d.followed, "leads followed"], [d.held, "waiting for approval", { warn: d.held > 0 }], [d.new_entities, "new entities"]]),
+      K.stats([[d.rounds, "rounds"], [d.followed, "leads followed"], [d.held, "waiting for approval", { warn: d.held > 0 }], d.skipped ? [d.skipped, "skipped (generated handles)"] : null, [d.new_entities, "new entities"], d.max_depth ? [d.max_depth, "most rounds allowed"] : null, d.budget ? [d.budget, "time budget"] : null]),
       d.stopped ? el("p", { class: "hint", text: "Ended: " + d.stopped }) : null,
       K.table([
         { label: "Round", get: (s) => s.round, cls: "num" },
@@ -67,12 +67,15 @@
         { label: "Trust", get: (s) => s.trust || "" },
         { label: "Why", get: (s) => s.reason },
         { label: "Results", get: (s) => (s.action === "followed" ? s.findings + " found, " + s.entities + " new" : ""), cls: "num" },
-      ], d.steps, { page: 30 }));
+      ], d.steps, { page: 30, name: "discovery", onRow: (st) => UI.showRecord({ title: (st.type ? st.type + ": " : "") + (st.value || st.action), kicker: "discovery · " + (label[st.action] || st.action), copy: st.value,
+        nums: [[st.round, "round"], [st.action === "followed" ? st.findings : "—", "findings"], [st.action === "followed" ? st.entities : "—", "new entities"]],
+        rows: { action: label[st.action] || st.action, round: st.round, type: st.type, lead: st.value, "came from": st.source, trust: st.trust, reason: st.reason, "run ended": st.action === "stopped" ? d.stopped : "" },
+        sections: [["Findings reached by following it", st.value ? UI.findingChips(((UI.S && UI.S.findings) || []).filter((f) => (f.via || "").toLowerCase().endsWith(":" + String(st.value).toLowerCase())), 40) : null]], noteKey: "discovery:" + st.type + ":" + st.value, raw: st }) }));
   };
 
   // Leads the run found and did not follow, each with the reason and a one-click "check this" that shows the plan first.
-  const OFFER_GOAL = { domain: "infrastructure", ip: "infrastructure", email: "exposure", username: "identify" };
-  const OFFER_VERB = { domain: "Check this domain", ip: "Check this address", email: "Check this e-mail", username: "Check this username" };
+  const OFFER_GOAL = { domain: "infrastructure", ip: "infrastructure", email: "exposure", username: "identify", name: "identify" };
+  const OFFER_VERB = { domain: "Check this domain", ip: "Check this address", email: "Check this e-mail", username: "Check this username", name: "Search this name" };
   UI.offersPanel = function offersPanel(rep) {
     const offers = (rep && rep.offers) || [];
     if (!offers.length) return null;
@@ -80,7 +83,7 @@
     for (const o of offers) {
       const btn = el("button", { type: "button", class: "btn sm", text: OFFER_VERB[o.type] || "Check this" });
       btn.addEventListener("click", async () => {
-        const body = { [o.type === "email" ? "email" : o.type]: o.value, modules: [], goal: OFFER_GOAL[o.type] || "everything", no_pivot: true };
+        const body = { [o.type === "name" ? "full_name" : o.type]: o.value, modules: [], goal: OFFER_GOAL[o.type] || "everything", no_pivot: true };
         btn.disabled = true;
         try {
           const ok = await UI.confirmPlan(body, null); // the operator sees what would be collected, and where it goes, before anything is sent
@@ -89,14 +92,14 @@
           UI.openScan(s.id);
         } catch (e) { UI.toast(e.message); btn.disabled = false; }
       });
-      list.append(el("div", { class: "lead" }, el("b", { class: "mono", text: o.value }), el("span", { class: "why", text: o.why }), o.source ? el("small", { class: "why" }, el("b", { text: "Source: " }), o.source) : null, btn));
+      list.append(el("div", { class: "lead" }, el("b", { class: "mono", text: o.value }), el("span", { class: "why", text: o.why }), o.source ? el("small", { class: "why" }, el("b", { text: "Source: " }), o.source) : null, o.collector ? el("small", { class: "why" }, el("b", { text: "Would be followed by: " }), o.collector) : null, btn));
     }
     return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("external"), "Leads found but not followed", el("span", { class: "count", text: String(offers.length) })),
       el("p", { class: "hint", text: "These were found while looking, but nothing was sent to them. Each button shows what would be collected first, and starts a separate search only when you agree." }), list);
   };
 
-  function coverage() {
-    const S = UI.S, root = $("tab-coverage");
+  function coverage(rootArg) {
+    const S = UI.S, root = rootArg || $("tab-coverage");
     root.replaceChildren();
     root.append(el("div", { class: "callout warn" }, UI.icon("alert"), el("span", {}, el("b", { text: "Read this before relying on the results. " }),
       "Public sources rate-limit, block and go offline. A check that could not run is listed below as a gap: the absence of a result is not evidence that nothing exists. Re-run later, use a proxy, or check manually.")));
@@ -113,7 +116,7 @@
     const fails = rep.failures || [];
     root.append(el("div", { class: "kpis" },
       stat(mods.length, "collector runs"), stat(tot.checked, "checks made"), stat(tot.found, "hits"), stat(rep.coverage ? rep.coverage.real : tot.errors, "real failures", (rep.coverage ? rep.coverage.real : tot.errors) > 0),
-      rep.coverage ? stat(rep.coverage.by_design, "not readable by design") : null, rep.coverage && rep.coverage.dead ? stat(rep.coverage.dead, "dead definitions") : null,
+      rep.coverage && rep.coverage.checks ? stat(rep.coverage.checks, "checks (all collectors)") : null, rep.coverage ? stat(rep.coverage.by_design, "not readable by design") : null, rep.coverage && rep.coverage.dead ? stat(rep.coverage.dead, "dead definitions") : null,
       stat((rep.skipped || []).length, "not run")));
 
     // ---- collectors
@@ -121,11 +124,14 @@
     const tb = el("tbody");
     for (const m of [...mods].sort((a, b) => UI.modRank(a.name) - UI.modRank(b.name) || (a.via || "").localeCompare(b.via || ""))) {
       const bad = m.errors || m.error;
-      tb.append(el("tr", {},
+      const crow = el("tr", { class: "clickable", tabindex: "0", title: "Open the details" },
         el("td", { class: "mono", text: m.name }), el("td", { class: "mono muted", text: m.via || "—" }),
         el("td", { class: "r num", text: UI.n(m.checked) }), el("td", { class: "r num", text: UI.n(m.found) }),
         el("td", { class: "r num" + (bad ? " bad" : "") }, bad ? UI.icon("alert") : null, String(m.errors) + (m.error ? " · " + UI.clip(m.error, 80) : "")),
-        el("td", { class: "r num", text: (m.duration_ms / 1000).toFixed(1) + "s" })));
+        el("td", { class: "r num", text: (m.duration_ms / 1000).toFixed(1) + "s" }));
+      crow.addEventListener("click", () => UI.showCollector(m.name));
+      crow.addEventListener("keydown", (e) => { if (e.key === "Enter") UI.showCollector(m.name); });
+      tb.append(crow);
     }
     table.append(tb);
     const mp = el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("layers"), "Collectors"), el("div", { class: "tablewrap" }, table));
@@ -182,6 +188,8 @@
         UI.kit.stats([[wr.hits, "hits reported"], [wr.verified, "verified by ARGUS"], [wr.unverified, "tool claims, not verified", { warn: wr.unverified > 0 }], [wr.sensitive, "on sensitive kinds of site"]]),
         el("p", { class: "hint", text: "A hit an outside tool reports is only a claim until ARGUS's own check agrees (a random name is not served at the same address, or the page names the handle). Unverified hits are capped at 45%, nothing is followed from them, and those on sensitive kinds of site are left out of account lists." })));
     }
+    const wrappedHits = (S.findings || []).filter((f) => f.details && (f.details.verification || f.details.tool) && f.module === "syswrap");
+    if (wr && wr.hits && wrappedHits.length) root.append(UI.kit.findings("Hits reported by outside tools, one by one", "shield", wrappedHits, { showModule: false, page: 25 }));
     const discP = UI.discoveryPanel(rep);
     if (discP) root.append(discP);
     const offersP = UI.offersPanel(rep);
@@ -207,7 +215,7 @@
       if (byCause.tls && !(rep.tls_hosts || []).length) gp.append(el("p", { class: "hint", text: `${UI.n(byCause.tls)} certificate errors, but no host could be named from them, so none was diagnosed. The error texts are in the list below.` }));
       if ((rep.tls_hosts || []).length) {
         const CLS = { server_misconfigured: "Server misconfigured (no intermediate certificate)", self_signed: "Self-signed", untrusted_chain: "Untrusted chain", expired: "Expired", wrong_name: "Certificate for another name", verifies: "Chain verifies now", unreachable: "Could not be probed", other: "Other" };
-        gp.append(el("h4", { text: "Certificate errors by host" }), UI.kit.table([{ label: "Host", get: (h) => h.host }, { label: "Failed checks", cls: "r", get: (h) => h.count }, { label: "Diagnosis", get: (h) => CLS[h.class] || h.class }, { label: "Detail", get: (h) => h.detail || "" }, { label: "Issuer", get: (h) => h.issuer || "" }], rep.tls_hosts, { name: "tlshosts" }));
+        gp.append(el("h4", { text: "Certificate errors by host" }), UI.kit.table([{ label: "Host", get: (h) => h.host }, { label: "Failed checks", cls: "r", get: (h) => h.count }, { label: "Diagnosis", get: (h) => CLS[h.class] || h.class }, { label: "Detail", get: (h) => h.detail || "" }, { label: "Issuer", get: (h) => h.issuer || "" }], rep.tls_hosts, { name: "tlshosts", onRow: (h) => UI.showRecord({ title: h.host, kicker: "certificate error", copy: h.host, nums: [[h.count, "failed checks", { warn: true }]], rows: { host: h.host, diagnosis: CLS[h.class] || h.class, detail: h.detail, issuer: h.issuer, "failed checks": h.count }, sections: [["Checks that failed on it", UI.kit.table([{ label: "Source", get: (f) => f.source }, { label: "Error", get: (f) => f.error }], fails.filter((f) => (f.url || "").includes(h.host) || (f.error || "").includes(h.host)), { onRow: UI.showFailure, tools: false })]], links: [{ label: "Open the site", url: "https://" + h.host, why: "ARGUS never relaxes certificate checking; open it only if you accept the risk" }], raw: h }) }));
       }
       if (byCause.dns) gp.append(el("p", { class: "hint", text: "Sites whose name did not resolve may no longer exist: their definitions can be dead. Run argus -selftest-sites to switch dead ones off." }));
       // only username-site checks that failed for a passing reason can be re-run on their own
@@ -244,6 +252,11 @@
           });
         });
       }));
+    }
+    if (fails.length) {
+      gp.append(lazyDetails([el("b", { text: "Every gap as one table" }), el("span", { class: "num", text: UI.n(fails.length) })], () => [UI.kit.table([
+        { label: "Collector", get: (f) => f.module }, { label: "Source", get: (f) => f.source }, { label: "Cause", get: (f) => CAUSE[causeOf(f)] }, { label: "Error", get: (f) => f.error || "" }, { label: "Detail", get: (f) => f.detail || "" },
+        { label: "Address", get: (f) => f.url || "" }, { label: "Found by following", get: (f) => f.via || "" }], fails, { onRow: UI.showFailure, name: "allgaps", page: 50 })]));
     }
     root.append(gp);
 

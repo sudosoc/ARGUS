@@ -29,9 +29,32 @@ Hosts and links that are only hinted at (a search result such as rank 1 at 40%, 
 
 A username lead must be a handle the person chose (written in a bio, a verified linked account, an exact match). A handle a platform made up, such as a Gravatar profile slug like `successfulsupernaturally6b1c3cdcc2` (words followed by a hex-like tail), a hash or a UUID, is logged as `skipped` with the reason "generated handle" and is never searched: a scan of thousands of sites for a random string only finds strangers. The name, location and avatar of that same profile are still used as facts.
 
+## Following a person's name
+
+The run does not depend on what you typed. After the first pass, and after every round, the identity resolver is read again. If the best-matching person has a **name** that is either written by the owner on their own profile (a profile or payment-page name field, not a commit line) or stated by two independent platforms, that name becomes a lead. It is followed by the light name collectors only: `people`, `records`, `mentions`, `dorks`, and `sanctions` only when you chose it by name. Collectors you did not choose, and opt-in collectors (posts, secretscan, syswrapopt), never follow it.
+
+**Context.** The search carries what is already known so people of the same name can be told apart: location and employer (the typed ones first, then ones the profiles state themselves or two platforms agree on) in `Target.Location` and `Target.Company`, and a `Target.Context` list (`handle:…`, `email-domain:…`, `employer:…`, `location:…`). The step in the log shows the same list.
+
+**Guards.** A name is only offered (under "Leads found but not followed", type `name`), never followed, when: several people plausibly match what you typed; the profile that states it is not tied to anything you typed; it has one weak source (a commit line, or a page that is not the owner's); or it is common or too short (`intel.CommonName`: one word, initials, very short, or both first and family name in a short list of very frequent names). At most 2 names are followed per run, and at most a third of the pivot budget. The name you typed is never searched twice.
+
+**Never merged by name.** What a name search finds is quarantined: every finding says "found by a search for the name …", and nothing it mentions is a strong lead, so it is not followed further. It enters identity resolution under the usual rules (name plus two supporting facts; a shared handle never merges), never by the name alone.
+
+## Derived handles
+
+From a followed name (and the local part of an address the profile publishes) the engine builds at most 4 candidate handles per run, 3 per round, such as `firstlast`, `first.last`, `flast`. Handles under 6 characters, common or generated ones, and ones already known are skipped. They run through the username collectors, which keep their canary and page checks, so a handle that belongs to nobody the page names is rejected. Results are marked `confidence class: derived`, capped at 45%, and are followed no further than this one round. A derived handle needs no approval, because it is checked and labelled; the operator can still limit it with `-modules`.
+
+## Conclusions
+
+After the correlation stage the engine writes `Report.Inferences`. Each has a kind, a statement, a confidence (never above 95%), the evidence ids it rests on, its basis in words, and the caveat that similarity is never proof of identity:
+- `same-owner`: two accounts that state each other (cross-reference or shared identifier correlation of "same" or "likely");
+- `name-on-platforms`: a name stated by two or more platforms in the one resolved person (lower confidence for a common name);
+- `employer-domain`: the domain of a non-public e-mail contains the employer the same profile states.
+Protected topics are scrubbed from the text.
+
 ## What it does not do
 
 - It does not decide that two accounts are one person: the identity resolver and the correlation engine keep their rules (a shared handle never merges).
 - It does not look at what a picture shows (landmarks, buildings, scenery). Photos get EXIF (GPS, capture time, camera, software) and perceptual hashes only; reading scenery would need an image model or a third-party upload, and a place seen in a photo would still be a hint, never proof. Not built.
 - It does not sign in, solve CAPTCHAs or get around limits, and it does not copy posts unless the operator ticked the opt-in post collectors.
+- Name and handle pivots, and the conclusions, are tested with fake collectors only; the collectors themselves do not yet read `Target.Context`, so today it is carried, logged and available to them, not used to filter results.
 - Nothing here was run against live sites: the behaviour is tested with fake collectors (chains of e-mail, domain, address; a lead awaiting approval; a time budget).

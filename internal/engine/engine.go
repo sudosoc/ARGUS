@@ -329,6 +329,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 			disc.Budget = e.cfg.TimeBudget.String()
 		}
 		known := entityKeys(rep)
+		namesUsed, derivedUsed := 0, 0
 		weakLogged := map[string]bool{}
 		// A step belongs to the round that follows it. A look at the leads that follows nothing is not a round: its steps are filed
 		// under the last round that did, so Rounds and the step numbers always agree (0 = right after the first pass).
@@ -368,6 +369,13 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				break
 			}
 			ps, held, skipped, weak := e.pivots(rep, seen, budget, e.pivotFilter(rep))
+			extra, heldNames := e.extraPivots(rep, seen, budget-len(ps), &namesUsed, &derivedUsed)
+			ps = append(ps, extra...)
+			for _, hn := range heldNames {
+				heldBack[hn.typ+":"+hn.val] = true
+				addOffer(rep, models.Offer{Type: hn.typ, Value: hn.val, Collector: strings.Join(plan.NamePivotModules, ", "), Source: hn.source, Why: hn.why})
+				hold(hn.typ, hn.val, hn.source, hn.trust, hn.why+"; offered for your approval")
+			}
 			for _, sk := range skipped {
 				disc.Skipped++
 				pending = append(pending, models.DiscoveryStep{Action: "skipped", Type: sk.ent.Type, Value: sk.ent.Value, Source: sk.ent.Source, Trust: trustGenerated, Reason: sk.why})
@@ -420,7 +428,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 					hold(typ, val, p.source, p.trust, why)
 					continue
 				}
-				if e.cfg.ApproveLeads && p.lead != "" {
+				if e.cfg.ApproveLeads && p.lead != "" && p.kind != "derived" { // a derived handle is checked and marked, so it needs no approval
 					why := p.lead + "; it waits for your approval"
 					addOffer(rep, models.Offer{Type: typ, Value: val, Why: why, Collector: strings.Join(allowed, ", "), Source: p.source})
 					hold(typ, val, p.source, p.trust, why)
@@ -445,6 +453,17 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 						rep.Findings[i].Details["lead"] = p.lead
 					}
 				}
+				switch p.kind {
+				case "name":
+					quarantine(rep, from, p.via, "a search for the name “"+val+"”; not merged into the person by the name alone", 0)
+				case "derived":
+					quarantine(rep, from, p.via, "derived handle ("+p.why+"); lower confidence, not followed further", derivedConfCap)
+					for i := from; i < len(rep.Findings); i++ {
+						if rep.Findings[i].Via == p.via {
+							rep.Findings[i].Details["confidence class"] = "derived"
+						}
+					}
+				}
 				fresh := 0
 				for k := range entityKeys(rep) {
 					if !known[k] {
@@ -457,7 +476,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				roundNew += fresh
 				roundFound += found
 				roundFollowed++
-				pending = append(pending, models.DiscoveryStep{Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: p.why, Findings: found, Entities: fresh})
+				pending = append(pending, models.DiscoveryStep{Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: p.why, Findings: found, Entities: fresh, Context: p.target.Context})
 			}
 			flush(roundFollowed > 0)
 			if roundFollowed == 0 {
@@ -493,6 +512,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.timelineStage(rep)
 	e.accountStage(rep)
 	e.correlateStage(rep)
+	e.inferStage(rep)
 	rep.Entities = collectEntities(rep) // the accounts and links found since the first pass
 	rep.Insights = insights.Build(rep)
 	rep.Dossiers = dossier.Build(rep)
@@ -752,6 +772,7 @@ type pivot struct {
 	trust   string // confirmed | single source | lead (see leads.go)
 	why     string // the specific reason it is followed, for the discovery log
 	source  string // the finding and collector that produced it, with the lead it came through
+	kind    string // "name" (a person's name followed with its context) | "derived" (a guessed handle) | "" (an ordinary lead)
 }
 
 // seedSeen marks the identifiers the operator supplied as already investigated.
@@ -765,6 +786,9 @@ func seedSeen(t models.Target) map[string]bool {
 	mark(models.EntEmail, t.Email)
 	mark(models.EntDomain, t.Domain)
 	mark(models.EntIP, t.IP)
+	if t.FullName != "" {
+		seen[nameKey(t.FullName)] = true
+	}
 	for _, u := range t.Usernames() {
 		mark(models.EntUsername, u)
 	}

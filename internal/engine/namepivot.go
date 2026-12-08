@@ -233,3 +233,72 @@ func quarantine(rep *models.Report, from int, via, note string, capConf float64)
 		}
 	}
 }
+
+// heldName is a name or handle lead that waits for the operator.
+type heldName struct{ typ, val, source, why, trust string }
+
+// extraPivots turns the names the run found, and the handles a corroborated name or address suggests, into leads for the pivot loop.
+// room is how many more followed leads the budget allows. Names are followed by the light name collectors the operator chose (never
+// an opt-in one); a name that is common, short, ambiguous or single-source is only offered. Derived handles are bounded, checked by
+// the username collectors, and quarantined afterwards (low confidence, nothing they mention is followed).
+func (e *Engine) extraPivots(rep *models.Report, seen map[string]bool, room int, namesUsed, derivedUsed *int) ([]pivot, []heldName) {
+	cands := e.nameLeads(rep, seen)
+	if len(cands) == 0 {
+		return nil, nil
+	}
+	have := map[string]bool{}
+	for _, sc := range e.scanners {
+		have[sc.Name()] = true
+	}
+	registered := func(in []string) (out []string) {
+		for _, m := range in {
+			if have[m] {
+				out = append(out, m)
+			}
+		}
+		return
+	}
+	nameMods := registered(plan.NamePivotFor(e.cfg.Modules))
+	userMods := registered(pivotModules[models.EntUsername])
+	if len(e.cfg.Modules) > 0 {
+		userMods = intersect(userMods, e.cfg.Modules)
+	}
+	var out []pivot
+	var held []heldName
+	derivedRound := 0
+	for _, c := range cands {
+		seen[nameKey(c.name)] = true
+		why := c.holdWhy
+		switch {
+		case why != "":
+		case len(nameMods) == 0:
+			why = "no collector that searches a name was chosen for this question"
+		case *namesUsed >= maxNamePivots || room <= 0:
+			why = "the limit on names followed in one run was reached"
+		}
+		if why != "" {
+			held = append(held, heldName{typ: models.EntName, val: c.name, source: c.source, why: why, trust: trustLead})
+			continue
+		}
+		*namesUsed++
+		room--
+		out = append(out, pivot{target: c.ctx, modules: nameMods, via: models.EntName + ":" + c.name, trust: trustCorroborated, why: c.why, source: c.source, kind: "name"})
+		if len(userMods) == 0 {
+			continue
+		}
+		for _, h := range derivedHandles(c, rep.Target, seen) {
+			if *derivedUsed >= maxDerivedHandles || derivedRound >= 3 || room <= 0 {
+				break
+			}
+			seen[models.EntUsername+":"+h] = true
+			*derivedUsed++
+			derivedRound++
+			room--
+			nt := models.Target{Username: h}
+			out = append(out, pivot{target: nt, modules: userMods, via: models.EntUsername + ":" + h, kind: "derived", trust: trustDerived,
+				lead: "a guess built from the corroborated name “" + c.name + "” or its address; not a handle anyone stated",
+				why:  "derived from " + c.name, source: c.source})
+		}
+	}
+	return out, held
+}

@@ -23,6 +23,26 @@
     return named.length ? named : all;
   };
 
+  /** One dossier line in the right-hand panel: the two confidences, where and when it was read, the evidence pages. */
+  function showFact(f, d) {
+    const R = UI.M().rep || {};
+    const ev = (f.evidence || []).map((id) => (R.evidence || []).find((e) => e.id === id)).filter(Boolean);
+    const acct = (R.accounts || []).find((a) => a.platform === f.source || (f.url && a.url === f.url));
+    const ab = acct ? UI.btn("Open the account", { cls: "sm" }) : null;
+    if (ab) ab.addEventListener("click", () => UI.showAccount(acct));
+    UI.showCard({
+      kicker: (KINDS[f.kind] || f.kind) + " · " + (d.label || "person"), title: String(f.value), sub: "Read from " + f.source + (f.observed ? " on " + f.observed : ""),
+      photo: f.kind === "handle" && acct ? acct.photo : null,
+      badges: [f.kind === "style" ? el("span", { class: "tag weak", text: "weak lead" }) : null],
+      stats: [[Math.round((f.existence || 0) * 100) + "%", "exists"], [Math.round((f.attribution || 0) * 100) + "%", "belongs to this person"], [(f.evidence || []).length, "evidence pages"]],
+      links: f.url ? [[f.url, "Open the source"]] : [], copy: String(f.value), actions: ab ? [ab] : [],
+      sections: [["Note", f.note ? el("p", { text: f.note }) : null], ["Evidence read", ev.length ? el("ul", { class: "plain" }, ...ev.map((e) => el("li", {}, el("b", { text: e.id + " " }), linkAnchor(e.url), el("span", { class: "muted", text: " · " + (e.fetched_at || "") + " · " + e.access + (e.status ? " (HTTP " + e.status + ")" : "") + (e.sha256 ? " · sha256 " + e.sha256.slice(0, 12) + "…" : "") })))) : null],
+        ["How to read this", K.hint("Exists says the thing itself was read. Belongs says how sure ARGUS is that it is this person's. A real page can still be someone else's.")]],
+      json: f, noteKey: "dossier:" + f.kind + ":" + String(f.value).toLowerCase(),
+    });
+  }
+  const linkAnchor = (u) => { const h = UI.safeHref(u); return h ? el("a", { href: h, target: "_blank", rel: "noopener noreferrer", text: UI.clip(u, 60) }) : document.createTextNode(u || ""); };
+
   const section = {
     id: "dossier", label: "Person dossier", icon: "id", count: (M) => dossiers(M).filter((d) => (d.facts || []).length).length,
     render(page, M) {
@@ -41,6 +61,8 @@
         kf.addEventListener("change", () => { kind = kf.value; draw(); });
         box.append(el("div", { class: "row" }, pick, kf));
         box.append(K.stats([[(d.facts || []).length, "facts", { lead: true }], [kinds.length, "kinds of fact"], [Math.round((d.score || 0) * 100) + "%", "match to what you typed"]]));
+        const who = (UI.S.identities || []).find((x) => x.id === d.identity);
+        if (who) { const ob = UI.btn("Open this person's panel", { cls: "sm", icon: "id" }); ob.addEventListener("click", () => UI.showIdentity(who)); box.append(el("div", { class: "actions" }, ob, d.weak ? el("span", { class: "tag bad", text: "weak: handle-only match" }) : null)); }
         for (const c of d.caveats || []) box.append(K.hint(c));
         box.append(K.hint("Two confidences per line: “Exists” says the thing itself was read; “Belongs” says how sure ARGUS is that it is this person's. A real account page can still be someone else's. Similar writing is a weak lead and never proof."));
         box.append(K.table([
@@ -51,11 +73,11 @@
           { label: "Exists", cls: "r", get: (f) => Math.round((f.existence || 0) * 100) + "%" },
           { label: "Belongs", cls: "r", get: (f) => Math.round((f.attribution || 0) * 100) + "%" },
           { label: "Note", get: (f) => (f.evidence && f.evidence.length ? "evidence " + f.evidence.join(", ") + (f.note ? " · " : "") : "") + (f.note || "") },
-        ], facts, { empty: "No facts of this kind." }));
+        ], facts, { empty: "No facts of this kind.", onRow: (f) => showFact(f, d) }));
         if ((d.avatar_clusters || []).length) {
           box.append(K.panel("Pictures that look the same", "image", K.opts({ count: d.avatar_clusters.length }),
             K.hint("Same or near-same perceptual hash among this person's own account pictures. Logos and default pictures are left out."),
-            ...d.avatar_clusters.map((g) => el("p", {}, g.map((u) => { const h = UI.safeHref(u); return h ? el("a", { href: h, target: "_blank", rel: "noopener noreferrer", text: UI.clip(u, 60) + " " }) : document.createTextNode(u + " "); })))));
+            ...d.avatar_clusters.map((g) => { const row = el("div", { class: "thumbs" }); for (const u of g) { const t = el("button", { type: "button", class: "thumb", title: u, "aria-label": "Open picture" }); const im = UI.queueImg(el("img", { alt: "" }), u); im.addEventListener("error", () => t.remove()); t.append(im); t.addEventListener("click", () => UI.showPhoto({ url: u, sources: ["dossier: " + d.label], group: 0 })); row.append(t); } return row; })));
         }
       };
       draw();

@@ -31,9 +31,15 @@ type idTest func(value string) bool
 
 func emailTest(email string) idTest {
 	want := strings.ToLower(strings.TrimSpace(email))
-	return func(v string) bool {
-		return strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(v), "mailto:"))) == want
+	return func(v string) bool { return cleanMail(v) == want }
+}
+
+func cleanMail(v string) string {
+	v = strings.TrimSpace(v)
+	if len(v) > 7 && strings.EqualFold(v[:7], "mailto:") {
+		v = v[7:]
 	}
+	return strings.ToLower(strings.TrimSpace(v))
 }
 
 func phoneTest(pi phoneInfo) idTest {
@@ -117,8 +123,9 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 			f.add(models.Entity{Type: models.EntLocation, Value: n.address, Basis: basis})
 		}
 		for _, em := range n.emails {
+			em = cleanMail(em)
 			if !is(em) && validEmail(em) {
-				f.add(models.Entity{Type: models.EntEmail, Value: strings.ToLower(em), Strong: true, Basis: basis})
+				f.add(models.Entity{Type: models.EntEmail, Value: em, Strong: true, Basis: basis})
 			}
 		}
 		for _, ph := range n.phones {
@@ -156,13 +163,20 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 		f.note("name next to it", name)
 	}
 	window := pr.text[max(0, lo-200):min(len(pr.text), hi+200)]
-	if mm := orgLabel.FindStringSubmatch(window); mm != nil {
+	body := stripChrome(pr.raw)
+	at := rawIndex(body, m)
+	labelled := window
+	if at >= 0 { // tags become boundaries, so a label's value stops where its element ends
+		seg := body[max(0, at-400):min(len(body), at+400)]
+		labelled = html.UnescapeString(spaceRe.ReplaceAllString(tagRe.ReplaceAllString(scriptRe.ReplaceAllString(seg, " "), " | "), " "))
+	}
+	if mm := orgLabel.FindStringSubmatch(labelled); mm != nil {
 		if org := cleanValue(mm[1]); org != "" {
 			f.add(models.Entity{Type: models.EntOrg, Value: org})
 			f.note("business next to it", org)
 		}
 	}
-	if mm := addrLabel.FindStringSubmatch(window); mm != nil {
+	if mm := addrLabel.FindStringSubmatch(labelled); mm != nil {
 		if a := cleanValue(mm[1]); len(a) >= 8 {
 			f.add(models.Entity{Type: models.EntLocation, Value: a})
 			f.note("address next to it", a)
@@ -196,8 +210,8 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 		}
 	}
 	// profile links beside the identifier in the HTML (not in a footer or navigation: those belong to the site)
-	if at := rawIndex(pr.raw, m); at >= 0 && !inSiteChrome(pr.raw, at) {
-		seg := pr.raw[max(0, at-600):min(len(pr.raw), at+600)]
+	if at >= 0 && !inSiteChrome(body, at) {
+		seg := body[max(0, at-600):min(len(body), at+600)]
 		ps := extract.Social(extract.Links(seg, pageURL))
 		if len(ps) <= 3 {
 			for _, p := range ps {
@@ -251,6 +265,16 @@ func rawIndex(raw string, m matcher) int {
 }
 
 var (
+	footerBlock = regexp.MustCompile(`(?is)<footer\b.*?</footer>`)
+	navBlock    = regexp.MustCompile(`(?is)<nav\b.*?</nav>`)
+)
+
+// stripChrome removes closed footer and navigation blocks: their links belong to the site, not to whoever is named beside the identifier.
+func stripChrome(raw string) string {
+	return navBlock.ReplaceAllString(footerBlock.ReplaceAllString(raw, " "), " ")
+}
+
+var (
 	footerOpen = regexp.MustCompile(`(?i)<(footer|nav)\b`)
 	footerEnd  = regexp.MustCompile(`(?i)</(footer|nav)>`)
 )
@@ -292,6 +316,9 @@ func plausibleName(n, host string) string {
 	if len(words) < 2 || len(words) > 4 {
 		return ""
 	}
+	if len(words) == 4 && strings.EqualFold(words[0]+" "+words[1], words[2]+" "+words[3]) {
+		return ""
+	}
 	for _, w := range words {
 		if stopWords[strings.ToLower(strings.Trim(w, ".,'’-"))] {
 			return ""
@@ -304,8 +331,8 @@ func plausibleName(n, host string) string {
 // when a separator or a contact word stands between them (so a title-case heading is not taken for a name).
 func nameBefore(before, host string) string {
 	trimmed := trailSep.ReplaceAllString(before, "")
-	if trimmed == before {
-		return ""
+	if trimmed == before || !strings.ContainsAny(before[len(trimmed):], ":,;-–—|()[]") {
+		return "" // a bare "Roe Plumbing Call +1…" is a heading, not "name, then number"
 	}
 	m := nameTail.FindStringSubmatch(trimmed)
 	if m == nil {

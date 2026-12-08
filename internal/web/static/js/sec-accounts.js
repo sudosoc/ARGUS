@@ -49,6 +49,7 @@
       const openPic = () => UI.showPhoto({ url: a.photo, sources: [a.platform + " profile @" + a.handle] });
       ph.addEventListener("click", openPic);
       ph.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPic(); } });
+      ph.addEventListener("error", () => ph.remove());
       head.append(ph);
     }
     head.append(el("div", {}, el("b", { class: "acct-name", text: a.name || "(no name shown)" }), el("div", { class: "muted", text: "@" + a.handle + " · " + a.platform + (a.verified ? " · verified" : "") }), a.bio ? el("p", { class: "post-t", text: a.bio }) : null));
@@ -123,6 +124,8 @@
     if (posts.length) sec("Latest public posts read (click one for its details)", el("ul", { class: "plain" }, ...posts.map((p) => { const li = el("li", { class: "clickable", tabindex: "0", role: "button" }, el("span", { class: "muted", text: K.date(p.time) + " · " }), UI.clip(p.text || "(picture)", 160)); li.addEventListener("click", () => UI.showPost(p)); li.addEventListener("keydown", (e) => { if (e.key === "Enter") UI.showPost(p); }); return li; })));
     if ((a.evidence || []).length) sec("Where each part was read", el("ul", { class: "plain" }, ...a.evidence.map((id) => evidenceRow(M, id))), K.hint("Each item is a page read without signing in: the address, when, the access result and a SHA-256 of what was read."));
     if ((a.sources || []).length) sec("Findings", K.chips(a.sources.map((s) => ({ v: s }))));
+    sec("Your notes", UI.notes.box("account:" + a.key, "Why this matters, what you verified…"));
+    sec("Raw record", el("details", { class: "raw" }, el("summary", { text: "Show JSON" }), el("pre", { class: "mono", text: JSON.stringify(a, null, 2) })));
   };
 
   UI.showAccountByKey = function showAccountByKey(key) {
@@ -130,6 +133,26 @@
     if (!a) return false;
     UI.showAccount(a);
     return true;
+  };
+
+  function showEvidence(e) {
+    const kv = { id: e.id, kind: e.kind, address: e.url };
+    if (e.final && e.final !== e.url) kv["ended up at"] = e.final;
+    Object.assign(kv, { "read on": e.fetched_at, access: e.access, "HTTP status": e.status || "—", size: e.bytes ? UI.fmtBytes(e.bytes) : "—", "SHA-256": e.sha256 || "—", "from the short cache": e.cached ? "yes" : "no", collector: e.module || "—" });
+    const M = UI.M();
+    const used = ((R(M).accounts) || []).filter((a) => (a.evidence || []).includes(e.id));
+    UI.showCard({ kicker: "Evidence " + e.id, title: UI.clip(e.url, 80), sub: e.access + (e.status ? " (HTTP " + e.status + ")" : ""), stats: [[e.access, "access"], [e.status || "—", "HTTP"], [e.bytes ? UI.fmtBytes(e.bytes) : "—", "size"]], links: [[e.url, "Open the address"]], copy: e.sha256 || e.url,
+      sections: [["Record", UI.kvTable(kv)], ["Note", e.note ? el("p", { text: e.note }) : null], ["Accounts read from it", used.length ? el("ul", { class: "plain" }, ...used.map((a) => { const b = UI.btn("Open", { cls: "xs" }); b.addEventListener("click", () => UI.showAccount(a)); return el("li", {}, el("b", { text: a.platform }), " @" + a.handle + " ", b); })) : null]], json: e, noteKey: "evidence:" + e.id });
+  }
+  function showSignal(c, sg) {
+    UI.showCard({ kicker: "Signal · " + c.a + " ~ " + c.b, title: sg.kind, sub: sg.reason, stats: [[pct(sg.weight) + "%", sg.kind === "against" ? "lowers by" : "weight"], [pct(c.score) + "%", "pair score"]],
+      sections: [["Why", el("p", { text: sg.reason })], ["Read from", el("p", { text: sg.source || "—" })], ["Caution", K.hint(c.caveat || "Similarity is not proof of identity.")]], json: sg, noteKey: "signal:" + c.a + "|" + c.b + "|" + sg.kind });
+  }
+  UI.showCorrelation = function showCorrelation(c) {
+    const a = find(c.a), b = find(c.b);
+    const btns = [a, b].filter(Boolean).map((acc) => { const bt = UI.btn("Open " + acc.platform + " @" + acc.handle, { cls: "sm" }); bt.addEventListener("click", () => UI.showAccount(acc)); return bt; });
+    UI.showCard({ kicker: "Possible link", title: c.a + "  ~  " + c.b, sub: VERDICT[c.verdict] || c.verdict, badges: [VERDICT[c.verdict] || c.verdict], stats: [[pct(c.score) + "%", "score"], [(c.signals || []).length, "signals"]], actions: btns,
+      sections: [["Signals", K.table([{ label: "Signal", get: (s) => s.kind }, { label: "Weight", cls: "r", get: (s) => pct(s.weight) + "%" }, { label: "Why", get: (s) => s.reason }, { label: "Read from", get: (s) => s.source }], c.signals || [], { tools: false, onRow: (sg) => showSignal(c, sg) })], ["Caution", K.hint(c.caveat || "Similarity is not proof of identity.")]], json: c, noteKey: "corr:" + c.a + "|" + c.b });
   };
 
   // --------------------------------------------------------------- sections
@@ -197,8 +220,9 @@
         const open = (acc) => { if (acc) UI.showAccount(acc); };
         const head = el("div", { class: "corr-h" }, el("b", { text: x.a }), el("span", { class: "muted", text: " ~ " }), el("b", { text: x.b }), el("span", { class: "grow" }), tag(VERDICT[x.verdict] || x.verdict, x.verdict === "same" || x.verdict === "likely" ? "" : "weak"), el("span", { class: "num", text: pct(x.score) + "%" }));
         const btns = el("div", { class: "actions" });
+        { const db = UI.btn("Details", { cls: "xs", icon: "list" }); db.addEventListener("click", () => UI.showCorrelation(x)); btns.append(db); }
         for (const [acc, k] of [[a, x.a], [b, x.b]]) { if (acc) { const bt = UI.btn("Open " + k, { cls: "xs" }); bt.addEventListener("click", () => open(acc)); btns.append(bt); } }
-        page.append(K.panel("", "link", head, K.table([{ label: "Signal", get: (s) => s.kind }, { label: "Weight", cls: "r", get: (s) => pct(s.weight) + "%" }, { label: "Why", get: (s) => s.reason }, { label: "Read from", get: (s) => UI.clip(s.source, 90) }], x.signals), btns));
+        page.append(K.panel("", "link", head, K.table([{ label: "Signal", get: (s) => s.kind }, { label: "Weight", cls: "r", get: (s) => pct(s.weight) + "%" }, { label: "Why", get: (s) => s.reason }, { label: "Read from", get: (s) => UI.clip(s.source, 90) }], x.signals, { onRow: (sg) => showSignal(x, sg) }), btns));
       }
     },
   };
@@ -234,7 +258,7 @@
       const bad = e.filter((x) => x.access !== "ok").length;
       page.append(K.stats([[e.length, "pages read", { lead: true }], [e.length - bad, "read"], [bad, "could not be read", { warn: bad > 0 }], [e.filter((x) => x.cached).length, "from the short cache"]]));
       page.append(K.hint("An access result other than ok (sign-in page, rate limit, block…) means the page could not be read. It does not show that an account does not exist."));
-      page.append(K.panel("Every page read", "file", K.table([{ label: "Id", get: (x) => x.id }, { label: "Address", get: (x) => UI.clip(x.url, 80) }, { label: "When", get: (x) => K.dt(Date.parse(x.fetched_at)) }, { label: "Access", get: (x) => x.access }, { label: "HTTP", cls: "r", get: (x) => x.status || "" }, { label: "SHA-256", get: (x) => (x.sha256 ? x.sha256.slice(0, 16) + "…" : "") }, { label: "By", get: (x) => x.module || "" }], e)));
+      page.append(K.panel("Every page read", "file", K.table([{ label: "Id", get: (x) => x.id }, { label: "Address", get: (x) => UI.clip(x.url, 80) }, { label: "When", get: (x) => K.dt(Date.parse(x.fetched_at)) }, { label: "Access", get: (x) => x.access }, { label: "HTTP", cls: "r", get: (x) => x.status || "" }, { label: "SHA-256", get: (x) => (x.sha256 ? x.sha256.slice(0, 16) + "…" : "") }, { label: "By", get: (x) => x.module || "" }], e, { onRow: showEvidence })));
     },
   };
 

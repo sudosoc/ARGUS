@@ -20,16 +20,19 @@
   /** Facts of the best match, split by how well they are supported: two or more independent platforms, or the person's own profile, versus one source. */
   function facts(id) {
     const confirmed = [], unverified = [];
-    for (const [kind, list] of [["name", id.names], ["e-mail", id.emails], ["phone", id.phones], ["place", id.locations], ["site", id.websites], ["username", id.usernames]]) {
+    for (const [kind, list, key] of [["name", id.names, "names"], ["role", id.headlines, "headlines"], ["employer", id.employers, "employers"], ["e-mail", id.emails, "emails"], ["phone", id.phones, "phones"], ["place", id.locations, "locations"], ["school", id.education, "education"], ["site", id.websites, "websites"], ["username", id.usernames, "usernames"]]) {
       for (const f of list || []) {
-        const row = { kind, value: f.value, sources: f.sources || [] };
+        const row = { kind, key, f, id, value: f.value, sources: f.sources || [] };
         ((f.confirmed || (f.self && (f.sources || []).length > 1)) ? confirmed : unverified).push(row);
       }
     }
     return { confirmed, unverified };
   }
-  const factList = (rows, cap) => el("ul", { class: "difflist" }, ...rows.slice(0, cap).map((r) =>
-    el("li", {}, el("span", { class: "tag", text: r.kind }), " ", el("b", { text: r.value }), r.sources.length ? el("span", { class: "muted", text: "  " + r.sources.slice(0, 3).join(", ") }) : null)));
+  const factList = (rows, cap) => el("div", { class: "sumlist" }, ...rows.slice(0, cap).map((r) => {
+    const b = el("button", { type: "button", class: "sumrow", title: "Open the details of this fact" }, el("span", { class: "tag", text: r.kind }), el("b", { class: "sv", text: r.value }), r.sources.length ? el("span", { class: "muted ss", text: r.sources.slice(0, 3).join(", ") }) : null);
+    b.addEventListener("click", () => UI.showFact(r.key, r.f, r.id));
+    return b;
+  }));
 
   function summary(page, M) {
     const S = M.S;
@@ -58,13 +61,25 @@
         el("div", { class: "sum-hero" }, el("b", { class: "sum-name", text: best.label || "Unnamed profile" }),
           el("span", { class: "tag" + (level && level !== "strong" ? " bad" : ""), text: `${pct(best.score)}% match to what you gave` })),
         (best.names || [])[0] ? el("p", { class: "hint", text: nameFrom(best.names[0]) }) : el("p", { class: "hint", text: "No public source of this person states a name." }),
-        why.length ? el("ul", { class: "difflist" }, ...why.map((w) => el("li", { text: w }))) : null,
+        why.length ? el("ul", { class: "plain" }, ...why.map((w) => el("li", { text: w }))) : null,
         (M.rep && M.rep.ambiguity) ? K.hint(M.rep.ambiguity) : null,
         el("p", { class: "hint", text: "This is how well the person fits your input. It is not proof of identity, and each account below has its own score." }),
-        link("Open the full profile", "identity", "profile")));
+        el("div", { class: "actions" }, link("Open the full profile", "identity", "profile"), (() => { const b = el("button", { type: "button", class: "btn sm", text: "All details" }); b.addEventListener("click", () => UI.showIdentity(best)); return b; })())));
     } else {
       page.append(K.panel("Best match", "id", el("p", { text: "No single person could be identified from the public sources that answered." }),
         K.hint("Give more to narrow it down (a full name plus a place or an e-mail domain), or open the candidates."), link("See candidates", "identity", "profile")));
+    }
+
+    // ---- everyone the resolver found
+    const people = (M.ids || []).filter((i) => i !== best);
+    if (people.length) {
+      const list = el("div", { class: "sumlist" });
+      for (const i of people.slice(0, 5)) {
+        const b = el("button", { type: "button", class: "sumrow", title: "Open all details" }, el("b", { class: "sv", text: i.label || "Unnamed profile" }), el("span", { class: "tag" + (i.weak ? " weak" : ""), text: i.weak ? "handle only" : pct(i.score) + "%" }), el("span", { class: "muted ss", text: (i.records || []).map((r) => r.platform).slice(0, 3).join(", ") }));
+        b.addEventListener("click", () => UI.showIdentity(i));
+        list.append(b);
+      }
+      page.append(K.panel("Other people the sources describe", "user", K.opts({ count: people.length }), list, people.length > 5 ? K.hint(`${UI.n(people.length - 5)} more in People.`) : null, link("All candidates", "identity", "profile")));
     }
 
     // ---- facts
@@ -96,7 +111,7 @@
     const sigs = S.findings.map((f) => ({ f, s: UI.signalFor && UI.signalFor(f) })).filter((x) => x.s && x.s.sev !== "info").sort((a, b) => sev[a.s.sev] - sev[b.s.sev]);
     if (sigs.length) {
       page.append(K.panel("Key risks and exposures", "alert",
-        el("ul", { class: "difflist" }, ...sigs.slice(0, 5).map((x) => el("li", {}, el("span", { class: "tag" + (x.s.sev === "high" ? " bad" : ""), text: x.s.sev === "high" ? "High" : "Medium" }), " ", el("b", { text: x.s.title }), x.s.detail ? el("span", { class: "muted", text: "  " + UI.clip(x.s.detail, 100) }) : null))),
+        el("div", { class: "sumlist" }, ...sigs.slice(0, 5).map((x) => { const b = el("button", { type: "button", class: "sumrow" }, el("span", { class: "tag" + (x.s.sev === "high" ? " bad" : ""), text: x.s.sev === "high" ? "High" : "Medium" }), el("b", { class: "sv", text: x.s.title }), x.s.detail ? el("span", { class: "muted ss", text: UI.clip(x.s.detail, 100) }) : null); b.addEventListener("click", () => UI.showFinding(x.f)); return b; })),
         sigs.length > 5 ? K.hint(`${UI.n(sigs.length - 5)} more.`) : null, link("Open exposure", "exposure", "risk")));
     }
 
@@ -114,7 +129,7 @@
     // ---- next
     const acts = I && I.actions ? I.actions.slice(0, 3) : [];
     if (acts.length) {
-      page.append(K.panel("Do this next", "list", el("ol", { class: "difflist" }, ...acts.map((a) => el("li", {}, el("b", { text: a.title }), el("span", { class: "muted", text: "  " + a.why })))), link("All next actions", "insights", "actions")));
+      page.append(K.panel("Do this next", "list", el("div", { class: "sumlist" }, ...acts.map((a) => { const b = el("button", { type: "button", class: "sumrow" }, el("span", { class: "tag", text: String(a.priority) }), el("b", { class: "sv", text: a.title }), el("span", { class: "muted ss", text: a.why })); b.addEventListener("click", () => UI.showAction(a)); return b; })), link("All next actions", "insights", "actions")));
     }
 
     // ---- honesty line: what could not be checked (the same numbers as the header and the coverage page)

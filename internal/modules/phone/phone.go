@@ -89,15 +89,24 @@ func (s *Scanner) Scan(_ context.Context, t models.Target, _ scanner.Deps, emit 
 	set("international", phonenumbers.Format(num, phonenumbers.INTERNATIONAL))
 	set("national", phonenumbers.Format(num, phonenumbers.NATIONAL))
 	digits := strings.TrimPrefix(phonenumbers.Format(num, phonenumbers.E164), "+")
-	d["chat apps (open manually)"] = "https://wa.me/" + digits + "  ·  https://t.me/+" + digits
+	d["chat apps (open manually)"] = "https://wa.me/" + digits + "  ·  https://t.me/+" + digits + "  ·  https://signal.me/#p/+" + digits + "  ·  viber://add?number=" + digits
+	d["chat apps note"] = "these open the messenger on your own device; ARGUS does not read them (they show a name or picture only inside the app, to a signed-in user)"
 	d["note"] = "argus does not query caller-ID / subscriber databases; ownership cannot be derived from the number alone"
 
 	conf := 0.95
 	if !valid {
 		conf = 0.5
 	}
+	var ents []models.Entity
+	if valid {
+		// the allocation area and time zone of the number: where it was issued, not where the holder is now
+		if loc := d["area / location"]; loc != "" {
+			ents = append(ents, models.Entity{Type: models.EntLocation, Value: loc})
+			d["location note"] = "the area the number range was issued for; mobile numbers travel and may have been ported"
+		}
+	}
 	emit(models.Finding{Source: "Phone number intelligence", Category: "phone", Status: models.StatusFound,
-		Confidence: conf, Details: d})
+		Confidence: conf, Details: d, Entities: ents})
 	return nil
 }
 

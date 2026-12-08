@@ -50,6 +50,9 @@ func emailMX(ctx context.Context, email string) models.Finding {
 	}
 	f.Status, f.Confidence = models.StatusFound, 0.95
 	f.Details["mx"] = strings.Join(hosts, ", ")
+	if p := mailProvider(hosts); p != "" {
+		f.Details["mail provider"] = p
+	}
 	switch {
 	case intel.IsDisposable(domain):
 		f.Details["class"] = "disposable"
@@ -59,6 +62,27 @@ func emailMX(ctx context.Context, email string) models.Finding {
 		f.Details["class"] = "custom-domain"
 	}
 	return f
+}
+
+// mailProviders names who hosts the mail of a custom domain, from the MX host names.
+var mailProviders = []struct{ part, name string }{
+	{"google.com", "Google Workspace / Gmail"}, {"googlemail.com", "Google Workspace / Gmail"},
+	{"outlook.com", "Microsoft 365"}, {"protection.outlook", "Microsoft 365"}, {"zoho.", "Zoho Mail"},
+	{"protonmail", "Proton Mail"}, {"proton.ch", "Proton Mail"}, {"yandex", "Yandex Mail"}, {"mimecast", "Mimecast (filtering in front of the mailbox)"},
+	{"secureserver.net", "GoDaddy"}, {"icloud.com", "iCloud custom domain"}, {"fastmail", "Fastmail"}, {"mailgun", "Mailgun (bulk sender)"},
+	{"ovh.net", "OVH"}, {"ionos", "IONOS"}, {"titan.email", "Titan"},
+}
+
+func mailProvider(hosts []string) string {
+	for _, h := range hosts {
+		l := strings.ToLower(h)
+		for _, p := range mailProviders {
+			if strings.Contains(l, p.part) {
+				return p.name
+			}
+		}
+	}
+	return ""
 }
 
 // gravatar checks whether the address is registered with Gravatar, which
@@ -84,6 +108,7 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 		Status: models.StatusFound, Confidence: 0.95,
 		Details: map[string]string{"note": "an avatar is registered for this exact email", "md5": h,
 			"avatar": "https://www.gravatar.com/avatar/" + h + "?s=512&d=404"},
+		Entities: []models.Entity{{Type: models.EntImage, Value: "https://www.gravatar.com/avatar/" + h + "?s=512&d=404"}},
 	})
 }
 
@@ -158,6 +183,7 @@ func parseGravatar(h string, body []byte) (models.Finding, bool) {
 		} else {
 			put("avatar", "https://www.gravatar.com/avatar/"+h+"?s=512&d=404")
 		}
+		ents = append(ents, models.Entity{Type: models.EntImage, Value: d["avatar"]})
 		return models.Finding{Source: "Gravatar profile", Category: "email-account", URL: "https://gravatar.com/" + h,
 			Status: models.StatusFound, Confidence: 0.95, Details: d, Entities: ents}, true
 	}
@@ -218,6 +244,7 @@ func emailQueries(email string) []string {
 		`"` + local + ` [at] ` + strings.ReplaceAll(domain, ".", " [dot] ") + `"`,
 		`"` + local + ` (at) ` + strings.ReplaceAll(domain, ".", " (dot) ") + `"`,
 		`"` + local + ` at ` + strings.ReplaceAll(domain, ".", " dot ") + `"`,
+		`"` + email + `" (pastebin OR gist OR "paste" OR "pastes")`,
 	}
 }
 

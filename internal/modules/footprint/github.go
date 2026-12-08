@@ -36,7 +36,13 @@ func githubByEmail(ctx context.Context, c *httpx.Client, email string, emit func
 			HTMLURL string `json:"html_url"`
 		} `json:"items"`
 	}
-	if ghJSON(ctx, c, "https://api.github.com/search/users?per_page=10&q="+url.QueryEscape(email+" in:email"), &users) && len(users.Items) > 0 {
+	uresp, uerr := c.Do(ctx, httpx.Request{URL: "https://api.github.com/search/users?per_page=10&q=" + url.QueryEscape(email+" in:email"), Timeout: 20 * time.Second,
+		Headers: map[string]string{"Accept": "application/vnd.github+json"}})
+	if uerr == nil && (uresp.StatusCode == 403 || uresp.StatusCode == 429) {
+		emit(models.Finding{Source: "GitHub account search", Category: "email-account", Status: models.StatusError,
+			Details: map[string]string{"error": "GitHub rate-limited the unauthenticated search (HTTP " + strconv.Itoa(uresp.StatusCode) + "): accounts publishing this address were not checked; try again in a minute"}})
+	}
+	if uerr == nil && uresp.StatusCode == 200 && json.Unmarshal(uresp.Body, &users) == nil && len(users.Items) > 0 {
 		// GitHub's e-mail search is fuzzy: confirm each hit really publishes
 		// exactly this address before treating it as the owner's account.
 		var logins []string
@@ -82,6 +88,11 @@ func githubByEmail(ctx context.Context, c *httpx.Client, email string, emit func
 		Timeout: 20 * time.Second,
 		Headers: map[string]string{"Accept": "application/vnd.github+json"},
 	})
+	if err == nil && (resp.StatusCode == 403 || resp.StatusCode == 429) {
+		emit(models.Finding{Source: "GitHub commit search", Category: "email-account", Status: models.StatusError,
+			Details: map[string]string{"error": "GitHub rate-limited the unauthenticated commit search (HTTP " + strconv.Itoa(resp.StatusCode) + "): commits authored with this address were not checked; try again in a minute"}})
+		return
+	}
 	if err != nil || resp.StatusCode != 200 || json.Unmarshal(resp.Body, &commits) != nil || len(commits.Items) == 0 {
 		return
 	}
