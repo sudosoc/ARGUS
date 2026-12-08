@@ -233,7 +233,9 @@
       body.append(sec);
       try {
         if (s.legacy) {
-          const root = $("tab-" + s.legacy);
+          // a re-render without a page change finds the root still inside the previous (now removed) host: look it up there too
+          const root = $("tab-" + s.legacy) || borrowed.find((r) => r.id === "tab-" + s.legacy);
+          if (!root) throw new Error("view " + s.legacy + " is not available");
           root.hidden = false;
           host.append(root);
           if (!borrowed.includes(root)) borrowed.push(root);

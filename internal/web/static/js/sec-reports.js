@@ -104,7 +104,7 @@
       page.append(el("section", { class: "panel report-panel" }, K.blocksToNode(blocks)));
     } });
 
-  const FORMATS = [["html", "HTML report", "One self-contained page you can open anywhere."], ["json", "JSON", "Everything, for scripts and other tools."], ["csv", "CSV", "Findings as a spreadsheet."], ["md", "Markdown", "The report as text."], ["sql", "SQL", "Load the data into a database."], ["jsonl", "JSONL", "One finding per line."], ["graphml", "GraphML", "The relationship graph for Gephi / yEd."],
+  const FORMATS = [["html", "HTML report", "One self-contained page you can open anywhere."], ["json", "JSON", "Everything, for scripts and other tools."], ["csv", "CSV", "Findings as a spreadsheet."], ["md", "Markdown", "The report as text."], ["sql", "SQL", "Load the data into a database."], ["graphml", "GraphML", "The relationship graph for Gephi / yEd."],
     ["txt", "Plain text", "A readable text report."], ["pdf", "PDF report", "The report as a PDF."], ["brief", "One-page brief (PDF)", "The conclusion and the next steps on one page."],
     ["evidence", "Evidence package (JSON)", "Every page read, with time, answer and SHA-256, and the findings that cite it."], ["accounts", "Accounts (CSV)", "One row per public account, with everything gathered."], ["timeline", "Timeline (CSV for Timesketch)", "Every dated event."],
     ["entities", "Entities", "Every address, domain, name and handle found."], ["stix", "STIX 2.1", "For threat-intelligence platforms."], ["misp", "MISP", "For MISP."], ["spiderfoot", "SpiderFoot", "Events in SpiderFoot's format."], ["maltego", "Maltego", "Entities for Maltego."]];
