@@ -51,8 +51,10 @@ The interface was reorganised into five pages with a first-screen Summary; befor
 | ![Compare people](docs/screenshots/54-compare-people.png)<br>**54. Compare people:** how likely two candidates are one person, pictures side by side, each signal with its weight. |  |
 | ![Accounts](docs/screenshots/55-accounts-list.png)<br>**55. Accounts:** every public account read, with its card and counts. |  |
 | ![Possible links](docs/screenshots/56-accounts-correlations.png)<br>**56. Possible links:** each pair with weighted signals, the pages they came from and the reason. |  |
-| ![Account](docs/screenshots/60-account-drawer.png)<br>**57. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. | ![Navigation](docs/screenshots/61-groups-navigation.png)<br>**58. Six groups, then pages, then sections:** Overview, Subject, Digital presence, Media & place, Analysis and Case file; the pages of the open group sit under the bar. |
+| ![Account](docs/screenshots/60-account-drawer.png)<br>**57. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. | ![Summary](docs/screenshots/64-summary-five-pages.png)<br>**58. Five pages, then sections:** Summary, People & accounts, Infrastructure, Media & places, Evidence & report; the sections of the open page sit in the left rail, empty ones folded away. |
 | ![Case search](docs/screenshots/62-case-search.png)<br>**59. Search every saved case:** where else a name, handle or e-mail has already appeared (local only). | ![Hypotheses](docs/screenshots/63-hypothesis-board.png)<br>**60. Hypothesis board:** your own claims with what supports and what speaks against each. |
+| ![Photo panel](docs/screenshots/65-photo-panel.png)<br>**61. Click any picture:** the picture itself, real size, file size, phone or camera, date taken, GPS with a map on request, text read inside it, and previous/next. | ![Post panel](docs/screenshots/66-post-panel.png)<br>**62. Click any post:** full text, pictures, likes, shares and replies, tags, place and a ready link. |
+| ![Account panel](docs/screenshots/67-account-panel.png)<br>**63. Click an account:** the profile picture large with name, numbers and an "Open the profile" button, then every fact behind it. | |
 | ![Evidence](docs/screenshots/59-accounts-evidence.png)<br>**58. Evidence:** every page read with time, access result and SHA-256. | ![Changes](docs/screenshots/57-accounts-changes.png)<br>**58b. Changes:** what changed on an account since an earlier reading. |
 | ![Relations](docs/screenshots/58-accounts-relations.png)<br>**58c. Relations:** accounts one account names, follows or links to. |  |
 
@@ -384,6 +386,14 @@ Every finished scan in the web UI is saved as a case (`~/.config/argus/cases`, o
 ### Pivoting: findings feed each other
 
 Modules report **entities** (emails, domains, IPs, usernames, names, phones) they discover. After the first pass the engine follows the *strong* ones once (up to `-max-pivots`, default 10): a found email goes to `footprint`, a domain to `domain`, an IP to `ip`, a username to `social` + `profiles`. Results of that second pass are tagged `via email:…` etc. Disable with `-no-pivot`; `-modules` restrictions also apply to the second pass.
+
+### Smart pivots: names, derived handles and inferences
+
+A name the best-matching person states about themselves (owner-written profile name, or the same name on two or more platforms) is followed by the name collectors (people, records, mentions, dorks) with the handle, e-mail domain, employer and place as context. Ambiguous or common names wait as an offer you can accept with one click ("Search this name"). Derived handles (`firstlast`, `first.last`, `flast`, the e-mail local part) are tried on the username sites at a 45% cap and are never merged by name alone. `Report.Inferences` lists each conclusion with its evidence and caveat. A phone number or an e-mail alone is enough to start: pages that print it are read through the guarded fetcher and parsed (structured data gives strong entities, plain proximity only leads). Search engines may block phone-only runs. See docs/DISCOVERY.md.
+
+### Details panel for everything
+
+Every picture, post, account, person, fact, correlation, evidence record, host and event opens a right-hand panel: the picture at real size with file size, camera or phone, date taken, GPS and an on-request map, OCR text and reverse-search links; for a post, its text, pictures, likes/shares/replies, tags, place and link. The panel has back/forward, pin and resize.
 
 ### Attribution: a username is not an identity
 
