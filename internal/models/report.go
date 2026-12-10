@@ -126,23 +126,26 @@ type Report struct {
 // Discovery is the complete record of the automatic following of leads. Every decision is a step with its reason, so the way from
 // the typed input to each discovered entity can be read back.
 type Discovery struct {
-	Mode      string          `json:"mode"`              // "fixed" (a set number of rounds) or "adaptive" (rounds continue while they keep producing evidence)
-	MaxDepth  int             `json:"max_depth"`         // the most rounds this run could take
-	Rounds    int             `json:"rounds"`            // rounds actually run
-	Budget    string          `json:"budget,omitempty"`  // time allowed for the following phase, if one was set
-	Stopped   string          `json:"stopped,omitempty"` // why the following ended
-	Followed  int             `json:"followed"`          // leads followed
-	Skipped   int             `json:"skipped,omitempty"` // leads never followed because they are not a person's own choice (a generated handle)
-	Held      int             `json:"held"`              // leads kept for the operator's approval
-	NewEntity int             `json:"new_entities"`      // entities first found by the following rounds
+	Mode      string          `json:"mode"`                // "fixed" (a set number of rounds) or "adaptive" (rounds continue while they keep producing evidence)
+	MaxDepth  int             `json:"max_depth"`           // the most rounds this run could take
+	Rounds    int             `json:"rounds"`              // rounds actually run
+	Budget    string          `json:"budget,omitempty"`    // time allowed for the following phase, if one was set
+	Stopped   string          `json:"stopped,omitempty"`   // why the following ended
+	Followed  int             `json:"followed"`            // leads followed
+	Skipped   int             `json:"skipped,omitempty"`   // leads never followed because they are not a person's own choice (a generated handle)
+	Held      int             `json:"held"`                // leads kept for the operator's approval
+	NewEntity int             `json:"new_entities"`        // entities first found by the following rounds
+	Early     int             `json:"early,omitempty"`     // leads followed while the first pass still ran (round 0)
+	Retracted int             `json:"retracted,omitempty"` // of those, leads the full first pass tied to another candidate: kept apart and offered
 	Steps     []DiscoveryStep `json:"steps,omitempty"`
 }
 
 // DiscoveryStep is one decision of the discovery engine.
 type DiscoveryStep struct {
 	Round    int      `json:"round"`
-	Action   string   `json:"action"`         // followed | held | skipped | stopped
-	Type     string   `json:"type,omitempty"` // entity type
+	Action   string   `json:"action"`          // followed | held | skipped | stopped | retracted (followed early, then kept apart)
+	Early    bool     `json:"early,omitempty"` // decided while the first pass still ran
+	Type     string   `json:"type,omitempty"`  // entity type
 	Value    string   `json:"value,omitempty"`
 	Source   string   `json:"source,omitempty"` // where the lead came from
 	Trust    string   `json:"trust,omitempty"`  // confirmed (a strong identifier) | lead (plausible, not confirmed)

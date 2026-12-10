@@ -54,22 +54,23 @@
     const d = rep && rep.discovery;
     if (!d || !(d.steps || []).length) return null;
     const K = UI.kit;
-    const label = { followed: "Followed", held: "Waiting for approval", skipped: "Skipped", stopped: "Stopped" };
+    const label = { followed: "Followed", held: "Waiting for approval", skipped: "Skipped", stopped: "Stopped", retracted: "Followed early, then kept apart" };
+    const actionOf = (s) => (s.early && s.action === "followed" ? "Followed during the first pass" : label[s.action] || s.action);
     return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("graph"), "Discovery log", el("span", { class: "count", text: String(d.steps.length) })),
       el("p", { class: "hint", text: d.mode === "adaptive" ? "Automatic discovery: rounds continued while they produced new evidence, up to the depth limit. Unconfirmed leads were not followed without your approval." : "Fixed number of rounds. Each lead below was followed or held back for the reason shown." }),
-      K.stats([[d.rounds, "rounds"], [d.followed, "leads followed"], [d.held, "waiting for approval", { warn: d.held > 0 }], d.skipped ? [d.skipped, "skipped (generated handles)"] : null, [d.new_entities, "new entities"], d.max_depth ? [d.max_depth, "most rounds allowed"] : null, d.budget ? [d.budget, "time budget"] : null]),
+      K.stats([[d.rounds, "rounds"], [d.followed, "leads followed"], [d.held, "waiting for approval", { warn: d.held > 0 }], d.skipped ? [d.skipped, "skipped (generated handles)"] : null, [d.new_entities, "new entities"], d.early ? [d.early, "followed during the first pass"] : null, d.retracted ? [d.retracted, "kept apart after the first pass", { warn: true }] : null, d.max_depth ? [d.max_depth, "most rounds allowed"] : null, d.budget ? [d.budget, "time budget"] : null]),
       d.stopped ? el("p", { class: "hint", text: "Ended: " + d.stopped }) : null,
       K.table([
         { label: "Round", get: (s) => s.round, cls: "num" },
-        { label: "Action", get: (s) => label[s.action] || s.action },
+        { label: "Action", get: actionOf },
         { label: "Lead", get: (s) => (s.type ? s.type + ": " : "") + (s.value || "") , cls: "mono" },
         { label: "Source", get: (s) => s.source || "" },
         { label: "Trust", get: (s) => s.trust || "" },
         { label: "Why", get: (s) => s.reason },
         { label: "Results", get: (s) => (s.action === "followed" ? s.findings + " found, " + s.entities + " new" : ""), cls: "num" },
-      ], d.steps, { page: 30, name: "discovery", onRow: (st) => UI.showRecord({ title: (st.type ? st.type + ": " : "") + (st.value || st.action), kicker: "discovery · " + (label[st.action] || st.action), copy: st.value,
+      ], d.steps, { page: 30, name: "discovery", onRow: (st) => UI.showRecord({ title: (st.type ? st.type + ": " : "") + (st.value || st.action), kicker: "discovery · " + actionOf(st), copy: st.value,
         nums: [[st.round, "round"], [st.action === "followed" ? st.findings : "—", "findings"], [st.action === "followed" ? st.entities : "—", "new entities"]],
-        rows: { action: label[st.action] || st.action, round: st.round, type: st.type, lead: st.value, "came from": st.source, trust: st.trust, reason: st.reason, "run ended": st.action === "stopped" ? d.stopped : "" },
+        rows: { action: actionOf(st), round: st.round, type: st.type, lead: st.value, "came from": st.source, trust: st.trust, reason: st.reason, "run ended": st.action === "stopped" ? d.stopped : "" },
         sections: [["Findings reached by following it", st.value ? UI.findingChips(((UI.S && UI.S.findings) || []).filter((f) => (f.via || "").toLowerCase().endsWith(":" + String(st.value).toLowerCase())), 40) : null]], noteKey: "discovery:" + st.type + ":" + st.value, raw: st }) }));
   };
 

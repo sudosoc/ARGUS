@@ -67,6 +67,7 @@ type Options struct {
 	Derive         bool
 	KeepAll        bool
 	NoPivot        bool // do not follow discovered emails/domains/IPs/usernames
+	NoEarlyPivot   bool // wait for the whole first pass before following any lead (by default stated e-mails, domains and IPs start as soon as they appear)
 	MaxPivots      int
 	Discover       bool          // automatic discovery: adaptive depth, unconfirmed leads wait for approval
 	MaxDepth       int           // ceiling for adaptive rounds
@@ -125,7 +126,7 @@ func Build(o Options) (*Built, error) {
 	}
 	eng := engine.New(engine.Config{
 		Workers: o.Workers, Modules: o.Modules, DeriveFromName: o.Derive, KeepAll: o.KeepAll,
-		Pivot: !o.NoPivot, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
+		Pivot: !o.NoPivot, EarlyPivots: !o.NoPivot && !o.NoEarlyPivot, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
 		Adaptive: o.Discover, MaxDepth: o.MaxDepth, TimeBudget: o.DiscoverBudget, ApproveLeads: o.Discover,
 	}, httpClient)
 

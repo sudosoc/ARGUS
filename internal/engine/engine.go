@@ -74,6 +74,7 @@ type Config struct {
 	MaxDepth       int           // ceiling for adaptive rounds (default 5)
 	TimeBudget     time.Duration // time allowed for the following rounds (0 = none); the first pass is never cut short by it
 	ApproveLeads   bool          // an unconfirmed lead is offered for approval instead of followed
+	EarlyPivots    bool          // follow e-mails, domains and IPs the person stated as soon as they appear, while the first pass still runs (early.go)
 	HistoryPath    string        // where earlier readings of each public profile are kept, to say what changed; empty keeps no history
 }
 
@@ -292,7 +293,12 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 		Tool: ToolName, Version: Version, Target: t,
 		StartedAt: time.Now().UTC(), Skipped: skipped,
 	}
-	e.runTarget(ctx, t, mods, "", rep)
+	early := e.newEarlyFollower(ctx, rep.Target)
+	if early != nil {
+		e.runTargetWatched(ctx, t, mods, "", rep, early.watch)
+	} else {
+		e.runTarget(ctx, t, mods, "", rep)
+	}
 
 	if e.cfg.Pivot && weakSeed(t) {
 		// A short or common username alone says almost nothing about who is meant: following what its accounts declare
@@ -327,6 +333,9 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 			pctx, cancelB = context.WithTimeout(ctx, e.cfg.TimeBudget)
 			defer cancelB()
 			disc.Budget = e.cfg.TimeBudget.String()
+		}
+		if early != nil {
+			budget -= early.merge(rep, disc, seen) // leads followed while the first pass ran (round 0)
 		}
 		known := entityKeys(rep)
 		namesUsed, derivedUsed := 0, 0
@@ -579,6 +588,18 @@ func digest(rep *models.Report) *models.Integrity {
 // runTarget runs mods against one target on a fresh pool and appends the
 // results to rep. via is empty for the primary run, or "type:value" for a pivot.
 func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.Scanner, via string, rep *models.Report) {
+	e.runTargetWatched(ctx, t, mods, via, rep, nil)
+}
+
+// moduleDone is the category of the marker a collector sends through the findings channel when its Scan returns: the collector goroutine
+// has then handled every finding of that collector, so the watcher sees them all.
+const moduleDone = "\x00module done"
+
+// runWatcher is told, on the goroutine that owns the findings, each time a collector of the run has finished: which one, which are still
+// running, and what the run kept so far (a copy, safe to keep). It must not block for long: findings wait while it runs.
+type runWatcher func(done string, running map[string]bool, soFar []models.Finding)
+
+func (e *Engine) runTargetWatched(ctx context.Context, t models.Target, mods []scanner.Scanner, via string, rep *models.Report, watch runWatcher) {
 	wp := pool.New(e.cfg.Workers, e.cfg.QueueSize)
 
 	label := func(name string) string {
@@ -609,7 +630,22 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 	collector.Add(1)
 	go func() {
 		defer collector.Done()
+		running := map[string]bool{}
+		for _, m := range mods {
+			running[m.Name()] = true
+		}
 		for f := range findings {
+			if f.Category == moduleDone {
+				delete(running, f.Module)
+				if watch != nil {
+					still := make(map[string]bool, len(running))
+					for k := range running {
+						still[k] = true
+					}
+					watch(f.Module, still, append([]models.Finding(nil), kept...))
+				}
+				continue
+			}
 			if f.Category == "toolrun" { // raw tool output: stored whole, never counted as a finding
 				toolRuns = append(toolRuns, toolRunFrom(f))
 				continue
@@ -713,6 +749,12 @@ func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.
 				md.Pool = wp.Lane() // this collector's own queue: a collector with thousands of tasks does not keep the others waiting
 				scanErr = m.Scan(ctx, t, md, emit)
 			}()
+			if watch != nil { // after every finding of this collector, so the watcher sees them all
+				select {
+				case findings <- models.Finding{Module: m.Name(), Category: moduleDone}:
+				case <-ctx.Done():
+				}
+			}
 			runs[i] = models.ModuleRun{Name: m.Name(), Via: via, DurationMS: time.Since(start).Milliseconds()}
 			if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
 				runs[i].Error = scanErr.Error()

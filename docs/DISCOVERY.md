@@ -25,6 +25,25 @@ Hosts and links that are only hinted at (a search result such as rank 1 at 40%, 
 
 `Rounds` counts the rounds that followed something. A look at the leads that follows nothing is not a round: its held, skipped and stopped steps are filed under the last round that did (0 = right after the first pass), so the summary and the step numbers always agree.
 
+## Following leads while the first pass runs
+
+The first pass can take minutes: a username is checked on thousands of sites, then the failed checks are retried. Leads used to wait for all of it. Now, each time a collector of the first pass finishes while others still run, the engine looks at what was kept so far and starts the leads that need no judgement about who they belong to, so their results are ready when the first pass ends. It is on whenever following is on; `-no-early-pivot` turns it off (`app.Options.NoEarlyPivot`, `engine.Config.EarlyPivots`, `internal/engine/early.go`).
+
+It is narrow on purpose, because it decides on part of the data:
+
+| Rule | Why |
+|---|---|
+| Only e-mail addresses, domains and IP addresses | A username lead runs the username scan, the slow collector itself; it waits for the rounds. |
+| Only leads the person chose or stated on their own pages or registrations (an `Entity.Basis`, or a collector such as `profiles`, `profilecard`, `domain`, `company`, `keys`) | A lead one collector reports alone, one confirmed only by two collectors agreeing, a lead named after the handle, a weak lead, a name or a derived handle can change with the rest of the first pass; they wait. |
+| The identity filter is applied to what was kept so far | A lead that already belongs to another candidate, or comes while several people plausibly match, waits. |
+| Only through collectors that have finished their first-pass work (or are not part of it), one early run at a time | No collector works on two targets at once. |
+| Not when the only input is a short or common username; never with `-no-pivot` | Same as the rounds. |
+| Early runs count against `-max-pivots` | One limit for the whole run. They are not limited by `-discover-budget`, which limits the rounds after the first pass. |
+
+**Checked again.** When the first pass ends, every early lead is checked against all of it with the same identity filter the rounds use. If the full results tie it to another candidate (several people plausibly match), what the early run found is kept apart: each finding says so under "found by", loses its strong identifiers (nothing it mentions is followed or merged into the person), and the lead is offered under "Leads found but not followed", as it would have been without early following. The early request itself was already sent; this is the one cost of deciding early.
+
+**In the log.** Early decisions are steps of round 0 with `early: true`: `followed` ("Followed during the first pass") or `retracted` ("Followed early, then kept apart"). `Discovery.Early` counts the early leads, `Discovery.Retracted` those kept apart; both are in the Discovery log stats. What an early run finds feeds the rounds as usual.
+
 ## Handles that are not followed
 
 A username lead must be a handle the person chose (written in a bio, a verified linked account, an exact match). A handle a platform made up, such as a Gravatar profile slug like `successfulsupernaturally6b1c3cdcc2` (words followed by a hex-like tail), a hash or a UUID, is logged as `skipped` with the reason "generated handle" and is never searched: a scan of thousands of sites for a random string only finds strangers. The name, location and avatar of that same profile are still used as facts.
@@ -57,4 +76,4 @@ Protected topics are scrubbed from the text.
 - It does not look at what a picture shows (landmarks, buildings, scenery). Photos get EXIF (GPS, capture time, camera, software) and perceptual hashes only; reading scenery would need an image model or a third-party upload, and a place seen in a photo would still be a hint, never proof. Not built.
 - It does not sign in, solve CAPTCHAs or get around limits, and it does not copy posts unless the operator ticked the opt-in post collectors.
 - Name and handle pivots, and the conclusions, are tested with fake collectors only; the collectors themselves do not yet read `Target.Context`, so today it is carried, logged and available to them, not used to filter results.
-- Nothing here was run against live sites: the behaviour is tested with fake collectors (chains of e-mail, domain, address; a lead awaiting approval; a time budget).
+- Nothing here was run against live sites: the behaviour is tested with fake collectors (chains of e-mail, domain, address; a lead awaiting approval; a time budget; a stated e-mail followed while a slow collector still runs, and kept apart when the rest of the first pass makes the person ambiguous).

@@ -262,6 +262,7 @@ Other flags worth knowing (`argus -h` lists all):
 | `-v` | keep not-found and error records in exported reports |
 | `-no-color` | plain console output |
 | `-pivot-depth N`, `-max-pivots N` | rounds of following discovered leads (default 3; `-aggressive` 4) / leads followed (default 30; `-aggressive` 80) |
+| `-no-early-pivot` | wait for the whole first pass before following any lead (by default e-mails, domains and IPs the person stated are followed as soon as they appear; see docs/DISCOVERY.md) |
 | `-discover`, `-max-depth N`, `-discover-budget 10m` | automatic discovery: adaptive depth, unconfirmed leads wait for approval, time budget for the following rounds; see docs/DISCOVERY.md |
 | `-retries N`, `-tool-timeout D` | retries on transient errors (default 1) / cap on any external tool's runtime |
 | `-proxy-file F` | one proxy URL per line, rotated |
@@ -385,7 +386,7 @@ Every finished scan in the web UI is saved as a case (`~/.config/argus/cases`, o
 
 ### Pivoting: findings feed each other
 
-Modules report **entities** (emails, domains, IPs, usernames, names, phones) they discover. After the first pass the engine follows the *strong* ones once (up to `-max-pivots`, default 10): a found email goes to `footprint`, a domain to `domain`, an IP to `ip`, a username to `social` + `profiles`. Results of that second pass are tagged `via email:…` etc. Disable with `-no-pivot`; `-modules` restrictions also apply to the second pass.
+Modules report **entities** (emails, domains, IPs, usernames, names, phones) they discover. After the first pass the engine follows the *strong* ones once (up to `-max-pivots`, default 10): a found email goes to `footprint`, a domain to `domain`, an IP to `ip`, a username to `social` + `profiles`. Results of that second pass are tagged `via email:…` etc. E-mails, domains and IPs the person stated on their own pages start while the first pass is still running, and are checked again against the full first pass (`-no-early-pivot` waits instead). Disable following with `-no-pivot`; `-modules` restrictions also apply to the second pass.
 
 ### Smart pivots: names, derived handles and inferences
 
