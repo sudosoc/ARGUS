@@ -45,8 +45,8 @@
     const sec = (title, ...kids) => body.append(el("section", { class: "dsec" }, el("h4", { text: title }), ...kids.filter(Boolean)));
     const head = el("div", { class: "acct-head" });
     if (a.photo) {
-      const ph = UI.queueImg(el("img", { class: "acct-photo", alt: "profile picture", title: "Open this picture's details", tabindex: "0", role: "button" }), a.photo, true);
-      const openPic = () => UI.showPhoto({ url: a.photo, sources: [a.platform + " profile @" + a.handle] });
+      const ph = UI.queueImg(el("img", { class: "acct-photo", alt: "profile picture", title: "Open full screen", tabindex: "0", role: "button" }), a.photo, true);
+      const openPic = () => UI.viewPhoto({ url: a.photo, sources: [a.platform + " profile @" + a.handle] });
       ph.addEventListener("click", openPic);
       ph.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPic(); } });
       ph.addEventListener("error", () => ph.remove());
@@ -190,17 +190,18 @@
         { label: "Names", cls: "r", get: (x) => (x.claimed || []).length || "" }, { label: "Changes", cls: "r", get: (x) => (x.changes || []).length || "" },
       ];
       const holder = el("div", {});
+      const acctEnt = (x) => ({ type: "account", value: x.url || x.key, handle: x.handle, key: x.key });
       const grouped = UI.store.get("accts_group", "0") === "1";
       const cb = el("input", { type: "checkbox" });
       cb.checked = grouped;
       const draw = () => {
         const on = cb.checked;
         UI.store.set("accts_group", on ? "1" : "0");
-        if (!on) { holder.replaceChildren(K.table(cols, a, { onRow: (x) => UI.showAccount(x), name: "accounts" })); return; }
+        if (!on) { holder.replaceChildren(K.table(cols, a, { onRow: (x) => UI.showAccount(x), name: "accounts", entity: acctEnt })); return; }
         const by = new Map();
         for (const x of a) (by.get(x.platform) || by.set(x.platform, []).get(x.platform)).push(x);
         holder.replaceChildren(...[...by.entries()].sort((p, q) => q[1].length - p[1].length || p[0].localeCompare(q[0])).map(([plat, xs]) =>
-          el("div", { class: "acct-group" }, el("h4", { class: "sec-title" }, UI.icon("at"), plat, el("span", { class: "count", text: String(xs.length) })), K.table(cols, xs, { onRow: (x) => UI.showAccount(x), name: "accounts", tools: xs.length > 8 }))));
+          el("div", { class: "acct-group" }, el("h4", { class: "sec-title" }, UI.icon("at"), plat, el("span", { class: "count", text: String(xs.length) })), K.table(cols, xs, { onRow: (x) => UI.showAccount(x), name: "accounts", tools: xs.length > 8, entity: acctEnt }))));
       };
       cb.addEventListener("change", draw);
       draw();

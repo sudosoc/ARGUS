@@ -90,13 +90,18 @@
     UI.updatePill();
   };
 
+  // what each typed field is, for the right-click menu on the case header (entmenu.js)
+  const TARGET_ENT = { full_name: "name", username: "username", alias: "username", email: "email", phone: "phone", domain: "domain", ip: "ip", asn: "asn", wallet: "wallet", company: "organisation", location: "location" };
   function renderTargetChips() {
     const t = UI.S.target || {};
     const box = $("targetChips");
     box.replaceChildren();
     const labels = { full_name: "name", username: "user", alias: "alias", email: "email", phone: "phone", domain: "domain", ip: "ip", asn: "asn", wallet: "wallet", company: "company", location: "place", coords: "coords" };
     for (const [k, lab] of Object.entries(labels)) {
-      if (t[k]) box.append(el("span", { class: "chip strong" }, el("span", { class: "k", text: lab }), el("span", { text: t[k] })));
+      if (!t[k]) continue;
+      const chip = el("span", { class: "chip strong" }, el("span", { class: "k", text: lab }), el("span", { text: t[k] }));
+      if (TARGET_ENT[k] && UI.tagEntity) { chip.tabIndex = 0; UI.tagEntity(chip, k === "domain" ? UI.guessType(t[k]) : TARGET_ENT[k], t[k]); }
+      box.append(chip);
     }
     if (t.date_from) box.append(el("span", { class: "chip strong" }, el("span", { class: "k", text: "period" }), el("span", { text: t.date_to && t.date_to !== t.date_from ? t.date_from + " → " + t.date_to : t.date_from })));
     if (t.files && t.files.length) box.append(el("span", { class: "chip strong" }, el("span", { class: "k", text: "files" }), el("span", { text: String(t.files.length) })));

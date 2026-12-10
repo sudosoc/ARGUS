@@ -109,7 +109,7 @@
         const im = UI.queueImg(el("img", { alt: "" }), p.url);
         const b = el("button", { type: "button", class: "thumb", title: (p.sources || []).join(" · "), "aria-label": "Open photo" }, im);
         im.addEventListener("error", () => { b.remove(); if (!th.querySelector(".thumb")) th.closest(".krow") && th.closest(".krow").remove(); }); // host removed the picture or blocked the download
-        b.addEventListener("click", () => UI.showPhoto(p));
+        b.addEventListener("click", () => UI.viewPhoto(p, photos));
         th.append(b);
       }
       if (photos.length > 8) { const more = UI.btn("+" + (photos.length - 8), { cls: "sm" }); more.addEventListener("click", () => UI.selectTab("photos")); th.append(more); }

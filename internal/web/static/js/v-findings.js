@@ -199,6 +199,7 @@
       el("td", { class: "c-find" }, title, sub), evidenceCell(f),
       el("td", { class: "c-conf" }, el("span", { class: "num", text: p + "%" }), UI.meter(p)));
     tr.addEventListener("click", (e) => { if (!e.target.closest("a, button.chip, input")) toggleOpen(f, tr); });
+    if (href && UI.tagEntity) UI.tagEntity(tr, "url", f.url);
     return tr;
   }
 
@@ -301,8 +302,10 @@
     box.append(el("span", { class: "pg-info num", text: `${UI.n(from)}–${UI.n(to)} of ${UI.n(total)}` }), prev, el("span", { class: "pg-page num", text: `Page ${F.page + 1} / ${pages}` }), next, size);
   }
 
+  let stopSlices = null;
   function paint(scrollTop) {
     const S = UI.S;
+    if (stopSlices) { stopSlices(); stopSlices = null; }
     build();
     const list = filtered();
     const rows = pageRows();
@@ -356,18 +359,23 @@
     let lastGroup = null;
     const counts = new Map();
     if (F.group !== "none") for (const f of list) { const k = F.group === "module" ? f.module : UI.cat(f.category).label; counts.set(k, (counts.get(k) || 0) + 1); }
-    for (const f of rows) {
-      if (F.group !== "none") {
-        const g = F.group === "module" ? f.module : UI.cat(f.category).label;
-        if (g !== lastGroup) {
-          lastGroup = g;
-          body.append(el("tr", { class: "grouprow" }, el("th", { colspan: "6", scope: "colgroup" }, F.group === "category" ? UI.icon(UI.cat(f.category).icon) : UI.icon("layers"), el("span", { text: g }), el("span", { class: "count", text: UI.n(counts.get(g)) }))));
+    const emit = (from, to) => {
+      for (const f of rows.slice(from, to)) {
+        if (F.group !== "none") {
+          const g = F.group === "module" ? f.module : UI.cat(f.category).label;
+          if (g !== lastGroup) {
+            lastGroup = g;
+            body.append(el("tr", { class: "grouprow" }, el("th", { colspan: "6", scope: "colgroup" }, F.group === "category" ? UI.icon(UI.cat(f.category).icon) : UI.icon("layers"), el("span", { text: g }), el("span", { class: "count", text: UI.n(counts.get(g)) }))));
+          }
         }
+        const tr = row(f);
+        body.append(tr);
+        if (F.open.has(f)) body.append(detailRow(f, 6));
       }
-      const tr = row(f);
-      body.append(tr);
-      if (F.open.has(f)) body.append(detailRow(f, 6));
-    }
+    };
+    // a long page (500 rows) shows its first rows at once and draws the rest over the next frames; the final rows are the same
+    if (rows.length > UI.BIG && UI.inSlices) stopSlices = UI.inSlices(rows.length, emit);
+    else emit(0, rows.length);
     const first = body.querySelector("tr.frow-main");
     if (first) first.tabIndex = 0;
     $("fAll").checked = rows.length > 0 && rows.every((f) => F.sel.has(f));

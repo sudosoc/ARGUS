@@ -65,7 +65,7 @@
     for (const t of p.tags || []) foot.push(el("span", { class: "tag" }, K.mark("#" + t.replace(/^#/, ""), needle)));
     if (p.likes || p.reposts || p.replies || p.views) foot.push(el("span", { class: "muted num", text: [p.views ? UI.n(p.views) + " views" : "", p.likes ? p.likes + " likes" : "", p.reposts ? p.reposts + " shares" : "", p.replies ? p.replies + " replies" : ""].filter(Boolean).join(" · ") }));
     const mediaItems = (p.media || []).slice(0, 4).map((u) => ({ url: u, sources: ["post by @" + p.handle + (p.url ? " · " + p.url : "")] }));
-    const pics = mediaItems.map((it) => { const im = UI.queueImg(el("img", { class: "post-img", alt: "picture in the post" }), it.url); im.addEventListener("error", () => im.remove()); im.addEventListener("click", () => UI.showPhoto(it, mediaItems)); return im; });
+    const pics = mediaItems.map((it) => { const im = UI.queueImg(el("img", { class: "post-img", alt: "picture in the post" }), it.url); im.addEventListener("error", () => im.remove()); im.addEventListener("click", () => UI.viewPhoto(it, mediaItems)); return im; });
     const art = el("article", { class: "post clickable", tabindex: "0", role: "button", "aria-label": "Open the details of this post" }, head, ...body, pics.length ? el("div", { class: "post-pics" }, ...pics) : null, foot.length ? el("div", { class: "post-f" }, ...foot) : null);
     const open = (e) => { if (e.target.closest("a, .post-img")) return; UI.showPost(p); };
     art.addEventListener("click", open);

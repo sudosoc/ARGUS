@@ -201,6 +201,8 @@ It prints a URL containing a random access token; open it in your browser (the t
 
 **Look and feel.** A restrained dark workstation (black, charcoal, off-white, light gray and two blood reds; no neon) with a matching light theme, a command palette (`Ctrl+K` or `/`: search the case or run any command), `?` for all keyboard shortcuts, `t` theme, `d` density, `1`-`9` main views, and a print stylesheet. The HTML report uses the same palette.
 
+**Quick actions, pictures and long tables.** Right-click any value (an e-mail, handle, account, link, domain, IP, phone, name, hash or wallet), long-press it on a touch screen, or press `Shift+F10` or the Menu key on it, for a menu that fits its kind: copy it (also defanged, `example[.]com`), open it, search this case or every saved case for it, show everywhere it appears in the findings, add it to a hypothesis, start a new investigation from it, and for domains, IPs and AS numbers open the RDAP, crt.sh, Internet Archive, RIPEstat or bgp.he.net page. `Shift`+right-click keeps the browser's own menu. Clicking a picture opens a full-screen viewer: zoom with the buttons, the wheel, a double-click or a pinch, drag to pan, the arrow keys for the previous or next picture of the same set, and what the case knows about the picture (where it was found, platform, collector, size, EXIF, hashes) beside it. Tables longer than 300 rows draw only the rows in view, so a big case stays fast; the filter box still searches every row and printing prints every row. A short tour runs the first time the interface opens; replay it from the command palette or the `?` help.
+
 **Workspace (right).** Live progress per collector, then eight views of the same data:
 
 | View | What it gives you |

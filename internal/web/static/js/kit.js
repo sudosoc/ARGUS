@@ -109,9 +109,10 @@
    * Table. cols: [{label, get(row) -> string|Node, cell(row) -> Node (optional display, get stays the text used to sort, filter and copy), cls, sort(row), sortable:false}]. Rows paginate by 100.
    * onRow(row) makes rows clickable. Headers sort (the choice is remembered per table), a filter box and
    * copy-as-CSV / Markdown buttons appear above tables with more than a couple of rows.
-   * name: stable id for the remembered sort; defaults to the column labels.
+   * name: stable id for the remembered sort; defaults to the column labels. entity(row) -> {type, value} marks the row as that
+   * value for the right-click menu. Above UI.BIG rows only the rows in view are drawn (vlist.js) instead of "Show more" pages.
    */
-  K.table = (cols, rows, { onRow, page = 100, empty = "Nothing to show.", cls = "", name, tools = true } = {}) => {
+  K.table = (cols, rows, { onRow, page = 100, empty = "Nothing to show.", cls = "", name, tools = true, entity } = {}) => {
     if (!rows.length) return el("p", { class: "empty-line", text: empty });
     const skey = "argus_tsort:" + (name || cols.map((c) => c.label).join("|"));
     let shown = page, needle = "", sortCol = -1, dir = 1;
@@ -151,22 +152,30 @@
     clear.hidden = true;
     const filterBox = el("input", { type: "search", class: "tt-filter", placeholder: "Filter this table…", "aria-label": "Filter this table", autocomplete: "off" });
 
+    const makeRow = (r) => {
+      const tr = el("tr", { class: onRow ? "clickable" : "" });
+      cols.forEach((c, i) => {
+        const v = c.cell ? c.cell(r) : c.get(r);
+        const td = el("td", { class: c.cls || "" });
+        if (v instanceof Node) td.append(v);
+        else td.append(needle ? K.mark(v, needle) : document.createTextNode(v == null ? "" : String(v)));
+        tr.append(td);
+      });
+      if (onRow) { tr.tabIndex = 0; tr.addEventListener("click", (e) => { if (e.target.closest("a, button, input")) return; onRow(r); }); tr.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === tr) onRow(r); }); }
+      if (entity && UI.tagEntity) { const en = entity(r); if (en) UI.tagEntity(tr, en.type, en.value, en); }
+      return tr;
+    };
+    let win = null, note = null;
     const draw = () => {
       recompute();
       ths.forEach((th, i) => { const on = i === sortCol; th.setAttribute("aria-sort", on ? (dir > 0 ? "ascending" : "descending") : "none"); th.classList.toggle("sorted", on); });
+      if (win) { win.destroy(); win = null; table.classList.remove("vt"); table.removeAttribute("aria-rowcount"); const cg = table.querySelector("colgroup"); if (cg) cg.remove(); }
       tb.replaceChildren();
-      for (const r of view.slice(0, shown)) {
-        const tr = el("tr", { class: onRow ? "clickable" : "" });
-        cols.forEach((c, i) => {
-          const v = c.cell ? c.cell(r) : c.get(r);
-          const td = el("td", { class: c.cls || "" });
-          if (v instanceof Node) td.append(v);
-          else td.append(needle ? K.mark(v, needle) : document.createTextNode(v == null ? "" : String(v)));
-          tr.append(td);
-        });
-        if (onRow) { tr.tabIndex = 0; tr.addEventListener("click", (e) => { if (e.target.closest("a, button, input")) return; onRow(r); }); tr.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === tr) onRow(r); }); }
-        tb.append(tr);
-      }
+      const big = view.length > UI.BIG && !!UI.windowRows;
+      if (big) { wrap.scrollTop = 0; win = UI.windowRows(wrap, table, tb, view, makeRow, cols.length); }
+      else for (const r of view.slice(0, shown)) tb.append(makeRow(r));
+      if (big && !note) { note = el("span", { class: "hint vt-note", text: "Long table: only the rows in view are drawn. Use the filter box to search all of it." }); count.after(note); }
+      else if (!big && note) { note.remove(); note = null; }
       if (!view.length) {
         const b = UI.btn("Clear filter", { cls: "sm" });
         b.addEventListener("click", () => { filterBox.value = ""; needle = ""; draw(); });
@@ -174,7 +183,7 @@
       }
       count.textContent = needle ? `${UI.n(view.length)} of ${UI.n(rows.length)} rows` : `${UI.n(rows.length)} rows`;
       clear.hidden = !needle;
-      more.hidden = shown >= view.length;
+      more.hidden = big || shown >= view.length;
       more.replaceChildren(el("span", { text: `Show ${Math.min(page, view.length - shown)} more (${UI.n(view.length - shown)} left)` }));
     };
     more.addEventListener("click", () => { shown += page; draw(); });

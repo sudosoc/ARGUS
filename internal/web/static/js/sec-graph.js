@@ -20,7 +20,7 @@
       page.append(K.hint("A value that two independent sources report is stronger than one reported once, and it is what links accounts, sites and people together."));
       page.append(K.panel("Seen by more than one source", "hash", K.opts({ count: rows.length }), K.table([
         { label: "Type", get: (r) => r.e.type }, { label: "Value", get: (r) => r.e.value }, { label: "Sources", cls: "r", get: (r) => r.sources.length }, { label: "Collectors", get: (r) => r.modules.join(", ") }, { label: "Seen in", get: (r) => r.sources.slice(0, 4).join(" · ") + (r.sources.length > 4 ? " …" : "") }],
-        rows, { onRow: (r) => UI.showEntity(r.e), empty: "No value was reported by more than one source." })));
+        rows, { onRow: (r) => UI.showEntity(r.e), empty: "No value was reported by more than one source.", entity: (r) => r.e })));
     } };
 
   const accountRel = { id: "accounts", label: "Account relationships", icon: "user", count: (M) => acctGroups(M).length,

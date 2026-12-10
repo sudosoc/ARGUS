@@ -99,6 +99,10 @@
     ["Findings table", "x", "Select the focused row"],
     ["Relationship graph", "+ | -", "Zoom in / out (graph focused)"],
     ["Relationship graph", "0", "Fit the graph to the screen (graph focused)"],
+    ["Values", "Shift+F10 | Menu", "Actions for the focused value: copy, search, new investigation from it (right-click or a long press does the same)"],
+    ["Picture viewer", "← | →", "Previous / next picture"],
+    ["Picture viewer", "0", "Fit the picture to the screen (wheel, double-click or pinch to zoom)"],
+    ["Picture viewer", "i", "Show or hide what the case knows about the picture"],
   ];
 
   function showHelp() {
@@ -113,7 +117,8 @@
       });
       wrap.append(el("div", { class: "sc-row" }, k, el("div", { class: "sc-desc", text: desc })));
     }
-    overlay("Keyboard shortcuts", el("div", { class: "modal-body" }, wrap), { id: "helpOverlay" });
+    const tour = UI.startTour ? UI.btn("Show the tour again", { icon: "eye", cls: "sm", on: () => UI.startTour() }) : null;
+    overlay("Keyboard shortcuts", el("div", { class: "modal-body" }, tour ? el("div", { class: "help-tour" }, tour) : null, wrap), { id: "helpOverlay" });
   }
 
   // --------------------------------------------------------- overlay helper
@@ -191,6 +196,7 @@
     add("Switch theme (dark / light)", "moon", () => UI.toggleTheme(), "t", "Commands", "dark light colour");
     add("Switch density (compact / comfortable)", "rows", () => UI.toggleDensity(), "d", "Commands", "rows spacing");
     add("Keyboard shortcuts", "help", showHelp, "?", "Commands", "help keys");
+    if (UI.startTour) add("Show the tour again", "eye", () => UI.startTour(), "", "Commands", "tour guide introduction welcome help first run");
     if (S && S.state === "running") add("Stop the running investigation", "stop", () => $("cancelBtn").click(), "", "Commands", "cancel");
     if (S && S.state !== "running" && S.state !== "failed") for (const [fmt, label] of UI.EXPORTS) {
       add("Export " + label, "download", () => { const a = el("a", { href: `/api/scans/${S.id}/export?format=${fmt}`, download: "" }); document.body.append(a); a.click(); a.remove(); }, "", "Export", "download report " + fmt);
@@ -355,7 +361,7 @@
     const go = UI.btn("I understand, continue", { cls: "primary" });
     go.disabled = true;
     cb.addEventListener("change", () => { go.disabled = !cb.checked; });
-    go.addEventListener("click", () => { UI.store.set("consent_v1", "yes"); bg.remove(); });
+    go.addEventListener("click", () => { UI.store.set("consent_v1", "yes"); bg.remove(); document.dispatchEvent(new Event("argus:consent")); });
     bg.append(el("div", { class: "modal consent" },
       el("div", { class: "consent-hero", "aria-hidden": "true" },
         el("img", { class: "consent-eyes", src: "/img/hero-eyes.webp", alt: "" }),

@@ -45,7 +45,7 @@
       page.append(K.stats([[rows.length, "handles on 2+ sites", { lead: true }], [rows.filter((r) => r.sites.size >= 5).length, "on 5+ sites"], [rows.reduce((a, r) => Math.max(a, r.sites.size), 0), "widest reuse"]]));
       page.append(K.panel("Handles reused across platforms", "at", K.opts({ count: rows.length }),
         K.hint("People tend to reuse a handle. A handle on many unrelated sites ties those accounts together; a common handle (john, admin) proves little."),
-        K.table([{ label: "Handle", get: (r) => r.name }, { label: "Sites", cls: "r", get: (r) => r.sites.size }, { label: "Where", get: (r) => [...r.sites].slice(0, 12).join(", ") + (r.sites.size > 12 ? " …" : "") }], rows, { onRow: (r) => UI.gotoFindings({ q: r.name }), empty: "No handle was found on more than one site." })));
+        K.table([{ label: "Handle", get: (r) => r.name }, { label: "Sites", cls: "r", get: (r) => r.sites.size }, { label: "Where", get: (r) => [...r.sites].slice(0, 12).join(", ") + (r.sites.size > 12 ? " …" : "") }], rows, { onRow: (r) => UI.gotoFindings({ q: r.name }), empty: "No handle was found on more than one site.", entity: (r) => ({ type: "username", value: r.name }) })));
     } };
   function reuseRows(M) {
     const m = new Map();
@@ -79,7 +79,7 @@
       if (cats.size > 1) page.append(K.panel("Kinds of site", "layers", K.bars([...cats.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14))));
       page.append(K.panel("Where an account exists", "user", K.opts({ count: rows.length }),
         K.table([{ label: "Platform", get: (f) => f.source }, { label: "Handle", get: (f) => M.accountUser(f) }, { label: "Confidence", get: (f) => K.conf(f.confidence) }, { label: "Profile", get: (f) => (f.url ? (() => { const h = UI.safeHref(f.url); return h ? el("a", { href: h, target: "_blank", rel: "noopener noreferrer", text: UI.host(f.url) }) : f.url; })() : "") }], rows,
-          { onRow: (f) => UI.showFinding(f), empty: "No accounts discovered." })));
+          { onRow: (f) => UI.showFinding(f), empty: "No accounts discovered.", entity: (f) => (f.url ? { type: "account", value: f.url, handle: M.accountUser(f) } : null) })));
     } };
 
   const analysis = { id: "analysis", label: "Profile analysis", icon: "id", group: "Social profiles",

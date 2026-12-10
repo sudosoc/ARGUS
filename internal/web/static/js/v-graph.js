@@ -592,6 +592,7 @@
     for (const [m, via] of list) {
       const b = el("button", { type: "button", class: "chip", title: "via " + via }, UI.icon(UI.type(m.type).icon), el("span", { class: "k", text: m.type }), el("span", { class: "chip-v", text: (m.type === "subject" ? m.label : m.value).slice(0, 48) }));
       b.addEventListener("click", () => { selected = m; draw(); if (m.type !== "subject") UI.showEntity({ type: m.type, value: m.value, strong: m.strong, source: m.source }); });
+      if (m.type !== "subject" && UI.tagEntity) UI.tagEntity(b, m.type, m.value);
       chips.append(b);
     }
     body.append(UI.section(`Connected to (${list.length})`, chips));
@@ -613,6 +614,7 @@
   function bindCanvas() {
     const pinchMid = () => { const [a, b] = [...ptrs.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1]; };
     canvas.addEventListener("pointerdown", (ev) => {
+      if (ev.button === 2) return; // right button: the value menu below, not a drag or a selection
       const [px, py] = local(ev);
       ptrs.set(ev.pointerId, [px, py]);
       canvas.setPointerCapture(ev.pointerId);
@@ -665,6 +667,12 @@
     };
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("contextmenu", (ev) => {
+      const n = pick(...local(ev));
+      if (!n || n.type === "subject" || ev.shiftKey || !UI.entityMenu) return;
+      ev.preventDefault();
+      UI.entityMenu({ type: n.type, value: n.value }, { x: ev.clientX, y: ev.clientY }, canvas);
+    });
     canvas.addEventListener("pointerleave", () => { tip.hidden = true; if (hover) { hover = null; draw(); } });
     canvas.addEventListener("dblclick", (ev) => { const n = pick(...local(ev)); if (n && n.type !== "subject") { n.fixed = false; if (layoutMode === "force") kick(0.5); } else if (!n) zoomAt(...local(ev), 1.6); });
     canvas.addEventListener("wheel", (ev) => {

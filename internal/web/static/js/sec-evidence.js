@@ -260,7 +260,7 @@
       page.append(K.stats([[rows.length, "values checked", { lead: true }], [rows.length - bad.length, "well-formed"], [bad.length, "malformed or private", { warn: bad.length > 0 }]]));
       page.append(K.hint("Syntax checks only: nothing is contacted. A well-formed value is not proof the mailbox, number or host exists."));
       page.append(K.panel("By type", "layers", K.bars(Object.entries(byType).map(([t, [n, ok]]) => [t, n, ok + " valid"]))));
-      page.append(K.panel("Values to review", "alert", K.opts({ count: bad.length }), K.table([{ label: "Type", get: (r) => r.e.type }, { label: "Value", get: (r) => r.e.value }, { label: "Problem", get: (r) => r.v.notes.join(" · ") }, { label: "From", get: (r) => r.e.source || "" }], bad, { onRow: (r) => UI.showEntity(r.e), empty: "Every value is well-formed." })));
+      page.append(K.panel("Values to review", "alert", K.opts({ count: bad.length }), K.table([{ label: "Type", get: (r) => r.e.type }, { label: "Value", get: (r) => r.e.value }, { label: "Problem", get: (r) => r.v.notes.join(" · ") }, { label: "From", get: (r) => r.e.source || "" }], bad, { onRow: (r) => UI.showEntity(r.e), empty: "Every value is well-formed.", entity: (r) => r.e })));
     } };
   const invalid = (M) => M.ents.map((e) => ({ e, v: UI.validate(e) })).filter((r) => r.v.applicable && !r.v.ok);
 

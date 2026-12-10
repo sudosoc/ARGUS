@@ -9,7 +9,8 @@
   const picked = new Set();
 
   // ----------------------------------------------------------- saved cases
-  UI.showCases = async function showCases() {
+  /** q: start with this text in the search across saved cases (the value menu's "Search the saved cases"). */
+  UI.showCases = async function showCases(q) {
     const body = UI.openDrawer("Saved cases", "stored on this machine");
     body.append(el("p", { class: "hint", text: "Every finished investigation is saved in this machine's user data folder (mode 0600). Tick two cases and press Compare to see what was added or removed between them." }));
     let list;
@@ -31,6 +32,7 @@
     };
     sq.addEventListener("input", UI.debounce(doSearch, 300));
     body.append(el("p", { class: "hint", text: "The search runs on this machine only, across the targets, accounts, people, posts, notes and findings of every saved case. It shows where else you have already met a name or handle." }), sq, sres);
+    if (typeof q === "string" && q.trim()) { sq.value = q.trim().slice(0, 120); doSearch(); }
     // Per-browser extras (a display name, tags, a pin) are kept next to the case id in this browser; the case file itself is not changed.
     const metaAll = () => { try { return JSON.parse(UI.store.get("case_meta", "{}")) || {}; } catch (e) { return {}; } };
     const metaOf = (id) => metaAll()[id] || {};
