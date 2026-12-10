@@ -7,6 +7,10 @@
 // published on purpose: the domain's own Web Key Directory, keys.openpgp.org
 // (verified addresses only) and, for Proton Mail addresses, Proton's key
 // server. A key existing at all also proves the mailbox is real.
+//
+// A key may also carry Keyoxide identity claims (notations the key holder signed: "this account is mine"). Each claim is checked
+// with one public request to the claimed account; one that shows the key back is a two-way proof (see internal/keyoxide). The
+// enricher in keyoxide.go does the same for Keyoxide profiles the run found linked from the person's pages.
 package keys
 
 import (
@@ -17,6 +21,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/keyoxide"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/openpgp"
 	"github.com/sudosoc/argus/internal/scanner"
@@ -33,7 +38,7 @@ func New() *Scanner { return &Scanner{} }
 
 func (s *Scanner) Name() string { return "keys" }
 func (s *Scanner) Description() string {
-	return "public OpenPGP key of an e-mail address: names and addresses on it, fingerprint, creation date (WKD, keys.openpgp.org, Proton)"
+	return "public OpenPGP key of an e-mail address: names and addresses on it, fingerprint, creation date (WKD, keys.openpgp.org, Proton), and the Keyoxide identity claims it carries, checked both ways"
 }
 func (s *Scanner) CanRun(t models.Target) bool { return strings.Contains(t.Email, "@") }
 
@@ -87,7 +92,16 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			if dup {
 				return
 			}
-			emit(finding(email, lk, k))
+			kf := finding(email, lk, k)
+			claims := checkProofs(ctx, d.HTTP, k)
+			if len(claims) > 0 {
+				kf.Details["keyoxide claims"] = keyoxide.Summary(claims)
+			}
+			emit(kf)
+			h := holder(lk, k)
+			for _, cl := range claims {
+				emit(keyoxide.Finding(h, cl))
+			}
 		}); err != nil {
 			wg.Done()
 			break
@@ -95,6 +109,25 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	}
 	wg.Wait()
 	return ctx.Err()
+}
+
+// checkProofs checks the Keyoxide identity claims the key holder wrote into the key (proof@ariadne.id notations).
+func checkProofs(ctx context.Context, c *httpx.Client, k *openpgp.Key) []keyoxide.Claim {
+	uris := k.Proofs()
+	if len(uris) == 0 || k.Fingerprint == "" {
+		return nil
+	}
+	return keyoxide.CheckAll(ctx, c, uris, keyoxide.Token(k.Fingerprint))
+}
+
+// holder describes the key as the maker of its claims: a key from a directory that checks the address is tied to the person
+// searched for; one from a key server anyone can upload to is not.
+func holder(lk lookup, k *openpgp.Key) keyoxide.Holder {
+	h := keyoxide.Holder{Kind: "OpenPGP key", ID: k.Fingerprint, From: lk.label, Bound: !lk.unverified, Why: "published for the address by " + lk.label}
+	if lk.unverified {
+		h.Why = "from a key server that does not check who uploads a key for an address"
+	}
+	return h
 }
 
 func fetch(ctx context.Context, c *httpx.Client, u string) (*openpgp.Key, bool) {

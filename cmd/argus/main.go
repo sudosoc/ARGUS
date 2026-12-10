@@ -119,6 +119,8 @@ func run() int {
 		derive     = flag.Bool("derive", false, "derive candidate usernames from the full name")
 		noPivot    = flag.Bool("no-pivot", false, "do not follow discovered emails/domains/IPs/usernames")
 		noEarly    = flag.Bool("no-early-pivot", false, "wait for the whole first pass before following any lead (by default e-mails, domains and IPs the person stated are followed as soon as they appear)")
+		noSiteHist = flag.Bool("no-site-history", false, "check sites in the site list's order and keep no record of how each answered (by default sites that usually answer quickly go first and usually blocked or slow ones last; none is skipped for it)")
+		noEarlyEn  = flag.Bool("no-early-enrich", false, "wait for the whole first pass before reading the found accounts' own profile pages (by default each account is read as soon as it is found)")
 		maxPivots  = flag.Int("max-pivots", def.MaxPivots, "maximum discovered leads to follow")
 		noWayback  = flag.Bool("no-wayback", false, "skip the Internet Archive query (domain module)")
 		outDir     = flag.String("o", "", "output directory for reports (omit to skip export)")
@@ -201,7 +203,7 @@ func run() int {
 	opts := app.Options{
 		Workers: *workers, Timeout: *timeout, Retries: *retries, Proxies: proxyList, Insecure: *insecure, InFlight: *inflight,
 		Modules: splitCSV(*modules), Derive: *derive, KeepAll: *verbose,
-		NoPivot: *noPivot, NoEarlyPivot: *noEarly, MaxPivots: *maxPivots, PivotDepth: *depth, Discover: *discover, MaxDepth: *maxDepth, DiscoverBudget: *discBudget, NoWayback: *noWayback, Aggressive: *aggress, Browser: *useBrowser,
+		NoPivot: *noPivot, NoEarlyPivot: *noEarly, NoEarlyEnrich: *noEarlyEn, NoSiteHistory: *noSiteHist, MaxPivots: *maxPivots, PivotDepth: *depth, Discover: *discover, MaxDepth: *maxDepth, DiscoverBudget: *discBudget, NoWayback: *noWayback, Aggressive: *aggress, Browser: *useBrowser,
 		SiteTier: parseTier(*siteTier), SitesFile: *sitesFile, Categories: splitCSV(*categories), Verify: *verify,
 		DorkEngines: splitCSV(*dorkEngine), DorkDelay: *dorkDelay, MaxDorks: *maxDorks,
 		Tools: splitCSV(*tools), ToolsFile: *toolsFile, ToolTimeout: *toolCap,

@@ -27,6 +27,9 @@ import (
 // Caveat is attached to every correlation.
 const Caveat = "Similarity is not proof of identity: a copied picture, name and bio is also what an impersonation looks like. Cross-references that each account makes to the other are the strongest signal here; writing style is the weakest."
 
+// crossWindow is how close in time cross-posts are (posts.CrossPostWindow), as the reasons say it.
+const crossWindow = "48 hours"
+
 const (
 	minListed = 0.3 // a pair is listed from this score
 	maxPairs  = 300
@@ -72,6 +75,21 @@ type index struct {
 	per       []accInfo // cheap facts about each account, parallel to Report.Accounts
 	keysOrder []string
 	tokenDF   map[string]int // how many accounts carry each name word: a word on many accounts says nothing
+	cross     map[[2]string]crossPosts
+}
+
+// crossPosts is what the posts collectors' cross-posting check found for one pair of accounts (models.CrossPostCategory).
+type crossPosts struct {
+	text, link int
+	source     string
+}
+
+// crossKey orders two account keys so a pair has one key.
+func crossKey(a, b string) [2]string {
+	if a > b {
+		a, b = b, a
+	}
+	return [2]string{a, b}
 }
 
 // accInfo holds what is needed to decide quickly whether two accounts have anything in common.
@@ -105,6 +123,24 @@ func newIndex(rep *models.Report) *index {
 				}
 			}
 		}
+	}
+	ix.cross = map[[2]string]crossPosts{}
+	for _, f := range rep.Findings {
+		if f.Category != models.CrossPostCategory || (f.Status != models.StatusFound && f.Status != models.StatusUncertain) {
+			continue
+		}
+		a, b := f.Details["account a"], f.Details["account b"]
+		if a == "" || b == "" || a == b {
+			continue
+		}
+		cp := ix.cross[crossKey(a, b)]
+		t, _ := strconv.Atoi(f.Details["same text"])
+		l, _ := strconv.Atoi(f.Details["same link"])
+		cp.text, cp.link = cp.text+t, cp.link+l
+		if cp.source == "" {
+			cp.source = f.Source
+		}
+		ix.cross[crossKey(a, b)] = cp
 	}
 	ix.tokenDF = map[string]int{}
 	for _, a := range rep.Accounts {
@@ -172,6 +208,9 @@ func (ix *index) styleFor(k string) *Style {
 func (ix *index) related(i, j int) bool {
 	a, b := ix.per[i], ix.per[j]
 	if a.claims[ix.accKey(j)] || b.claims[ix.accKey(i)] {
+		return true
+	}
+	if _, ok := ix.cross[crossKey(ix.accKey(i), ix.accKey(j))]; ok {
 		return true
 	}
 	for k := range a.keys {
@@ -357,6 +396,20 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 		}
 	}
 
+	// ---- the same posts on both: a habit of the owner, but quotes, headlines and links going round match too
+	if cp, ok := ix.cross[crossKey(a.Key, b.Key)]; ok {
+		switch {
+		case cp.text >= 2:
+			add("cross-post", 0.45, fmt.Sprintf("%d posts with the same text were published on both within %s of each other (and %d shared links): supporting evidence, not proof", cp.text, crossWindow, cp.link))
+		case cp.text == 1:
+			add("cross-post", 0.35, fmt.Sprintf("a post with the same text was published on both within %s (and %d shared links): supporting evidence, not proof", crossWindow, cp.link))
+		case cp.link >= 2:
+			add("cross-post", 0.25, fmt.Sprintf("%d of the same links were shared on both within %s of each other: weak evidence, links go round", cp.link, crossWindow))
+		case cp.link == 1:
+			add("cross-post", 0.15, "the same link was shared on both within "+crossWindow+": weak evidence, links go round")
+		}
+	}
+
 	// ---- names
 	// Two names that both merely contain the shared handle ("telegram's Campsite", "Telegram on DeviantArt") match through
 	// the handle, which is already counted above: they say nothing about the person.
@@ -428,7 +481,7 @@ func handleOnly(sig []models.CorrSignal) bool {
 	handle := false
 	for _, s := range sig {
 		switch s.Kind {
-		case "cross-reference", "identifier", "image", "link":
+		case "cross-reference", "identifier", "image", "link", "cross-post":
 			return false
 		case "username":
 			handle = true

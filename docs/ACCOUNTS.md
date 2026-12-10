@@ -37,10 +37,13 @@ was read from, with evidence ids) and a **reason** in words:
 | Same or similar name | 0.3 / 0.15 | |
 | Different full names | against, 0.2 | not applied when the accounts name each other |
 | Similar writing (character 3-grams, function words, punctuation, length) | 0.1–0.25 | only with at least 8 items and 300 words each; the weakest signal |
+| Cross-posting: the same post text or the same outbound link on both, within 48 hours | 0.35–0.45 (text) / 0.15–0.25 (link) | from the posts collectors' cross-posting check; only between accounts on different platforms; a supporting signal, never "strong": quotes, headlines and links going round match too |
+
+A two-way Keyoxide proof (see [COVERAGE.md](COVERAGE.md#keyoxide-identity-claims)) puts the key's fingerprint on each account it proves as an `openpgp key` identifier, so two accounts proved by the same key share an identifier.
 
 Independent signals combine; contrary evidence lowers the result; the score never reaches 100%. **Similarity alone is not proof of identity**:
 without something the owner stated (a cross-reference, a shared identifier, a shared personal site or link page) a pair is never "likely" or "the same"; writing
-style alone never lists a pair; **a pair that shares a username and no picture, link, mention or identifier is not listed at all** (a name or writing habit does not make up for it); a lone likeness stays "possible" or "weak". Every correlation carries this caveat.
+style alone never lists a pair; **a pair that shares a username and no picture, link, mention, identifier or cross-post is not listed at all** (a name or writing habit does not make up for it); a lone likeness stays "possible" or "weak". When people are compared, a pair of their accounts that is only alike (not "likely" or "the same") adds its weight as "Their accounts look alike", which is not a strong signal. Every correlation carries this caveat.
 
 ## Connections (`Relations`)
 

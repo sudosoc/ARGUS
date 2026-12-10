@@ -305,3 +305,35 @@ func TestOrganisationAccountsAreNeverLinked(t *testing.T) {
 		t.Error("control: without the flag the shared site is a lead")
 	}
 }
+
+func TestCrossPostingIsASupportingSignalOnly(t *testing.T) {
+	cross := func(text, link string) models.Finding {
+		return models.Finding{Module: "posts", Category: models.CrossPostCategory, Status: models.StatusFound,
+			Details: map[string]string{"account a": "bluesky:quietfox", "account b": "mastodon:fox@social.example", "same text": text, "same link": link}}
+	}
+	accounts := []models.Account{acct("Bluesky", "quietfox", nil), acct("Mastodon", "fox@social.example", nil)}
+	// nothing else in common: without the cross-posting finding the pair is not even weighed
+	if cs, _ := Run(&models.Report{Accounts: accounts}); find(cs, "bluesky:quietfox", "mastodon:fox@social.example") != nil {
+		t.Fatalf("no shared signal, no pair: %+v", cs)
+	}
+	cs, _ := Run(&models.Report{Accounts: accounts, Findings: []models.Finding{cross("2", "1")}})
+	c := find(cs, "bluesky:quietfox", "mastodon:fox@social.example")
+	if c == nil || !hasKind(c, "cross-post") {
+		t.Fatalf("two cross-posted texts make a pair worth listing: %+v", cs)
+	}
+	if c.Verdict == "same" || c.Verdict == "likely" || !strings.Contains(c.Signals[0].Reason, "not proof") {
+		t.Fatalf("cross-posting alone is never more than possible: %+v", c)
+	}
+	cs, _ = Run(&models.Report{Accounts: accounts, Findings: []models.Finding{cross("0", "1")}})
+	if c := find(cs, "bluesky:quietfox", "mastodon:fox@social.example"); c != nil {
+		t.Fatalf("one shared link alone is below the listing threshold: %+v", c)
+	}
+	// with a shared handle the cross-post is what makes the pair more than a handle match
+	accounts = []models.Account{acct("Bluesky", "quietfoxes", nil), acct("Mastodon", "quietfoxes", nil)}
+	f := cross("1", "0")
+	f.Details["account a"], f.Details["account b"] = "bluesky:quietfoxes", "mastodon:quietfoxes"
+	cs, _ = Run(&models.Report{Accounts: accounts, Findings: []models.Finding{f}})
+	if c := find(cs, "bluesky:quietfoxes", "mastodon:quietfoxes"); c == nil || !hasKind(c, "cross-post") || !hasKind(c, "username") || c.Verdict == "likely" || c.Verdict == "same" {
+		t.Fatalf("a handle and a cross-post: listed, still not likely: %+v", c)
+	}
+}

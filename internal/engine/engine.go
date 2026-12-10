@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"github.com/sudosoc/argus/internal/dossier"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,6 +76,7 @@ type Config struct {
 	TimeBudget     time.Duration // time allowed for the following rounds (0 = none); the first pass is never cut short by it
 	ApproveLeads   bool          // an unconfirmed lead is offered for approval instead of followed
 	EarlyPivots    bool          // follow e-mails, domains and IPs the person stated as soon as they appear, while the first pass still runs (early.go)
+	EarlyEnrich    bool          // start reading the accounts the first pass finds as soon as they are found, while slower collectors still run (earlyenrich.go)
 	HistoryPath    string        // where earlier readings of each public profile are kept, to say what changed; empty keeps no history
 }
 
@@ -103,7 +105,48 @@ type ModuleLive struct {
 // of the run, so the plan the operator confirmed still decides what is collected.
 type Enricher struct {
 	Module string // the module this belongs to; it runs only if that module ran
-	Run    func(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(models.Finding))
+	// AnyOf, when set, makes the enricher run when any of these modules ran, in place of Module (which still names it).
+	AnyOf []string
+	Run   func(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(models.Finding))
+
+	// Jobs and Read, when both are set, split the work into independent reads (one per account) and Run is not used: Jobs picks
+	// the reads from the case, always the same reads for the same case, and Read does one of them. That lets the engine start a
+	// read while the first pass is still running (Config.EarlyEnrich, earlyenrich.go), and still do exactly the reads Jobs picks
+	// from the finished case. Read must depend only on its job, never on the rest of the case.
+	Jobs func(rep *models.Report) []EnrichJob
+	Read func(ctx context.Context, c *httpx.Client, job EnrichJob) []models.Finding
+	// Parallel is how many reads run at once (default 6).
+	Parallel int
+	// EarlyLimit is the most reads started during the first pass (default 200); set it to the enricher's own limit.
+	EarlyLimit int
+}
+
+// EnrichJob is one independent read of an enricher.
+type EnrichJob struct {
+	Key  string // the same key always means the same read
+	Data any    // what Read needs to do it
+}
+
+// split reports whether the enricher is made of independent reads.
+func (en Enricher) split() bool { return en.Jobs != nil && en.Read != nil }
+
+func (en Enricher) parallel() int {
+	if en.Parallel > 0 {
+		return en.Parallel
+	}
+	return 6
+}
+
+// readJob does one read and stamps its findings with the time they were read.
+func (e *Engine) readJob(ctx context.Context, en Enricher, job EnrichJob) []models.Finding {
+	out := en.Read(ctx, e.http, job)
+	now := time.Now().UTC()
+	for i := range out {
+		if out[i].Timestamp.IsZero() {
+			out[i].Timestamp = now
+		}
+	}
+	return out
 }
 
 // Engine wires scanners, the HTTP client and the worker pool together.
@@ -157,12 +200,18 @@ func (e *Engine) Register(s scanner.Scanner) { e.scanners = append(e.scanners, s
 // AddEnricher registers a post-pass enricher.
 func (e *Engine) AddEnricher(en Enricher) { e.enrichers = append(e.enrichers, en) }
 
-// enrichStage runs the enrichers whose module ran and records each as a module run, so it shows in coverage.
-func (e *Engine) enrichStage(ctx context.Context, rep *models.Report) {
+// enrichStage runs the enrichers whose module ran and records each as a module run, so it shows in coverage. Reads an early
+// enricher already started during the first pass are taken from it instead of being done again (earlyenrich.go).
+func (e *Engine) enrichStage(ctx context.Context, rep *models.Report, early *earlyEnricher) {
+	defer early.close()
 	for _, en := range e.enrichers {
+		after := en.AnyOf
+		if len(after) == 0 {
+			after = []string{en.Module}
+		}
 		ran := false
 		for _, m := range rep.Modules {
-			if m.Name == en.Module && m.Via == "" {
+			if m.Via == "" && slices.Contains(after, m.Name) {
 				ran = true
 			}
 		}
@@ -176,7 +225,7 @@ func (e *Engine) enrichStage(ctx context.Context, rep *models.Report) {
 		if e.OnModule != nil {
 			e.OnModule(ModuleLive{Name: run.Name, State: "running", Started: start.UTC()})
 		}
-		en.Run(ctx, e.http, rep, func(f models.Finding) {
+		emit := func(f models.Finding) {
 			f.Module = en.Module
 			if f.Timestamp.IsZero() {
 				f.Timestamp = time.Now().UTC()
@@ -200,7 +249,15 @@ func (e *Engine) enrichStage(ctx context.Context, rep *models.Report) {
 					e.OnFinding(f)
 				}
 			}
-		})
+		}
+		if en.split() {
+			run.Early = e.runJobs(ctx, en, rep, early, emit)
+			if run.Early > 0 {
+				noteEarlyEnrich(rep, en.Module, run.Early, run.Checked)
+			}
+		} else {
+			en.Run(ctx, e.http, rep, emit)
+		}
 		run.DurationMS = time.Since(start).Milliseconds()
 		rep.Modules = append(rep.Modules, run)
 		rep.Findings = append(rep.Findings, kept...)
@@ -294,11 +351,16 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 		StartedAt: time.Now().UTC(), Skipped: skipped,
 	}
 	early := e.newEarlyFollower(ctx, rep.Target)
+	enrichEarly := e.newEarlyEnricher(ctx, mods)
+	var hooks runHooks
 	if early != nil {
-		e.runTargetWatched(ctx, t, mods, "", rep, early.watch)
-	} else {
-		e.runTarget(ctx, t, mods, "", rep)
+		hooks.done = early.watch
 	}
+	if enrichEarly != nil {
+		hooks.kept = enrichEarly.seen
+	}
+	e.runTargetHooked(ctx, t, mods, "", rep, hooks)
+	enrichEarly.stop() // the first pass is over: from here the enrich stage decides what is read
 
 	if e.cfg.Pivot && weakSeed(t) {
 		// A short or common username alone says almost nothing about who is meant: following what its accounts declare
@@ -505,7 +567,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	}
 
 	dedupeSiteFamilies(rep)
-	e.enrichStage(ctx, rep)
+	e.enrichStage(ctx, rep, enrichEarly)
 	rep.Entities = collectEntities(rep)
 	collectPosts(rep)
 	e.evidenceStage(rep)
@@ -588,7 +650,7 @@ func digest(rep *models.Report) *models.Integrity {
 // runTarget runs mods against one target on a fresh pool and appends the
 // results to rep. via is empty for the primary run, or "type:value" for a pivot.
 func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.Scanner, via string, rep *models.Report) {
-	e.runTargetWatched(ctx, t, mods, via, rep, nil)
+	e.runTargetHooked(ctx, t, mods, via, rep, runHooks{})
 }
 
 // moduleDone is the category of the marker a collector sends through the findings channel when its Scan returns: the collector goroutine
@@ -599,7 +661,20 @@ const moduleDone = "\x00module done"
 // running, and what the run kept so far (a copy, safe to keep). It must not block for long: findings wait while it runs.
 type runWatcher func(done string, running map[string]bool, soFar []models.Finding)
 
+// runHooks are the optional watchers of one runTarget: done is told when a collector finishes (early following), kept is given
+// each finding the run keeps, as it is kept (early enrichment). Both are called on the goroutine that owns the findings and
+// must return quickly.
+type runHooks struct {
+	done runWatcher
+	kept func(models.Finding)
+}
+
 func (e *Engine) runTargetWatched(ctx context.Context, t models.Target, mods []scanner.Scanner, via string, rep *models.Report, watch runWatcher) {
+	e.runTargetHooked(ctx, t, mods, via, rep, runHooks{done: watch})
+}
+
+func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []scanner.Scanner, via string, rep *models.Report, hooks runHooks) {
+	watch := hooks.done
 	wp := pool.New(e.cfg.Workers, e.cfg.QueueSize)
 
 	label := func(name string) string {
@@ -674,6 +749,9 @@ func (e *Engine) runTargetWatched(ctx context.Context, t models.Target, mods []s
 			positive := f.Status == models.StatusFound || f.Status == models.StatusUncertain
 			if positive || e.cfg.KeepAll || f.Details["why not"] != "" { // a collector that says why it found nothing is kept: silence would read as "not tried"
 				kept = append(kept, f)
+				if hooks.kept != nil {
+					hooks.kept(f)
+				}
 			}
 			if positive && e.OnFinding != nil {
 				e.OnFinding(f)

@@ -76,6 +76,8 @@ type ModuleRun struct {
 	Found      int    `json:"found"`
 	Errors     int    `json:"errors"`
 	Error      string `json:"error,omitempty"`
+	// Early counts the reads of an enricher that started while the first pass was still running (early enrichment).
+	Early int `json:"early,omitempty"`
 }
 
 // Report is the complete result of one engine run.
@@ -143,7 +145,7 @@ type Discovery struct {
 // DiscoveryStep is one decision of the discovery engine.
 type DiscoveryStep struct {
 	Round    int      `json:"round"`
-	Action   string   `json:"action"`          // followed | held | skipped | stopped | retracted (followed early, then kept apart)
+	Action   string   `json:"action"`          // followed | held | skipped | stopped | retracted (followed early, then kept apart) | enriched (accounts read early)
 	Early    bool     `json:"early,omitempty"` // decided while the first pass still ran
 	Type     string   `json:"type,omitempty"`  // entity type
 	Value    string   `json:"value,omitempty"`

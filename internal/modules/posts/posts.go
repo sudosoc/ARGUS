@@ -51,6 +51,7 @@ type result struct {
 	Items    []models.Post
 	URL      string
 	Note     string            // explains an empty or partial result
+	Platform string            // the place, when it is not the collector's own (a Pixelfed account read by the Mastodon collector)
 	Record   *models.Record    // the profile, when the place gave it
 	Details  map[string]string // facts about the profile (followers, verified…)
 	Evidence []models.Evidence // what was fetched to produce it
@@ -128,6 +129,9 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 // finding turns a collection into one finding that carries the items.
 func finding(c collector, handle string, res result) models.Finding {
 	items, profileURL, note := res.Items, res.URL, res.Note
+	if res.Platform != "" {
+		c.platform = res.Platform
+	}
 	src := &models.PostSource{Platform: c.platform, Handle: handle, URL: profileURL, Count: len(items), Note: note}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Time > items[j].Time })
 	for _, p := range items {
@@ -319,7 +323,7 @@ func (s *spacer) wait(ctx context.Context) bool {
 // New returns every posts collector.
 func New() []*Scanner {
 	list := []*Scanner{
-		{c: collector{module: "postsmastodon", platform: "Mastodon", desc: "public posts of a Mastodon account, copied without signing in (opt-in)", fetch: legacy(mastodon), atHost: true}},
+		{c: collector{module: "postsmastodon", platform: "Mastodon", desc: "public posts of a Mastodon account, copied without signing in (opt-in)", fetch: fediverse, atHost: true}},
 		{c: collector{module: "postsbluesky", platform: "Bluesky", desc: "public posts of a Bluesky account, copied without signing in (opt-in)", fetch: legacy(bluesky)}},
 		{c: collector{module: "postsgithub", platform: "GitHub", desc: "public activity and repositories of a GitHub account (opt-in)", fetch: legacy(github)}},
 		{c: collector{module: "postsinstagram", platform: "Instagram", desc: "public profile and posts of an Instagram account read with Instaloader, never signed in (opt-in; Instagram often refuses visitors)", fetch: instagram}},
