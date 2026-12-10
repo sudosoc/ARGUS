@@ -44,6 +44,20 @@ It is narrow on purpose, because it decides on part of the data:
 
 **In the log.** Early decisions are steps of round 0 with `early: true`: `followed` ("Followed during the first pass") or `retracted` ("Followed early, then kept apart"). `Discovery.Early` counts the early leads, `Discovery.Retracted` those kept apart; both are in the Discovery log stats. What an early run finds feeds the rounds as usual.
 
+## Reading accounts while the first pass runs
+
+`profilecard` reads the public page of every account the username scan finds (name, bio, picture, links). That reading used to start only when the whole first pass had ended, so an account found in the first seconds waited for the slowest collector. Now the engine watches the first pass: each time a finding is kept, it asks the enricher which accounts the case so far calls for and starts reading the new ones at once, a few at a time, while the other collectors still run. It is on by default; `-no-early-enrich` turns it off (`app.Options.NoEarlyEnrich`, `engine.Config.EarlyEnrich`, `internal/engine/earlyenrich.go`).
+
+The case does not change, only when the pages are read:
+
+| Rule | Why |
+|---|---|
+| After the first pass, the pivot rounds and the de-duplication, the list of accounts to read is taken from the finished case, exactly as without early reading | An account another collector read in depth after all, or one pushed past the limit of 60, is not read: a page read early for it is thrown away, never added. No extra or duplicate findings, and every check on the page (sign-in pages, challenges, "no such user") runs the same way. |
+| Only enrichers made of independent reads (`Enricher.Jobs` and `Enricher.Read`) | `profilecard`'s is one. The Keyoxide enricher of `keys` and the cross-posting enricher of the posts collectors look at the whole case (links found anywhere, every post of every account), so they keep running after the first pass. |
+| Only when the enricher's collector is part of the first pass, at most 90 reads started early, none once the first pass is over or the run is stopped | Early reading must never read more than the late path would, by much. |
+
+**In the log.** The enricher's module run counts the reads that were started early (`ModuleRun.Early`). When following is on, the Discovery log has a round-0 step with `early: true` and action `enriched`, which says how many accounts were read while the first pass ran.
+
 ## Handles that are not followed
 
 A username lead must be a handle the person chose (written in a bio, a verified linked account, an exact match). A handle a platform made up, such as a Gravatar profile slug like `successfulsupernaturally6b1c3cdcc2` (words followed by a hex-like tail), a hash or a UUID, is logged as `skipped` with the reason "generated handle" and is never searched: a scan of thousands of sites for a random string only finds strangers. The name, location and avatar of that same profile are still used as facts.

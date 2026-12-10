@@ -39,3 +39,8 @@ type PostSource struct {
 	Newest   string `json:"newest,omitempty"`
 	Note     string `json:"note,omitempty"` // for example "the account asked not to be shown to people without an account: not collected"
 }
+
+// CrossPostCategory is the category of a finding that says two of the person's accounts, on different platforms, published the
+// same text or link close in time (the posts collectors' cross-posting check). Its Details carry "account a" and "account b"
+// (account keys), "same text" and "same link" (how many posts match each way). It is a supporting signal, never proof.
+const CrossPostCategory = "cross-posting"

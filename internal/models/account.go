@@ -91,7 +91,7 @@ type Account struct {
 
 // CorrSignal is one reason two accounts may belong to the same person.
 type CorrSignal struct {
-	Kind   string  `json:"kind"`   // username | related-username | image | link | cross-reference | writing | identifier | name | against
+	Kind   string  `json:"kind"`   // username | related-username | image | link | cross-reference | writing | identifier | name | cross-post | against
 	Weight float64 `json:"weight"` // how convincing it would be alone (0-1); for "against", how much it lowers the result
 	Source string  `json:"source"` // where each side was read: finding sources and evidence ids
 	Reason string  `json:"reason"` // in words

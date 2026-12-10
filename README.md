@@ -263,6 +263,8 @@ Other flags worth knowing (`argus -h` lists all):
 | `-no-color` | plain console output |
 | `-pivot-depth N`, `-max-pivots N` | rounds of following discovered leads (default 3; `-aggressive` 4) / leads followed (default 30; `-aggressive` 80) |
 | `-no-early-pivot` | wait for the whole first pass before following any lead (by default e-mails, domains and IPs the person stated are followed as soon as they appear; see docs/DISCOVERY.md) |
+| `-no-early-enrich` | wait for the whole first pass before reading the found accounts' own profile pages (by default each account is read as soon as the username scan finds it; the accounts read are the same; see docs/DISCOVERY.md) |
+| `-no-site-history` | check the username sites in the site list's order and keep no record of how each answered (by default sites that usually answer quickly go first and usually blocked or slow ones last; none is skipped for it; see docs/COLLECTION.md) |
 | `-discover`, `-max-depth N`, `-discover-budget 10m` | automatic discovery: adaptive depth, unconfirmed leads wait for approval, time budget for the following rounds; see docs/DISCOVERY.md |
 | `-retries N`, `-tool-timeout D` | retries on transient errors (default 1) / cap on any external tool's runtime |
 | `-proxy-file F` | one proxy URL per line, rotated |
@@ -323,7 +325,7 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 | `footprint` | email or phone | MX, Gravatar profile (name, linked accounts, sites), infostealer exposure (counts/dates only), phone analysis, and web mentions that are verified by fetching each page. |
 | `dorks` | any identifier | Generates dorks from every identifier (site:, filetype:, inurl:, leaks, code, people…) and scrapes Brave / Bing / DuckDuckGo / Google. |
 | `iddecode` | pasted profile / post links | Creation time hidden in the IDs of X/Twitter, Discord, TikTok, Instagram, Bluesky, LinkedIn and Mastodon links (offline arithmetic, no request): dates a post, video or account. |
-| `keys` | e-mail | The OpenPGP public key published for the address (Web Key Directory, keys.openpgp.org, Proton): fingerprint, algorithm, creation date and the names and other e-mail addresses on its user IDs. |
+| `keys` | e-mail | The OpenPGP public key published for the address (Web Key Directory, keys.openpgp.org, Proton): fingerprint, algorithm, creation date and the names and other e-mail addresses on its user IDs, plus the Keyoxide identity claims the key carries, each checked the other way (does the claimed account or domain show the key back?) with public requests only; see docs/COVERAGE.md. |
 | `lookalike` | domain | Registered look-alike domains of the target's domain: typos, keyboard neighbours, bit flips, IDN homographs and phishing-style keywords, with addresses and whether they can receive mail. |
 | `webhistory` | domain | Analytics, advertising and pixel IDs in archived copies of the site across the years (Internet Archive); an ID that appears on old and new sites ties them to one operator, one that vanishes marks a change of owner. |
 | `sanctions` | full name, company | Name screening against the OFAC SDN, UN Security Council, EU and UK consolidated lists (no account). A match is a lead: compare date of birth, nationality and programme. |
@@ -335,7 +337,7 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 | `spiderfoot` | domain, e-mail, username, phone | Optional: runs the SpiderFoot CLI (`-u passive`) when installed and keeps every event it returns, grouped by type with the SpiderFoot modules that produced it. |
 | `idproofs` | e-mail | Identity proofs published on the address's own domain: WebFinger and Nostr NIP-05, plus Libravatar. |
 | `keyed` | domain, IP, e-mail, company | Optional services that need your own API key (Shodan, Censys, GreyNoise, VirusTotal, SecurityTrails, Hunter, HIBP, Companies House, OpenCorporates). Off until a key is saved and the collector is switched on. |
-| `posts*` | username | Opt-in, never in a goal: copy a person's public posts from Mastodon, Bluesky, GitHub, Reddit, Instagram, Telegram and a dozen more sources; see docs/POSTS.md. |
+| `posts*` | username | Opt-in, never in a goal: copy a person's public posts from Mastodon (and other fediverse servers through their public ActivityPub outbox), Bluesky, GitHub, Reddit, Instagram, Telegram and a dozen more sources; the same text or link posted on two of the accounts within 48 hours is noted as a supporting link between them; see docs/POSTS.md. |
 | `secretscan` | GitHub username | Opt-in: shallow-clones up to five of the user's own public repositories and runs `gitleaks` (redacted) to flag exposed secrets. |
 | `syswrapopt` | username, domain | Opt-in external tools (socialscan, yt-dlp and gallery-dl metadata, linkook, xtf) run through the same wrapper as `syswrap`. |
 | `h8mail` | e-mail | Optional: runs h8mail when installed. Only the breach/source names and the number of records are shown; credential values are never stored or displayed. |
@@ -386,7 +388,7 @@ Every finished scan in the web UI is saved as a case (`~/.config/argus/cases`, o
 
 ### Pivoting: findings feed each other
 
-Modules report **entities** (emails, domains, IPs, usernames, names, phones) they discover. After the first pass the engine follows the *strong* ones once (up to `-max-pivots`, default 10): a found email goes to `footprint`, a domain to `domain`, an IP to `ip`, a username to `social` + `profiles`. Results of that second pass are tagged `via email:…` etc. E-mails, domains and IPs the person stated on their own pages start while the first pass is still running, and are checked again against the full first pass (`-no-early-pivot` waits instead). Disable following with `-no-pivot`; `-modules` restrictions also apply to the second pass.
+Modules report **entities** (emails, domains, IPs, usernames, names, phones) they discover. After the first pass the engine follows the *strong* ones once (up to `-max-pivots`, default 10): a found email goes to `footprint`, a domain to `domain`, an IP to `ip`, a username to `social` + `profiles`. Results of that second pass are tagged `via email:…` etc. E-mails, domains and IPs the person stated on their own pages start while the first pass is still running, and are checked again against the full first pass (`-no-early-pivot` waits instead). The profile page of each account the username scan finds is likewise read as soon as the account is found, with the same accounts read as before (`-no-early-enrich` waits instead). Disable following with `-no-pivot`; `-modules` restrictions also apply to the second pass.
 
 ### Smart pivots: names, derived handles and inferences
 

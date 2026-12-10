@@ -3,8 +3,8 @@
 
 // Package devtrace digs the metadata developers leave in public: the e-mail
 // addresses and names in their public commits, the e-mails on their verified
-// GPG keys, public organisations and languages, package-registry maintainer
-// e-mails, and PGP keyserver identities. All of it is published openly, but
+// GPG keys (and the Keyoxide identity claims in them, checked both ways), public organisations and languages,
+// package-registry maintainer e-mails, and PGP keyserver identities. All of it is published openly, but
 // almost nobody looks.
 package devtrace
 
@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/keyoxide"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/openpgp"
 	"github.com/sudosoc/argus/internal/scanner"
 	"github.com/sudosoc/argus/internal/util"
 )
@@ -32,7 +34,7 @@ func New() *Scanner { return &Scanner{lim: LimitsFromEnv()} }
 
 func (s *Scanner) Name() string { return "devtrace" }
 func (s *Scanner) Description() string {
-	return "public developer traces: commit e-mails, GPG key e-mails, organisations, languages, package maintainers, PGP keyserver"
+	return "public developer traces: commit e-mails, GPG key e-mails and Keyoxide claims, organisations, languages, package maintainers, PGP keyserver"
 }
 func (s *Scanner) CanRun(t models.Target) bool {
 	return strings.TrimSpace(t.Username) != "" || strings.TrimSpace(t.Alias) != "" || strings.Contains(t.Email, "@")
@@ -194,11 +196,18 @@ func gpgKeys(ctx context.Context, c *httpx.Client, h string, emit func(models.Fi
 		} `json:"emails"`
 		Created string `json:"created_at"`
 		Expires string `json:"expires_at"`
+		RawKey  string `json:"raw_key"`
 	}
-	code, ok := getJSON(ctx, c, "https://api.github.com/users/"+url.PathEscape(h)+"/gpg_keys", &keys)
+	code, ok := getJSON(ctx, c, apiBase+"/users/"+url.PathEscape(h)+"/gpg_keys", &keys)
 	if !ok {
 		rateLimited("GitHub GPG keys", code, emit)
 		return
+	}
+	for i, k := range keys {
+		if i >= 3 { // an account with many keys: the first few carry what matters
+			break
+		}
+		keyoxideClaims(ctx, c, h, k.RawKey, emit)
 	}
 	var lines []string
 	var ents []models.Entity
@@ -221,6 +230,26 @@ func gpgKeys(ctx context.Context, c *httpx.Client, h string, emit func(models.Fi
 	emit(models.Finding{Source: "GitHub GPG key e-mails", Category: "developer", Status: models.StatusFound, Confidence: 0.85, URL: "https://github.com/" + h + ".gpg",
 		Details:  map[string]string{"handle": h, "e-mails on GPG keys": strings.Join(lines, "; ")},
 		Entities: ents})
+}
+
+// keyoxideClaims checks the Keyoxide identity claims in one of the account's public GPG keys. The key is on the account's own
+// key list, so whoever holds the account published it: a claim the claimed account confirms is a two-way proof.
+func keyoxideClaims(ctx context.Context, c *httpx.Client, h, raw string, emit func(models.Finding)) {
+	if raw == "" {
+		return
+	}
+	bin, err := openpgp.Dearmor([]byte(raw))
+	if err != nil {
+		return
+	}
+	k, err := openpgp.Parse(bin)
+	if err != nil || k.Fingerprint == "" || len(k.Proofs()) == 0 {
+		return
+	}
+	hold := keyoxide.Holder{Kind: "OpenPGP key", ID: k.Fingerprint, From: "GitHub GPG keys of " + h, Bound: true, Why: "on the GitHub account's own key list (" + h + ")"}
+	for _, cl := range keyoxide.CheckAll(ctx, c, k.Proofs(), keyoxide.Token(k.Fingerprint)) {
+		emit(keyoxide.Finding(hold, cl))
+	}
 }
 
 // orgsAndLanguages summarises public organisation memberships and what the

@@ -75,8 +75,8 @@ var meta = map[string]Meta{
 	"people":      {"Public profiles and records for this name", []string{"name", "username", "email", "location", "company"}, "LinkedIn public view, ORCID, Wikidata, OpenAlex, DBLP, Semantic Scholar, Zenodo, GitHub", "medium"},
 	"images":      {"Public pictures of the subject", []string{"name", "username"}, "avatar hosts and web image search", "medium"},
 	"activity":    {"When this username is active (time zone)", []string{"username"}, "GitHub, Hacker News, Reddit, Wikipedia, Bluesky, Mastodon, Lichess public activity", "medium"},
-	"devtrace":    {"Developer traces of this username or address", []string{"username", "email"}, "GitHub, package registries and public keyservers", "medium"},
-	"keys":        {"A published OpenPGP key", []string{"email", "username"}, "public keyservers and the address's own domain", "light"},
+	"devtrace":    {"Developer traces of this username or address", []string{"username", "email"}, "GitHub, package registries and public keyservers, then each account a GitHub key's Keyoxide claims name, to check it shows the key back", "medium"},
+	"keys":        {"A published OpenPGP key and the Keyoxide identity claims it carries", []string{"email", "username"}, "public keyservers and the address's own domain, then each account or domain a key's Keyoxide claims name, to check it shows the key back (public pages, public APIs and DNS only)", "light"},
 	"idproofs":    {"Identity statements the address's own domain publishes (WebFinger, Nostr NIP-05) and a Libravatar avatar", []string{"email", "username"}, "two well-known files on the address's own domain (not free mail providers), and Libravatar (the SHA-256 of the address)", "light"},
 	"keyed":       {"Extra detail from services you hold a key for (needs key)", []string{"ip", "domain", "email", "company", "name"}, "only the services whose key you saved in Settings and switched on: Shodan, Censys, SecurityTrails, VirusTotal, Hunter, Have I Been Pwned, GreyNoise, Companies House, OpenCorporates", "light"},
 	"bskygraph":   {"Who a Bluesky account follows and is followed by", []string{"username"}, "the public Bluesky API", "light"},
@@ -122,6 +122,9 @@ func init() {
 				"Medium": "Medium's public RSS feed", "Substack": "the newsletter's public RSS feed", "WordPress.com": "the blog's public RSS feed", "Tumblr": "the blog's public RSS feed", "DEV": "dev.to's public RSS feed"}[what],
 			Weight: "light"}
 	}
+	// The Mastodon collector also reads other fediverse servers (Pixelfed, PeerTube, Misskey…) through their ActivityPub outbox.
+	meta["postsmastodon"] = Meta{Question: "Copy the public Mastodon and fediverse posts of the username you typed", Uses: []string{"username"},
+		SendsTo: "the Mastodon servers' public API, and for a name@server that does not answer it, that server's WebFinger, NodeInfo and public ActivityPub outbox (unsigned requests only, no sign-in)", Weight: "light"}
 }
 
 // IsOptional reports whether a collector is opt-in: it copies content, so it is never proposed and runs only when ticked.

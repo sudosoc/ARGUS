@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -313,6 +314,39 @@ func TestEnrichDiscoveredAccounts(t *testing.T) {
 	enrich(context.Background(), c, rep, func(f models.Finding) { got = append(got, f) })
 	if len(got) != 1 || got[0].Source != "GoodSite profile card" || got[0].Record == nil || got[0].Record.Name != "Layla Hassan" || got[0].Record.Usernames[0] != "goodsite:lhassan" {
 		t.Fatalf("only the real profile should be kept: %+v", got)
+	}
+}
+
+// enrich does every read enrichJobs picks, one after the other, as the enrich stage would.
+func enrich(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(models.Finding)) {
+	for _, j := range enrichJobs(rep) {
+		for _, f := range enrichRead(ctx, c, j) {
+			emit(f)
+		}
+	}
+}
+
+func TestEnrichJobsAreStableAndCapped(t *testing.T) {
+	var fs []models.Finding
+	for i := 0; i < maxEnrich+10; i++ {
+		fs = append(fs, models.Finding{Module: "social", Source: "Site profile", Status: models.StatusFound, URL: "https://site" + strconv.Itoa(i) + ".example/ali", Details: map[string]string{"username": "ali"}})
+	}
+	rep := &models.Report{Findings: fs}
+	a, b := enrichJobs(rep), enrichJobs(rep)
+	if len(a) != maxEnrich || len(b) != maxEnrich {
+		t.Fatalf("want %d jobs, got %d and %d", maxEnrich, len(a), len(b))
+	}
+	for i := range a {
+		if a[i].Key != b[i].Key {
+			t.Fatalf("job %d differs between two calls on the same case: %q vs %q", i, a[i].Key, b[i].Key)
+		}
+	}
+	// a prefix of the case gives a prefix of the jobs, so a read started on the case so far is the read the finished case asks for
+	part := enrichJobs(&models.Report{Findings: fs[:5]})
+	for i := range part {
+		if part[i].Key != a[i].Key {
+			t.Fatalf("job %d on the partial case is not the finished case's job: %q vs %q", i, part[i].Key, a[i].Key)
+		}
 	}
 }
 

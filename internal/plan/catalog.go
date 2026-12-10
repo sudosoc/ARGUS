@@ -57,7 +57,7 @@ var catalog = map[string]Entry{
 
 func init() {
 	for name, label := range map[string]string{
-		"postsmastodon": "Mastodon posts", "postsbluesky": "Bluesky posts", "postsgithub": "GitHub activity", "postsreddit": "Reddit posts",
+		"postsmastodon": "Mastodon and fediverse posts", "postsbluesky": "Bluesky posts", "postsgithub": "GitHub activity", "postsreddit": "Reddit posts",
 		"postsinstagram": "Instagram posts", "poststelegram": "Telegram channel posts", "postshackernews": "Hacker News posts",
 		"poststackoverflow": "Stack Overflow posts", "postslemmy": "Lemmy posts", "postswikipedia": "Wikipedia contributions",
 		"postsyoutube": "YouTube channel feed", "postsmedium": "Medium posts", "postssubstack": "Substack posts",

@@ -68,6 +68,8 @@ type Options struct {
 	KeepAll        bool
 	NoPivot        bool // do not follow discovered emails/domains/IPs/usernames
 	NoEarlyPivot   bool // wait for the whole first pass before following any lead (by default stated e-mails, domains and IPs start as soon as they appear)
+	NoEarlyEnrich  bool // wait for the whole first pass before reading the found accounts' own pages (by default each is read as soon as it is found)
+	NoSiteHistory  bool // check the sites in the site list's order, keeping no history of how each answered (by default usually reliable sites go first)
 	MaxPivots      int
 	Discover       bool          // automatic discovery: adaptive depth, unconfirmed leads wait for approval
 	MaxDepth       int           // ceiling for adaptive rounds
@@ -126,7 +128,7 @@ func Build(o Options) (*Built, error) {
 	}
 	eng := engine.New(engine.Config{
 		Workers: o.Workers, Modules: o.Modules, DeriveFromName: o.Derive, KeepAll: o.KeepAll,
-		Pivot: !o.NoPivot, EarlyPivots: !o.NoPivot && !o.NoEarlyPivot, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
+		Pivot: !o.NoPivot, EarlyPivots: !o.NoPivot && !o.NoEarlyPivot, EarlyEnrich: !o.NoEarlyEnrich, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
 		Adaptive: o.Discover, MaxDepth: o.MaxDepth, TimeBudget: o.DiscoverBudget, ApproveLeads: o.Discover,
 	}, httpClient)
 
@@ -137,7 +139,7 @@ func Build(o Options) (*Built, error) {
 
 	socialMod, err := social.New(social.Config{
 		SitesFile: ResolveSites(o.SitesFile), Categories: o.Categories, Verify: o.Verify, Tier: o.SiteTier,
-		DisabledFile: disabledFile(o.AllSites), DeadFile: deadFile(o.AllSites), OnlySites: o.OnlySites, RetryBudget: retryBudget(),
+		DisabledFile: disabledFile(o.AllSites), DeadFile: deadFile(o.AllSites), HistoryFile: siteHistoryFile(o.NoSiteHistory), OnlySites: o.OnlySites, RetryBudget: retryBudget(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("social module: %w", err)
@@ -211,10 +213,12 @@ func Build(o Options) (*Built, error) {
 	eng.Register(codesearch.New())
 	eng.Register(profilecard.New())
 	eng.AddEnricher(profilecard.Enricher())
-	eng.Register(secretscan.New())  // opt-in: clones the typed GitHub user's public repositories to look for leaked credentials
-	for _, m := range posts.New() { // opt-in: copies public posts only when named
+	eng.AddEnricher(keys.KeyoxideEnricher()) // after profilecard's: Keyoxide profiles linked from the pages it read; only when keys ran
+	eng.Register(secretscan.New())           // opt-in: clones the typed GitHub user's public repositories to look for leaked credentials
+	for _, m := range posts.New() {          // opt-in: copies public posts only when named
 		eng.Register(m)
 	}
+	eng.AddEnricher(posts.CrossPostEnricher()) // when any posts collector ran: the same text or link published on two of the accounts
 
 	return &Built{Engine: eng, SocialSites: socialMod.SiteCount()}, nil
 }
@@ -293,6 +297,15 @@ func disabledFile(all bool) string {
 		return ""
 	}
 	return DisabledSitesPath()
+}
+
+// siteHistoryFile is where how each site answered in earlier runs is kept (next to the disabled list), so the username scan can
+// check the usually reliable sites first; empty when switched off or when there is no data directory.
+func siteHistoryFile(off bool) string {
+	if off || DisabledSitesPath() == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(DisabledSitesPath()), "site-history.json")
 }
 
 // deadFile is where definitions found gone are counted (next to the disabled list); empty when every site is wanted.
