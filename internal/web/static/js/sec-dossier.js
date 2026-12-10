@@ -77,7 +77,7 @@
         if ((d.avatar_clusters || []).length) {
           box.append(K.panel("Pictures that look the same", "image", K.opts({ count: d.avatar_clusters.length }),
             K.hint("Same or near-same perceptual hash among this person's own account pictures. Logos and default pictures are left out."),
-            ...d.avatar_clusters.map((g) => { const row = el("div", { class: "thumbs" }); for (const u of g) { const t = el("button", { type: "button", class: "thumb", title: u, "aria-label": "Open picture" }); const im = UI.queueImg(el("img", { alt: "" }), u); im.addEventListener("error", () => t.remove()); t.append(im); t.addEventListener("click", () => UI.showPhoto({ url: u, sources: ["dossier: " + d.label], group: 0 })); row.append(t); } return row; })));
+            ...d.avatar_clusters.map((g) => { const row = el("div", { class: "thumbs" }); for (const u of g) { const t = el("button", { type: "button", class: "thumb", title: u, "aria-label": "Open picture" }); const im = UI.queueImg(el("img", { alt: "" }), u); im.addEventListener("error", () => t.remove()); t.append(im); t.addEventListener("click", () => UI.viewPhoto({ url: u, sources: ["dossier: " + d.label], group: 0 }, g.map((x) => ({ url: x, sources: ["dossier: " + d.label], group: 0 })))); row.append(t); } return row; })));
         }
       };
       draw();

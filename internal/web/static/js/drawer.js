@@ -147,6 +147,7 @@
     const b = el("button", { type: "button", class: "chip " + (e.strong ? "strong" : "weak"), title: (e.strong ? "Strong lead" : "Weak lead") + (e.source ? " · " + e.source : "") },
       UI.icon(UI.type(e.type).icon), el("span", { class: "k", text: e.type }), el("span", { class: "chip-v", text: e.value }));
     b.addEventListener("click", () => UI.showEntity(e));
+    if (UI.tagEntity) UI.tagEntity(b, e.type, e.value);
     return b;
   };
 

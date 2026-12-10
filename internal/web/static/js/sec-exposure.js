@@ -25,7 +25,7 @@
     render(page, M) {
       const rows = mailRows(M);
       page.append(K.stats([[rows.filter((r) => r.exposed).length, "exposed addresses", { lead: true, warn: rows.some((r) => r.exposed) }], [rows.length, "addresses checked"], [rows.filter((r) => r.stealer).length, "in stealer logs"]]));
-      page.append(K.panel("E-mail addresses and where they surface", "mail", K.opts({ count: rows.length }), K.table([{ label: "Address", get: (r) => r.e.value }, { label: "Known breach", get: (r) => (r.breach ? "yes" : "no") }, { label: "Stealer logs", get: (r) => (r.stealer ? "yes" : "no") }, { label: "Other public traces", get: (r) => r.other.join(", ") || "—" }], rows, { onRow: (r) => UI.showEntity(r.e), empty: "No e-mail address to assess." })));
+      page.append(K.panel("E-mail addresses and where they surface", "mail", K.opts({ count: rows.length }), K.table([{ label: "Address", get: (r) => r.e.value }, { label: "Known breach", get: (r) => (r.breach ? "yes" : "no") }, { label: "Stealer logs", get: (r) => (r.stealer ? "yes" : "no") }, { label: "Other public traces", get: (r) => r.other.join(", ") || "—" }], rows, { onRow: (r) => UI.showEntity(r.e), empty: "No e-mail address to assess.", entity: (r) => r.e })));
     } };
   function mailRows(M) {
     return M.entsOf("email").map((e) => { const fl = UI.mailFlags(M, e.value); return { e, breach: fl.includes("breach index"), stealer: fl.includes("stealer logs"), exposed: fl.includes("breach index") || fl.includes("stealer logs"), other: fl.filter((x) => x !== "breach index" && x !== "stealer logs") }; });

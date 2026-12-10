@@ -49,7 +49,9 @@
     const kids = [el("span", { class: "v", text: e.value }),
       el("span", { class: "tag" + (e.strong ? " strong" : ""), text: e.strong ? "strong lead" : "weak lead" })];
     if (e.source) kids.push(el("span", { class: "m", text: "from " + UI.clip(e.source, 60) }));
-    return leaf(kids, () => UI.showEntity(e));
+    const b = leaf(kids, () => UI.showEntity(e));
+    if (UI.tagEntity) UI.tagEntity(b, e.type, e.value);
+    return b;
   }
 
   function group(id, icon, label, count, builder, startOpen) {

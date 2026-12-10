@@ -103,6 +103,10 @@ Plain JavaScript and CSS under `internal/web/static`, no framework and no build 
 - `nav.js`: the two-level navigation. A main view is registered with `UI.defineTab({id, label, sections:[…]})`; a section is either a legacy full-page view or a `render(page, M)` function.
 - `sec-*.js`: one file per main view. `v-*.js`: the original full-page views (identity, graph, photos…).
 - `i18n.js`, `i18n-ar.js`: the language layer (below). `settings.js`, `uploads.js`: the settings drawer and file inputs.
+- `entmenu.js`: the menu of a value. A renderer marks the element that shows a value with `UI.tagEntity(node, type, value)` (or `K.table`'s `entity(row)` option); right-click, a long press or `Shift+F10` opens actions fitted to the kind of value, each one an action the interface already has.
+- `lightbox.js`: `UI.viewPhoto(p, siblings)`, the full-screen picture viewer (zoom, pan, previous/next, what the case knows about the picture). `UI.showPhoto` in `detail.js` stays the drawer view.
+- `vlist.js`: `UI.windowRows` draws only the visible rows of a table above `UI.BIG` (300) rows, with spacer rows keeping the scroll height; `UI.inSlices` draws a long list over a few frames. Both draw everything before printing. Smaller tables never use them.
+- `tour.js`: the first-run tour (`UI.startTour`), remembered in `localStorage` as `argus_tour_v1`. Styles for these four: `css/interactions.css`.
 
 **Security rule for the whole front end:** scraped text (titles, URLs, bios, snippets) is only ever inserted with `textContent` or `setAttribute`, never `innerHTML`, and links are limited to `http(s)` with `rel="noopener noreferrer"`.
 

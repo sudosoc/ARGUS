@@ -96,7 +96,7 @@
       page.append(K.panel("Addresses", "mail", K.opts({ count: list.length }),
         K.table([{ label: "Address", get: (r) => r.e.value }, { label: "Kind", get: (r) => r.v.notes.join(" · ") || "—" }, { label: "Lead", get: (r) => (r.e.strong ? "strong" : "weak") },
           { label: "Seen in", get: (r) => (r.e.findings || []).length + " findings" }, { label: "Public traces", get: (r) => r.fl.join(", ") || "—" }], rows,
-          { onRow: (r) => UI.showEntity(r.e), empty: "No e-mail addresses found." })));
+          { onRow: (r) => UI.showEntity(r.e), empty: "No e-mail addresses found.", entity: (r) => r.e })));
     },
   };
 
