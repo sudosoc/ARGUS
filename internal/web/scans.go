@@ -331,7 +331,7 @@ func (m *manager) prepare(req *ScanRequest) (models.Target, *app.Built, error) {
 		opts.DiscoverBudget = time.Duration(min(max(req.DiscoverMinutes, 0), 240)) * time.Minute
 	}
 	opts.Aggressive = req.Aggressive
-	opts.Browser = req.Browser
+	opts.Browser = req.Browser || m.base.Browser // the form option, or -browser given when the server was started
 	if len(req.RetrySites) > 0 {
 		if len(req.RetrySites) > 20000 {
 			return probe, nil, errors.New("too many sites to retry")
