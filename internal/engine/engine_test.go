@@ -1005,3 +1005,34 @@ func TestACollectorWithManyTasksDoesNotStarveAnother(t *testing.T) {
 		t.Errorf("quick took %s, flood took %s", quickTook, floodTook)
 	}
 }
+
+// A Late enricher runs once the people are resolved, sees them, and its findings get evidence ids like the others.
+func TestLateEnricherSeesThePeople(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{}, c)
+	e.Register(&fake{name: "cards", can: func(models.Target) bool { return true }, run: func(_ models.Target, emit func(models.Finding)) {
+		rec := &models.Record{Platform: "Instagram", URL: "https://www.instagram.com/lhassan/", Name: "Layla Hassan", Usernames: []string{"instagram:lhassan"}, Self: true}
+		emit(models.Finding{Source: "Instagram profile card", Status: models.StatusFound, Record: rec})
+	}})
+	sawPeople := -1
+	e.AddEnricher(Enricher{Module: "cards", Late: true, Run: func(_ context.Context, _ *httpx.Client, rep *models.Report, emit func(models.Finding)) {
+		sawPeople = len(rep.Identities)
+		emit(models.Finding{Source: "Old copy", Status: models.StatusFound, Evidence: []models.Evidence{{Kind: "page", URL: "https://web.archive.org/web/2019/x", Access: "ok", FetchedAt: time.Now().UTC()}}})
+	}})
+	rep, err := e.Run(context.Background(), models.Target{Username: "lhassan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sawPeople < 1 {
+		t.Fatalf("the Late enricher must run after the people are resolved, saw %d", sawPeople)
+	}
+	var got *models.Finding
+	for i := range rep.Findings {
+		if rep.Findings[i].Source == "Old copy" {
+			got = &rep.Findings[i]
+		}
+	}
+	if got == nil || got.Module != "cards" || len(got.EvidenceIDs) == 0 {
+		t.Fatalf("the late finding is kept with evidence ids: %+v", got)
+	}
+}

@@ -126,6 +126,14 @@ UI.HINTS = {
     en: "Needs a username. Reads the public Bluesky social graph (followers, follows, mutuals) to show who the account is connected to.",
     ar: "محتاج يوزرنيم. بيقرأ الشبكة الاجتماعية العامة على Bluesky (المتابعون والمتابَعون والمشتركون) ليوضح الحساب مرتبط بمين.",
   },
+  "mod:ahmia": {
+    en: "Needs a username, e-mail or domain. Searches Ahmia, the public index of .onion sites, on the normal web. No Tor is used and no .onion page is opened. A hit is a mention to look at, not proof.",
+    ar: "محتاج يوزرنيم أو إيميل أو دومين. بيدوّر في Ahmia، الفهرس العام لمواقع .onion، من الإنترنت العادي. مفيش Tor ومفيش صفحة .onion بتتفتح. النتيجة إشارة تبص عليها، مش دليل.",
+  },
+  "mod:ens": {
+    en: "Needs an Ethereum wallet or a .eth name. Reads the ENS name and the text records its owner set (website, X, GitHub, e-mail), and the public Farcaster account tied to the same wallet.",
+    ar: "محتاج محفظة Ethereum أو اسم .eth. بيقرأ اسم ENS والسجلات اللي صاحبه حطها (موقع، X، GitHub، إيميل)، وحساب Farcaster العام المربوط بنفس المحفظة.",
+  },
   "mod:codesearch": {
     en: "Needs a username, e-mail or domain. Searches public code repositories for the identifier (config files, commits, leaked references).",
     ar: "محتاج يوزرنيم أو إيميل أو دومين. بيدوّر في مستودعات الكود العامة عن المعرّف (ملفات إعدادات وcommits وإشارات مسرّبة).",

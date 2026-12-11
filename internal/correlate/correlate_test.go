@@ -342,8 +342,12 @@ func TestCrossPostingIsASupportingSignalOnly(t *testing.T) {
 func TestSharedSSHKeyIsAVeryStrongLink(t *testing.T) {
 	kind := models.SSHKeyKind + "q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"
 	rep := &models.Report{Accounts: []models.Account{
-		acct("GitHub", "alice", func(a *models.Account) { a.IDs = map[string]string{kind: "SHA256:q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"} }),
-		acct("Launchpad", "a-smith", func(a *models.Account) { a.IDs = map[string]string{kind: "SHA256:q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"} }),
+		acct("GitHub", "alice", func(a *models.Account) {
+			a.IDs = map[string]string{kind: "SHA256:q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"}
+		}),
+		acct("Launchpad", "a-smith", func(a *models.Account) {
+			a.IDs = map[string]string{kind: "SHA256:q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"}
+		}),
 	}}
 	cs, _ := Run(rep)
 	c := find(cs, "github:alice", "launchpad:a-smith")

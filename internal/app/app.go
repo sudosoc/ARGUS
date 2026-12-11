@@ -217,6 +217,9 @@ func Build(o Options) (*Built, error) {
 	eng.Register(codesearch.New())
 	eng.Register(profilecard.New())
 	eng.AddEnricher(profilecard.Enricher())
+	if !o.NoWayback {
+		eng.AddEnricher(profilecard.HistoryEnricher()) // after the people are resolved: archived copies of the best match's own profile pages
+	}
 	eng.AddEnricher(keys.KeyoxideEnricher()) // after profilecard's: Keyoxide profiles linked from the pages it read; only when keys ran
 	eng.Register(secretscan.New())           // opt-in: clones the typed GitHub user's public repositories to look for leaked credentials
 	for _, m := range posts.New() {          // opt-in: copies public posts only when named
