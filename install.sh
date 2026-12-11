@@ -44,7 +44,15 @@ warn() { printf '%s[!]%s %s\n' "$Y" "$N" "$*" >&2; }
 die()  { DIED=1; printf '%s[x]%s %s\n' "$R" "$N" "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-trap 'rc=$?; [[ -n "$TMP" ]] && safe_rm "$TMP"; [[ $rc -ne 0 && $DIED -eq 0 ]] && printf "%s[x]%s install failed (line %s, exit %s). Re-run it: it is safe to repeat.\n" "$R" "$N" "${BASH_LINENO[0]}" "$rc" >&2; exit $rc' EXIT
+# A run with sudo from a checkout that belongs to a regular account hands the files it wrote there (.argus-install.conf,
+# .git/index, a stashed or pulled tree) back to that account, so a later update without sudo (the web interface,
+# the scheduled job) can still use git in it.
+give_back_src() {
+  [[ $EUID -eq 0 && -n "$SRC_DIR" && -d "$SRC_DIR/.git" ]] || return 0
+  local u g; u="$(stat -c %u "$SRC_DIR" 2>/dev/null || echo 0)"; g="$(stat -c %g "$SRC_DIR" 2>/dev/null || echo 0)"
+  [[ "$u" != 0 ]] && chown -R "$u:$g" -- "$SRC_DIR" 2>/dev/null || true
+}
+trap 'rc=$?; give_back_src; [[ -n "$TMP" ]] && safe_rm "$TMP"; [[ $rc -ne 0 && $DIED -eq 0 ]] && printf "%s[x]%s install failed (line %s, exit %s). Re-run it: it is safe to repeat.\n" "$R" "$N" "${BASH_LINENO[0]}" "$rc" >&2; exit $rc' EXIT
 
 # safe_rm: only ever delete a clearly-owned, non-trivial path (never "", "/", $HOME or a system dir).
 safe_rm() {

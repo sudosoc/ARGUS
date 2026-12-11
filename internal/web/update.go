@@ -50,6 +50,8 @@ const (
 	updateRunLimit   = 30 * time.Minute
 )
 
+var serverStarted = time.Now().UTC() // tells the page that the server it talks to was restarted
+
 var (
 	errUpdating = errors.New("ARGUS is being updated; start the investigation when the update has finished")
 	ansiRE      = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
@@ -63,6 +65,9 @@ type updater struct {
 	lookSudo     func() (string, error) // where sudo is (tests point it at a fake)
 	tmpBase      func() string          // where the private folder of the password helper is made ("" = the system temp folder)
 	shell        string
+	exec         func(path string, argv, env []string) error // replaces the server after an update (nil: never restart)
+	binCommit    func(path string) string                    // the commit an installed binary reports
+	restartDelay time.Duration
 	checkTimeout time.Duration
 	runTimeout   time.Duration
 
@@ -79,6 +84,7 @@ type updater struct {
 func newUpdater() *updater {
 	return &updater{findSource: doctor.FindSource, euid: os.Geteuid, lookPath: exec.LookPath,
 		lookSudo: func() (string, error) { return exec.LookPath("sudo") }, tmpBase: defaultTmpBase, shell: "bash",
+		exec: execSelf, binCommit: commitOf, restartDelay: restartDelay,
 		checkTimeout: updateCheckLimit, runTimeout: updateRunLimit}
 }
 
@@ -90,6 +96,7 @@ type updateJob struct {
 	running  bool
 	code     int
 	failure  string // why it could not run or was stopped (empty when the script ran to its end)
+	restart  string // "starting": the server restarts into the new version; else why the restart failed
 	lines    []string
 	dropped  int           // lines dropped from the front to keep at most updateMaxLines
 	notify   chan struct{} // closed and replaced whenever something changes
@@ -124,12 +131,13 @@ type updateJobView struct {
 	Code     int        `json:"code"`
 	Failure  string     `json:"failure,omitempty"`
 	Lines    int        `json:"lines"`
+	Restart  string     `json:"restart,omitempty"` // "starting", or why the restart into the new version failed
 }
 
 func (j *updateJob) view() updateJobView {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	v := updateJobView{Started: j.started, Running: j.running, Code: j.code, Failure: j.failure, Lines: j.dropped + len(j.lines)}
+	v := updateJobView{Started: j.started, Running: j.running, Code: j.code, Failure: j.failure, Lines: j.dropped + len(j.lines), Restart: j.restart}
 	if !j.running {
 		f := j.finished
 		v.Finished = &f
@@ -288,7 +296,7 @@ func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name": engine.ToolName, "version": engine.Version, "commit": engine.Commit, "build_date": engine.BuildDate,
 		"go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH, "addr": s.cfg.Addr,
-		"paths": s.dataPaths(), "update": st,
+		"paths": s.dataPaths(), "update": st, "started": serverStarted,
 	})
 }
 
@@ -523,11 +531,16 @@ func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
 // helper, every output line is redacted against it, and it is wiped when the update ends.
 func (s *Server) runUpdate(job *updateJob, src string, secret *redactor) {
 	u := s.upd
-	defer s.mgr.unblockForUpdate()
+	restarting := false
+	defer func() {
+		if !restarting {
+			s.mgr.unblockForUpdate()
+		}
+	}()
 	defer secret.wipe()
 	ctx, cancel := context.WithTimeout(s.mgr.root, u.runTimeout)
 	defer cancel()
-	env := updateEnv()
+	env := append(updateEnv(), "ARGUS_UPDATE_FROM_WEB=1") // update.sh leaves out the long list of optional tools
 	how, wipeEnv := "", func() {}
 	if secret != nil {
 		dir, helper, err := u.askpassDir(askpassAlways)
@@ -583,7 +596,28 @@ func (s *Server) runUpdate(job *updateJob, src string, secret *redactor) {
 			code, failure = -1, secret.line(err.Error())
 		}
 	}
+	var plan *restartPlan
+	if code == 0 && failure == "" {
+		plan = s.planRestart(src)
+	}
+	if plan == nil {
+		job.end(code, failure)
+		return
+	}
+	add("[*] restarting ARGUS into the new version; this page reloads by itself when it is back")
+	job.mu.Lock()
+	job.restart = "starting"
+	job.mu.Unlock()
 	job.end(code, failure)
+	restarting = true // investigations stay blocked until the new process runs
+	time.Sleep(u.restartDelay)
+	err = s.restartNow(plan) // returns only when the exec failed
+	job.mu.Lock()
+	job.restart = "the restart failed (" + err.Error() + "); start ARGUS again to use the new version"
+	close(job.notify)
+	job.notify = make(chan struct{})
+	job.mu.Unlock()
+	s.mgr.unblockForUpdate()
 }
 
 // readLines splits r into lines (a long line is cut, not lost) and hands each one, cleaned, to add.

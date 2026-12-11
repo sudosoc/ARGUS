@@ -19,3 +19,7 @@ func detach(cmd *exec.Cmd) {
 	}
 	cmd.SysProcAttr.Setsid = true
 }
+
+// execSelf replaces the running server with path (same process id, terminal and open standard streams). Every other
+// file the server holds, the listening socket included, is closed on exec, so the new process can listen on the same address.
+func execSelf(path string, argv, env []string) error { return syscall.Exec(path, argv, env) }

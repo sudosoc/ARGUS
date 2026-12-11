@@ -14,6 +14,7 @@
 # Local changes in the source tree are stashed for a manual run and left alone (the update is
 # skipped) by the scheduled run. If the build fails the previous version stays installed.
 # Your reports, saved cases, proxy lists and custom site files are never touched.
+# Files that an earlier run with sudo left in this checkout are handed back to its owner (or the exact chown command is printed).
 
 set -Eeuo pipefail
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -171,9 +172,32 @@ case "$ACTION" in
     exit 0 ;;
 esac
 
+# ------------------------------------------------------ checkout ownership --
+# Running ./install.sh, ./update.sh or argus -update with sudo used to leave files in this checkout owned by root (.git/index,
+# refs, logs, objects, .argus-install.conf). The next update run as the account that owns the checkout (the web interface,
+# the scheduled job, a plain ./update.sh) then failed on git with "Permission denied", reported as an unreachable remote.
+# A run as root hands everything back to the owner when it ends; any other run repairs it first when it can use sudo.
+SRC_UID="$(stat -c %u "$SRC_DIR" 2>/dev/null || echo 0)"
+SRC_GID="$(stat -c %g "$SRC_DIR" 2>/dev/null || echo 0)"
+foreign_files() { find "$SRC_DIR" -xdev ! -uid "$SRC_UID" -print -quit 2>/dev/null; }
+give_back() { [[ "$SRC_UID" != 0 ]] && chown -R "$SRC_UID:$SRC_GID" -- "$SRC_DIR" 2>/dev/null || true; }
+if [[ $EUID -eq 0 && "$SRC_UID" != 0 ]]; then
+  give_back
+  trap give_back EXIT
+elif [[ $EUID -ne 0 && -n "$(foreign_files)" ]]; then
+  owner="$(stat -c %U "$SRC_DIR" 2>/dev/null || echo "$USER")"
+  fix_cmd="sudo chown -R $owner: \"$SRC_DIR\""
+  if [[ -z "$SUDO" ]] && have sudo && sudo -n true 2>/dev/null; then SUDO=sudo; fi
+  if [[ -n "$SUDO" ]] && $SUDO chown -R "$SRC_UID:$SRC_GID" -- "$SRC_DIR" && [[ -z "$(foreign_files)" ]]; then
+    ok "files in $SRC_DIR left by an earlier run with sudo were given back to $owner"
+  else
+    die "some files in $SRC_DIR belong to another account (an earlier run with sudo left them), so git cannot update them. Run this once, then update again: $fix_cmd"
+  fi
+fi
+
 # ----------------------------------------------------------------- locking --
 if have flock; then
-  exec 9>"$SRC_DIR/.update.lock"
+  exec 9>"$SRC_DIR/.update.lock" || die "cannot write $SRC_DIR/.update.lock (it belongs to another account): run sudo chown -R \"$(id -un):\" \"$SRC_DIR\" once, then update again"
   flock -n 9 || { warn "another update is already running"; exit 0; }
 fi
 
@@ -186,8 +210,24 @@ branch="$(git rev-parse --abbrev-ref HEAD)"
 [[ "$branch" != HEAD ]] || die "detached HEAD: check out a branch first (git checkout main)"
 info "current version: $old ($(git log -1 --format=%cs))"
 info "fetching updates..."
-retry_fetch() { local i; for i in 1 2 3; do git fetch --quiet origin && return 0; sleep $((i * 3)); done; return 1; }
-retry_fetch || die "cannot reach the remote (network down?)"
+FETCH_ERR=""
+retry_fetch() {
+  local i
+  for i in 1 2 3; do
+    if FETCH_ERR="$(git fetch --quiet origin 2>&1)"; then return 0; fi
+    printf '%s\n' "$FETCH_ERR" >&2
+    case "$FETCH_ERR" in *"Permission denied"*|*"dubious ownership"*|*"insufficient permission"*) return 1 ;; esac
+    sleep $((i * 3))
+  done
+  return 1
+}
+if ! retry_fetch; then
+  case "$FETCH_ERR" in
+    *"Permission denied"*|*"insufficient permission"*) die "git cannot write inside $SRC_DIR (some files belong to another account). Run this once, then update again: sudo chown -R $(id -un): \"$SRC_DIR\"" ;;
+    *"dubious ownership"*) die "git refuses $SRC_DIR because it belongs to another account. Run the update as the account that owns it, or: git config --global --add safe.directory \"$SRC_DIR\"" ;;
+    *) die "cannot reach the remote (network down?)" ;;
+  esac
+fi
 behind="$(git rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo 0)"
 dirty=0; if ! git diff --quiet || ! git diff --cached --quiet; then dirty=1; fi
 
@@ -262,7 +302,7 @@ if [[ $NOTOOLS -eq 0 ]]; then upgrade_tools; fi
 if [[ -x "$BIN_DIR/argus" ]]; then
   "$BIN_DIR/argus" -version >/dev/null || die "the installed binary does not run"
   ok "$("$BIN_DIR/argus" -version)"
-  [[ $QUIET -eq 1 ]] || PATH="$BIN_DIR:$PATH" "$BIN_DIR/argus" -doctor | sed -n '/^Optional tools/,$p'
+  [[ $QUIET -eq 1 || "${ARGUS_UPDATE_FROM_WEB:-}" == 1 ]] || PATH="$BIN_DIR:$PATH" "$BIN_DIR/argus" -doctor | sed -n '/^Optional tools/,$p'
 fi
 if [[ "$new" != "$old" ]]; then ok "updated $old -> $new"; else ok "no code changes (still $old)"; fi
-[[ $QUIET -eq 1 ]] || auto_status
+[[ $QUIET -eq 1 || "${ARGUS_UPDATE_FROM_WEB:-}" == 1 ]] || auto_status
