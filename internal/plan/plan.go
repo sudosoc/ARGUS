@@ -22,7 +22,7 @@ type Goal struct {
 
 // Collectors that only ever work on something the operator supplied explicitly (a file, pasted links, a
 // wallet, a place or period). They stay in every goal because they cannot reach for anything else.
-var explicitOnly = []string{"uploads", "iddecode", "crypto", "context"}
+var explicitOnly = []string{"uploads", "iddecode", "crypto", "ens", "context"}
 
 // Goals in display order. The first is the default.
 var Goals = []Goal{
@@ -31,7 +31,7 @@ var Goals = []Goal{
 	{ID: "verify", Label: "Check a claimed identity", Question: "Is this person who they say they are, and is anything against them?",
 		Modules: append([]string{"people", "profiles", "profilecard", "social", "records", "sanctions", "mentions", "bizreg", "company", "devtrace", "keys", "idproofs"}, explicitOnly...)},
 	{ID: "exposure", Label: "See what is exposed", Question: "What can anyone find about this account, address or number?",
-		Modules: append([]string{"social", "profiles", "profilecard", "footprint", "phone", "breach", "images", "keys", "idproofs", "devtrace", "codesearch", "mentions", "activity", "keyed"}, explicitOnly...)},
+		Modules: append([]string{"social", "profiles", "profilecard", "footprint", "phone", "breach", "images", "keys", "idproofs", "devtrace", "codesearch", "mentions", "ahmia", "activity", "keyed"}, explicitOnly...)},
 	{ID: "infrastructure", Label: "Investigate a domain, IP or company", Question: "Who runs this site, network or organisation, and what is exposed?",
 		Modules: append([]string{"domain", "ip", "asn", "keyed", "sitefiles", "docmeta", "lookalike", "webhistory", "company", "bizreg", "records", "syswrap", "dorks"}, explicitOnly...)},
 	{ID: "everything", Label: "Everything available", Question: "Run every collector that applies to what I entered (slowest, sends the most).", Modules: nil},
@@ -103,6 +103,8 @@ var meta = map[string]Meta{
 	"uploads":     {"Metadata and text inside files you added", []string{"files"}, "", "light"},
 	"iddecode":    {"When a pasted link or ID was created", []string{"notes"}, "", "light"},
 	"crypto":      {"Activity of a wallet address", []string{"wallet"}, "public blockchain explorers and ENS", "light"},
+	"ahmia":       {"Mentions of the username, e-mail or domain in the public index of .onion sites", []string{"username", "email", "domain"}, "Ahmia's search page on the normal web (no Tor, no .onion page is opened)", "light"},
+	"ens":         {"ENS name and text records of a wallet or .eth name, and its Farcaster account", []string{"wallet", "username"}, "a public Ethereum node and a public Farcaster hub", "light"},
 	"context":     {"Nearby places and news for a place and period", []string{"coords", "period"}, "map tiles, geo search and news archives", "medium"},
 }
 

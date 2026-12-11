@@ -67,17 +67,7 @@ func githubProfile(ctx context.Context, c *httpx.Client, user string, emit func(
 	if strings.TrimSpace(r.Name) == "" {
 		githubNameFallbacks(ctx, c, user, emit)
 	}
-
-	// SSH public keys are public and unique to a person's machines.
-	if resp, err := c.Do(ctx, httpx.Request{URL: "https://github.com/" + esc(user) + ".keys", Timeout: 10 * time.Second}); err == nil && resp.StatusCode == 200 {
-		if keys := strings.Fields(strings.TrimSpace(string(resp.Body))); len(keys) > 0 {
-			n := strings.Count(string(resp.Body), "ssh-")
-			if n > 0 {
-				emit(profile("GitHub public SSH keys", "https://github.com/"+user+".keys", 0.9,
-					map[string]string{"keys": strconv.Itoa(n), "note": "the same key on another service proves the same person"}))
-			}
-		}
-	}
+	// The account's public SSH keys are read with the other hosts' keys (sshkeys.go), so a key can be matched across them.
 }
 
 // githubCommits reads author identities from recent commits of the user's own

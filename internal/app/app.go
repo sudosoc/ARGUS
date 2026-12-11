@@ -16,6 +16,7 @@ import (
 	"github.com/sudosoc/argus/internal/engine"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/modules/activity"
+	"github.com/sudosoc/argus/internal/modules/ahmia"
 	"github.com/sudosoc/argus/internal/modules/asn"
 	"github.com/sudosoc/argus/internal/modules/bizreg"
 	"github.com/sudosoc/argus/internal/modules/breach"
@@ -28,6 +29,7 @@ import (
 	"github.com/sudosoc/argus/internal/modules/docmeta"
 	"github.com/sudosoc/argus/internal/modules/domain"
 	"github.com/sudosoc/argus/internal/modules/dorks"
+	"github.com/sudosoc/argus/internal/modules/ens"
 	"github.com/sudosoc/argus/internal/modules/footprint"
 	"github.com/sudosoc/argus/internal/modules/iddecode"
 	"github.com/sudosoc/argus/internal/modules/idproofs"
@@ -193,12 +195,14 @@ func Build(o Options) (*Built, error) {
 	eng.Register(sitefiles.New())
 	eng.Register(bizreg.New())
 	eng.Register(mentions.New())
+	eng.Register(ahmia.New())
 	eng.Register(devtrace.New())
 	eng.Register(docmeta.New())
 	eng.Register(records.New())
 	eng.Register(activity.New())
 	eng.Register(phone.New())
 	eng.Register(crypto.New())
+	eng.Register(ens.New())
 	eng.Register(asn.New())
 	eng.Register(iddecode.New())
 	eng.Register(keys.New())
@@ -213,6 +217,9 @@ func Build(o Options) (*Built, error) {
 	eng.Register(codesearch.New())
 	eng.Register(profilecard.New())
 	eng.AddEnricher(profilecard.Enricher())
+	if !o.NoWayback {
+		eng.AddEnricher(profilecard.HistoryEnricher()) // after the people are resolved: archived copies of the best match's own profile pages
+	}
 	eng.AddEnricher(keys.KeyoxideEnricher()) // after profilecard's: Keyoxide profiles linked from the pages it read; only when keys ran
 	eng.Register(secretscan.New())           // opt-in: clones the typed GitHub user's public repositories to look for leaked credentials
 	for _, m := range posts.New() {          // opt-in: copies public posts only when named
