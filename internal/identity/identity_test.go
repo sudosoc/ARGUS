@@ -586,3 +586,26 @@ func TestCompareSignalsOrderIsStable(t *testing.T) {
 		}
 	}
 }
+
+// Two accounts of different names on different hosts that carry the same public SSH key are one person: the strongest
+// account-level link, worded as such.
+func TestSharedSSHKeyJoinsAccounts(t *testing.T) {
+	kind, fp := models.SSHKeyKind+"Zm9vYmFy", "SHA256:Zm9vYmFy"
+	res := Resolve([]Input{
+		{Rec: models.Record{Platform: "GitHub", URL: "https://github.com/alice", Self: true, Usernames: []string{"github:alice"}, IDs: map[string]string{kind: fp}}, Source: "profiles: GitHub public SSH keys"},
+		{Rec: models.Record{Platform: "Launchpad", URL: "https://launchpad.net/~asmith", Self: true, Usernames: []string{"launchpad:asmith"}, IDs: map[string]string{kind: fp}}, Source: "profiles: Launchpad public SSH keys"},
+		{Rec: models.Record{Platform: "GitLab", URL: "https://gitlab.com/bob", Self: true, Usernames: []string{"gitlab:bob"}, IDs: map[string]string{models.SSHKeyKind + "b3RoZXI": "SHA256:b3RoZXI"}}, Source: "profiles: GitLab public SSH keys"},
+	}, Anchors{Username: "alice"})
+	if len(res.Identities) != 2 {
+		t.Fatalf("want alice+asmith joined and bob apart, got %d identities", len(res.Identities))
+	}
+	var joined *models.Identity
+	for i := range res.Identities {
+		if len(res.Identities[i].Records) == 2 {
+			joined = &res.Identities[i]
+		}
+	}
+	if joined == nil || len(joined.Merges) != 1 || joined.Merges[0].Strength != 0.95 || !strings.Contains(joined.Merges[0].Reason, "public SSH key") {
+		t.Fatalf("merge: %+v", joined)
+	}
+}

@@ -28,6 +28,7 @@ import (
 	"github.com/sudosoc/argus/internal/modules/docmeta"
 	"github.com/sudosoc/argus/internal/modules/domain"
 	"github.com/sudosoc/argus/internal/modules/dorks"
+	"github.com/sudosoc/argus/internal/modules/ens"
 	"github.com/sudosoc/argus/internal/modules/footprint"
 	"github.com/sudosoc/argus/internal/modules/iddecode"
 	"github.com/sudosoc/argus/internal/modules/idproofs"
@@ -199,6 +200,7 @@ func Build(o Options) (*Built, error) {
 	eng.Register(activity.New())
 	eng.Register(phone.New())
 	eng.Register(crypto.New())
+	eng.Register(ens.New())
 	eng.Register(asn.New())
 	eng.Register(iddecode.New())
 	eng.Register(keys.New())

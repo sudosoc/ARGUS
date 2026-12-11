@@ -30,6 +30,12 @@ type Record struct {
 	NameKind  string            `json:"name_kind,omitempty"` // where Name was read: profile (a name field the owner filled in) | title (a page or payment title) | commit (a commit author line)
 }
 
+// SSHKeyKind starts the Record.IDs kind under which a public SSH key is recorded ("ssh key " + the base64 part of its SHA256
+// fingerprint; the value is the whole fingerprint). Each key is its own kind, so an account keeps all its keys and two records
+// share a kind exactly when they share the key. Only the key's owner can add a public key to an account, so the identity and
+// correlation stages treat a shared key as one of the strongest links.
+const SSHKeyKind = "ssh key "
+
 // Fact is one attribute value of an identity together with its provenance.
 type Fact struct {
 	Value     string   `json:"value"`

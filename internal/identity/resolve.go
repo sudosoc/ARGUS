@@ -435,6 +435,9 @@ func countPlausible(ids []models.Identity) int {
 }
 
 func describeKey(k string) string {
+	if strings.HasPrefix(k, "acct:"+models.SSHKeyKind) {
+		return "the same public SSH key (only its owner can add it)"
+	}
 	parts := strings.SplitN(k, ":", 3)
 	switch parts[0] {
 	case "email":
@@ -661,6 +664,8 @@ func keyStrength(k string) float64 {
 	switch {
 	case strings.HasPrefix(k, "id:"), strings.HasPrefix(k, "email:"), strings.HasPrefix(k, "phone:"):
 		return 0.9
+	case strings.HasPrefix(k, "acct:"+models.SSHKeyKind):
+		return 0.95 // only the key's owner can add a public key to an account
 	case strings.HasPrefix(k, "acct:"):
 		return 0.8
 	case strings.HasPrefix(k, "site:"):

@@ -30,6 +30,7 @@ var catalog = map[string]Entry{
 	"idproofs":    {Group: "Identity", Label: "Identity statements of a domain (WebFinger, NIP-05)"},
 	"iddecode":    {Group: "Identity", Label: "Dates inside IDs and links"},
 	"crypto":      {Group: "Identity", Label: "Wallet activity"},
+	"ens":         {Group: "Identity", Label: "ENS names and Farcaster"},
 	"social":      {Group: "Accounts", Label: "Username on thousands of sites"},
 	"profiles":    {Group: "Accounts", Label: "Public profile APIs"},
 	"profilecard": {Group: "Accounts", Label: "Profile pages as a visitor sees them"},

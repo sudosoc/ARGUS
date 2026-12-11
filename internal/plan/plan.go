@@ -22,7 +22,7 @@ type Goal struct {
 
 // Collectors that only ever work on something the operator supplied explicitly (a file, pasted links, a
 // wallet, a place or period). They stay in every goal because they cannot reach for anything else.
-var explicitOnly = []string{"uploads", "iddecode", "crypto", "context"}
+var explicitOnly = []string{"uploads", "iddecode", "crypto", "ens", "context"}
 
 // Goals in display order. The first is the default.
 var Goals = []Goal{
@@ -103,6 +103,7 @@ var meta = map[string]Meta{
 	"uploads":     {"Metadata and text inside files you added", []string{"files"}, "", "light"},
 	"iddecode":    {"When a pasted link or ID was created", []string{"notes"}, "", "light"},
 	"crypto":      {"Activity of a wallet address", []string{"wallet"}, "public blockchain explorers and ENS", "light"},
+	"ens":         {"ENS name and text records of a wallet or .eth name, and its Farcaster account", []string{"wallet", "username"}, "a public Ethereum node and a public Farcaster hub", "light"},
 	"context":     {"Nearby places and news for a place and period", []string{"coords", "period"}, "map tiles, geo search and news archives", "medium"},
 }
 

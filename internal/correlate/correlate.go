@@ -334,6 +334,11 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	for _, k := range idKinds {
 		v := a.IDs[k]
 		if w, ok := b.IDs[k]; ok && strings.EqualFold(v, w) && v != "" {
+			if strings.HasPrefix(k, models.SSHKeyKind) {
+				// a key pair lives on its owner's machines and only the owner can add its public half to an account
+				add("identifier", 0.95, "the same public SSH key ("+v+") is on both; only the key's owner can add it to an account")
+				continue
+			}
 			add("identifier", 0.9, "the same "+k+" ("+v+") is on both")
 		}
 	}

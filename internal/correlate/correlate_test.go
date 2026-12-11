@@ -337,3 +337,20 @@ func TestCrossPostingIsASupportingSignalOnly(t *testing.T) {
 		t.Fatalf("a handle and a cross-post: listed, still not likely: %+v", c)
 	}
 }
+
+// The same public SSH key on two accounts of different names is a very strong link: only the key's owner can add it.
+func TestSharedSSHKeyIsAVeryStrongLink(t *testing.T) {
+	kind := models.SSHKeyKind + "q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"
+	rep := &models.Report{Accounts: []models.Account{
+		acct("GitHub", "alice", func(a *models.Account) { a.IDs = map[string]string{kind: "SHA256:q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"} }),
+		acct("Launchpad", "a-smith", func(a *models.Account) { a.IDs = map[string]string{kind: "SHA256:q3K0o1Q2w9ZfJvXHc4l8mJ1o8m0rN4c3b2a1x0y9z8w"} }),
+	}}
+	cs, _ := Run(rep)
+	c := find(cs, "github:alice", "launchpad:a-smith")
+	if c == nil || c.Verdict != "same" || !hasKind(c, "identifier") {
+		t.Fatalf("%+v", cs)
+	}
+	if s := c.Signals[0]; s.Weight != 0.95 || !strings.Contains(s.Reason, "public SSH key") || !strings.Contains(s.Reason, "only the key's owner") {
+		t.Errorf("signal: %+v", s)
+	}
+}

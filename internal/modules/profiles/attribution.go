@@ -86,10 +86,16 @@ type attrs struct {
 	companies []string
 	domains   []string // website / non-free e-mail domains
 	emails    []string
+	keys      []string // public SSH key fingerprints
+	platform  string   // the platform of the account record, when there is one
 }
 
 func attrsOf(f models.Finding) attrs {
 	var a attrs
+	a.keys = keyFingerprints(f)
+	if f.Record != nil {
+		a.platform = f.Record.Platform
+	}
 	for _, k := range []string{"name", "full name", "real name", "display name", "commit author names"} {
 		if v := f.Details[k]; v != "" {
 			a.names = append(a.names, strings.Split(v, ", ")...)
@@ -211,6 +217,18 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 			why = append(why, "details agree with another platform's profile")
 		}
 
+		// 2b. the same public SSH key on another platform's account: only the key's owner can add it
+		for j := range fs {
+			if j == i || as[j].platform == "" || as[j].platform == a.platform {
+				continue
+			}
+			if shared := sharedOf(a.keys, as[j].keys); shared != "" {
+				score += 0.35
+				why = append(why, "the same public SSH key ("+shared+") is on the "+as[j].platform+" account of this name; only its owner can add it")
+				break
+			}
+		}
+
 		// 3. internal consistency: a contact e-mail that looks like the handle/name
 		consistent := false
 		for _, e := range a.emails {
@@ -290,6 +308,18 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 		}
 	}
 	return out
+}
+
+// sharedOf returns the first value two sorted lists share, or "".
+func sharedOf(a, b []string) string {
+	for _, x := range a {
+		for _, y := range b {
+			if x == y {
+				return x
+			}
+		}
+	}
+	return ""
 }
 
 func isGitHub(src string) bool { return strings.HasPrefix(src, "GitHub") }

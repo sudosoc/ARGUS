@@ -54,6 +54,8 @@ var enrichers = []enricher{
 	{"lichess", lichess},
 	{"chesscom", chessCom},
 	{"reddit", reddit},
+	{"gitee", gitee},
+	{"ssh-keys", sshKeys},
 }
 
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
@@ -96,12 +98,18 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
+	var all []models.Finding
 	for _, u := range users {
 		fs := buf[u]
 		sort.SliceStable(fs, func(i, j int) bool { return fs[i].Source < fs[j].Source })
 		for _, f := range attribute(u, fs, t) {
 			emit(f)
 		}
+		all = append(all, fs...)
+	}
+	// one public SSH key on accounts of different names (or hosts): said once, as a summary
+	if f, ok := sharedKeys(all); ok {
+		emit(f)
 	}
 	return nil
 }
