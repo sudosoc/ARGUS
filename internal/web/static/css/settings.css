@@ -138,6 +138,11 @@
 .ab-cmds li { display: flex; gap: 4px; align-items: center; }
 .ab-progress { margin: var(--sp-2) 0 0; }
 .ab-log { max-height: 340px; margin: var(--sp-2) 0 0; padding: var(--sp-3); overflow: auto; background: var(--well); border: 1px solid var(--line); border-radius: var(--r-md); font: var(--fs-xs) / 1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ab-note { display: flex; align-items: flex-start; gap: var(--sp-2); max-width: 80ch; }
+.ab-note .ic { flex: none; margin-top: 2px; color: var(--accent); }
+.ab-passfield { max-width: 52ch; margin: var(--sp-3) 0; }
+.ab-pass { width: 100%; }
+.ab-passmsg { margin: var(--sp-2) 0 0; }
 .callout.ok-box { border-left-color: var(--ok); }
 .callout.ok-box .ic { color: var(--ok); }
 

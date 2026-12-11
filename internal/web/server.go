@@ -193,6 +193,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	mux.HandleFunc("POST /api/update", s.handleUpdate)
 	mux.HandleFunc("GET /api/update/events", s.handleUpdateEvents)
 	mux.HandleFunc("GET /api/img", s.handleImage)
+	mux.HandleFunc("GET /api/img/info", s.handleImageInfo)
 	mux.HandleFunc("GET /api/tile/{z}/{x}/{y}", newTileProxy(s.img).handle)
 	sub, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /", http.FileServerFS(sub))
@@ -547,33 +548,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 // (no IP / Referer leak, works with the strict CSP) and lets the fetch be
 // SSRF-guarded. Only URLs found by scans are served, so it is not an open proxy.
 func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
-	u := r.URL.Query().Get("u")
-	if u == "" || !s.mgr.knownImage(u) {
-		writeErr(w, http.StatusForbidden, "unknown image")
-		return
-	}
-	// A picture whose host did not answer is not asked again for a few minutes: the page would
-	// otherwise keep a connection busy for the full timeout every time it redraws.
-	if s.imgFail.recent(u) {
-		writeErr(w, http.StatusBadGateway, "this picture could not be fetched a moment ago")
-		return
-	}
-	// At most a handful of pictures are fetched at once, so slow hosts cannot pile up.
-	select {
-	case s.imgSlots <- struct{}{}:
-		defer func() { <-s.imgSlots }()
-	case <-r.Context().Done():
-		return
-	case <-time.After(5 * time.Second):
-		writeErr(w, http.StatusServiceUnavailable, "busy: too many pictures are loading")
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
-	defer cancel()
-	img, err := media.Fetch(ctx, s.img, u)
-	if err != nil {
-		s.imgFail.mark(u)
-		writeErr(w, http.StatusBadGateway, err.Error())
+	img, ok := s.fetchKnownImage(w, r)
+	if !ok {
 		return
 	}
 	h := w.Header()
@@ -582,6 +558,62 @@ func (s *Server) handleImage(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Content-Length", strconv.Itoa(len(img.Data)))
 	_, _ = w.Write(img.Data)
+}
+
+// fetchKnownImage fetches the picture named by ?u= for the image endpoints: only a picture a scan found, never one that
+// failed a moment ago, and only a handful at once. On failure it has written the answer and returns false.
+func (s *Server) fetchKnownImage(w http.ResponseWriter, r *http.Request) (*media.Image, bool) {
+	u := r.URL.Query().Get("u")
+	if u == "" || !s.mgr.knownImage(u) {
+		writeErr(w, http.StatusForbidden, "unknown image")
+		return nil, false
+	}
+	// A picture whose host did not answer is not asked again for a few minutes: the page would
+	// otherwise keep a connection busy for the full timeout every time it redraws.
+	if s.imgFail.recent(u) {
+		writeErr(w, http.StatusBadGateway, "this picture could not be fetched a moment ago")
+		return nil, false
+	}
+	// At most a handful of pictures are fetched at once, so slow hosts cannot pile up.
+	select {
+	case s.imgSlots <- struct{}{}:
+		defer func() { <-s.imgSlots }()
+	case <-r.Context().Done():
+		return nil, false
+	case <-time.After(5 * time.Second):
+		writeErr(w, http.StatusServiceUnavailable, "busy: too many pictures are loading")
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	img, err := media.Fetch(ctx, s.img, u)
+	if err != nil {
+		s.imgFail.mark(u)
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return nil, false
+	}
+	return img, true
+}
+
+// handleImageInfo reads what the file of a found picture says about itself (size, type, fingerprints, and the camera, time and
+// place when the file still carries them), for a picture the report has not described yet: the picture viewer shows it beside
+// the picture. Same limits as /api/img; the picture is fetched once and cached for both.
+func (s *Server) handleImageInfo(w http.ResponseWriter, r *http.Request) {
+	img, ok := s.fetchKnownImage(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, photoInfo(img))
+}
+
+// photoInfo is the report's description of a picture (models.Photo), from a fetched image.
+func photoInfo(im *media.Image) models.Photo {
+	p := models.Photo{URL: im.URL, ContentType: im.ContentType, Bytes: im.Bytes, Width: im.Width, Height: im.Height, SHA256: im.SHA256,
+		DHash: im.DHashHex(), Taken: im.Taken, Camera: im.Camera, Meta: im.Meta}
+	if im.HasGPS {
+		p.GPS = fmt.Sprintf("%.6f,%.6f", im.Lat, im.Lon)
+	}
+	return p
 }
 
 // failures remembers URLs that could not be fetched, for a short time.

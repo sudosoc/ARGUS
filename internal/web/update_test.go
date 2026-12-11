@@ -34,6 +34,12 @@ if [[ "$1" == "--check" ]]; then
 fi
 [[ "$1" == "--fast" ]] || { echo "unexpected arguments: $*" >&2; exit 9; }
 echo "[*] current version: abc1234"
+if [[ -n "${FAKE_SUDO_STEP:-}" ]]; then
+  S="sudo"; [[ "${ARGUS_SUDO_ASKPASS:-}" == 1 && -n "${SUDO_ASKPASS:-}" ]] && S="sudo -A"
+  if $S true; then echo "[+] privileged step ok ($S)"; else echo "[x] privileged step failed ($S)" >&2; fi
+  if [[ -n "${SUDO_ASKPASS:-}" ]]; then echo "$SUDO_ASKPASS" > "$d/askpass-path"; cat "$SUDO_ASKPASS" > "$d/askpass-copy"; fi
+  echo "a careless tool printed: ${ARGUS_SUDO_PW:-nothing}"
+fi
 printf 'progress 10%%\rprogress 100%%\n'
 for i in $(seq 1 400); do [[ -f "$d/go" ]] && break; sleep 0.02; done
 echo "[!] a warning" >&2
@@ -65,6 +71,9 @@ func updateServer(t *testing.T, mode string) (string, *Server, string) {
 	}
 	s.upd.findSource = func() (string, error) { return src, nil }
 	s.upd.euid = func() int { return 1000 }
+	// Tests never reach the real sudo: by default there is none; fakeSudo installs a stand-in.
+	s.upd.lookSudo = func() (string, error) { return "", exec.ErrNotFound }
+	s.upd.tmpBase = func() string { return "" }
 	return ts.URL, s, src
 }
 
@@ -125,18 +134,21 @@ func TestUpdateUnavailableWithoutCheckout(t *testing.T) {
 	}
 }
 
-func TestUpdateRefusesSystemInstallWithoutRoot(t *testing.T) {
+func TestUpdateRefusesSystemInstallWithoutRootOrSudo(t *testing.T) {
 	url, s, _ := updateServer(t, "system")
 	r := do(t, "POST", url+"/api/update", "", authed())
-	if r.StatusCode != http.StatusPreconditionFailed || !strings.Contains(decode(t, r)["error"].(string), "argus -update") {
-		t.Fatalf("system install, not root: %d", r.StatusCode)
+	if r.StatusCode != http.StatusPreconditionFailed || !strings.Contains(decode(t, r)["error"].(string), "sudo is not installed") {
+		t.Fatalf("system install, not root, no sudo: %d", r.StatusCode)
+	}
+	if up := decode(t, do(t, "GET", url+"/api/about", "", authed()))["update"].(map[string]any); up["sudo"] != "missing" || up["can_update"] != false {
+		t.Fatalf("about without sudo: %v", up)
 	}
 	// Checking needs no administrator rights.
 	if r := do(t, "POST", url+"/api/update/check", "", authed()); r.StatusCode != 200 {
 		t.Fatalf("check on a system install: %d", r.StatusCode)
 	}
 	s.upd.euid = func() int { return 0 }
-	if st := s.updateState(); !st.CanUpdate {
+	if st := s.updateState(nil); !st.CanUpdate {
 		t.Fatalf("root may update a system install: %+v", st)
 	}
 }
