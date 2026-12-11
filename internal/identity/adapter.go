@@ -160,8 +160,23 @@ func emailFromVia(via string) string {
 }
 
 // RecordFromFinding converts a finding into a person Record when it describes
-// a profile. Findings that already carry a Record are used as is.
+// a profile. Findings that already carry a Record are used as is; the account's
+// public numbers and its verified/private marks are taken from the finding's
+// details when the record does not carry them (collectors that only write details).
 func RecordFromFinding(f models.Finding, a Anchors) (models.Record, bool) {
+	r, ok := recordFromFinding(f, a)
+	if !ok {
+		return r, false
+	}
+	if f.Category == "profile" || f.Category == "identity" || f.Category == "posts" || f.Record != nil {
+		r.Stats = models.MergeStats(models.MergeStats(nil, r.Stats), models.StatsFromDetails(f.Details))
+		r.Verified = r.Verified || f.Details["verified"] == "yes"
+		r.Private = r.Private || strings.HasPrefix(f.Details["private"], "yes")
+	}
+	return r, true
+}
+
+func recordFromFinding(f models.Finding, a Anchors) (models.Record, bool) {
 	if f.Record != nil {
 		r := *f.Record
 		if r.Platform == "" {

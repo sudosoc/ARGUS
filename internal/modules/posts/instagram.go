@@ -231,10 +231,17 @@ func parseInstagram(out []byte, name, profileURL string, runErr error, timedOut 
 	}
 
 	pr := o.Profile
-	rec := &models.Record{Platform: "Instagram", URL: profileURL, Name: pr.FullName, Bio: pr.Biography, Photo: pr.Picture, Self: true,
-		Usernames: []string{"instagram:" + strings.ToLower(name)}}
-	if pr.ExternalURL != "" {
-		rec.Websites = append(rec.Websites, pr.ExternalURL)
+	rec := &models.Record{Platform: "Instagram", URL: profileURL, Name: strings.TrimSpace(pr.FullName), Bio: pr.Biography, Photo: pr.Picture, Self: true,
+		Usernames: []string{"instagram:" + strings.ToLower(name)}, Verified: pr.Verified, Private: o.Private || pr.Private,
+		Stats: map[string]string{"followers": fmt.Sprint(pr.Followers), "following": fmt.Sprint(pr.Followees), "posts": fmt.Sprint(pr.MediaCount)}}
+	if rec.Name != "" {
+		rec.NameKind = "profile" // the name field the owner filled in
+	}
+	if pr.IGTVCount > 0 {
+		rec.Stats["long_videos"] = fmt.Sprint(pr.IGTVCount)
+	}
+	if u := strings.TrimSpace(pr.ExternalURL); strings.HasPrefix(u, "http") {
+		rec.Websites = append(rec.Websites, u)
 	}
 	rec.Emails = extract.Emails(pr.Biography)
 	rec.Phones = extract.Phones(pr.Biography)
@@ -262,6 +269,9 @@ func parseInstagram(out []byte, name, profileURL string, runErr error, timedOut 
 	}
 	if pr.Biography != "" {
 		d["bio"] = pr.Biography
+	}
+	if len(rec.Websites) > 0 {
+		d["website"] = rec.Websites[0] // the link the owner set on the profile: listed as a lead like other profile website fields
 	}
 	res.Record, res.Details = rec, d
 	if o.Private || pr.Private {
