@@ -16,7 +16,7 @@ import (
 	"github.com/sudosoc/argus/internal/scanner"
 )
 
-// enrichCase: a fast username scan finds three accounts; a slow collector waits until it sees an account page being read (or gives
+// enrichCase: a fast username scan finds three accounts; a slow collector waits until it sees the account pages being read (or gives
 // up after a second) and then states that one of the accounts was already read in depth. The enricher reads each found account
 // that no collector read in depth.
 type enrichCase struct {
@@ -41,10 +41,17 @@ func newEnrichCase(t *testing.T, early bool) *enrichCase {
 		}
 	}})
 	ec.e.Register(&fake{name: "slow", can: func(t models.Target) bool { return t.Username != "" }, run: func(_ models.Target, emit func(models.Finding)) {
-		select {
-		case <-readStarted:
-			ec.sawRead.Store(true)
-		case <-time.After(time.Second):
+		// wait until all three account pages are being read (or a second has passed), so the test does not depend on how fast
+		// the reads are scheduled
+		deadline := time.After(time.Second)
+	wait:
+		for seen := 0; seen < 3; seen++ {
+			select {
+			case <-readStarted:
+				ec.sawRead.Store(true)
+			case <-deadline:
+				break wait
+			}
 		}
 		// beta turns out to have been read in depth: the finished case no longer calls for the enricher to read it
 		emit(models.Finding{Source: "beta in depth", Status: models.StatusFound, URL: page("beta"), Record: &models.Record{Platform: "Beta"}})
