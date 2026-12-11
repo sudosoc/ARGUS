@@ -334,7 +334,12 @@ func build(f models.Finding, sp spec, handle string, cd card) models.Finding {
 		d["links"] = strings.Join(first(links, 12), " · ")
 	}
 	rec := &models.Record{Platform: sp.name, URL: f.URL, Name: cd.Name, NameKind: "title", Bio: cd.Bio, Photo: cd.Photo, Self: true,
-		Usernames: []string{strings.ToLower(sp.name) + ":" + strings.ToLower(handle)}}
+		Usernames: []string{strings.ToLower(sp.name) + ":" + strings.ToLower(handle)}, Verified: cd.Verified, Private: cd.Private}
+	for k, v := range cd.Numbers {
+		if sk := models.StatKeyOf(k); sk != "" {
+			rec.Stats = models.MergeStats(rec.Stats, map[string]string{sk: v})
+		}
+	}
 	for _, l := range links {
 		rec.Websites = append(rec.Websites, l) // the resolver ignores platform addresses as "personal sites"; Compare uses them as declared links
 		f.Entities = append(f.Entities, models.Entity{Type: models.EntURL, Value: l})
@@ -584,23 +589,88 @@ func firstNonEmpty(v ...string) string {
 
 func parseInstagram(doc, handle string) card {
 	c := parseOG(doc, handle)
+	c.Handle = handle
 	m := metas(doc)
 	desc := firstNonEmpty(m["og:description"], m["description"])
 	c.Bio = ""
+	// "12 Followers, 46 Following, 0 Posts - See Instagram photos and videos from Name (@handle)", or with a bio:
+	// "1,234 Followers, 56 Following, 78 Posts - Name (@handle) on Instagram: "bio""
 	if s := reIGStats.FindStringSubmatch(desc); s != nil {
 		c.Numbers["followers"], c.Numbers["following"], c.Numbers["posts"] = strings.TrimSpace(s[1]), strings.TrimSpace(s[2]), strings.TrimSpace(s[3])
 	}
 	if b := reIGBio.FindStringSubmatch(desc); b != nil {
 		c.Bio = strings.TrimSpace(b[1])
 	}
+	// The title is "Name (@handle) • Instagram photos and videos", "(@handle) • …" or "handle • …" when no name is set.
+	c.Name = ""
 	if t := m["og:title"]; t != "" {
 		if i := strings.Index(t, " (@"); i > 0 {
 			c.Name = strings.TrimSpace(t[:i])
-		} else if strings.Contains(t, "Instagram") {
-			c.Name = ""
 		}
 	}
+	if c.Name == "" {
+		for _, re := range reIGFrom {
+			if s := re.FindStringSubmatch(desc); s != nil {
+				c.Name = strings.TrimSpace(s[1])
+				break
+			}
+		}
+	}
+	if strings.EqualFold(strings.TrimPrefix(c.Name, "@"), handle) {
+		c.Name = "" // a handle is not a display name
+	}
+	c.Links = append(c.Links, igExternal(doc, handle)...)
 	return c
+}
+
+var (
+	reIGFrom     = []*regexp.Regexp{regexp.MustCompile(`videos from\s+(.+?)\s+\(@[A-Za-z0-9._]+\)`), regexp.MustCompile(`Posts?\s+-\s+(.+?)\s+\(@[A-Za-z0-9._]+\)\s+on Instagram`)}
+	reIGUser     = regexp.MustCompile(`"username"\s*:\s*"([A-Za-z0-9._]+)"`)
+	reIGExternal = regexp.MustCompile(`"external_url"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+	reIGBioLinks = regexp.MustCompile(`"bio_links"\s*:\s*\[(.*?)\]`)
+	reIGLinkURL  = regexp.MustCompile(`"url"\s*:\s*"((?:[^"\\]|\\.)*)"`)
+)
+
+// igExternal reads the link the account sets on its profile ("external_url", "bio_links") from the data the page embeds. Only the
+// data next to the account's own "username" is read, so a suggested account's link is never taken for the owner's.
+func igExternal(doc, handle string) []string {
+	var out []string
+	users := reIGUser.FindAllStringSubmatchIndex(doc, -1)
+	for i, loc := range users {
+		if !strings.EqualFold(doc[loc[2]:loc[3]], handle) {
+			continue
+		}
+		// the object of this account only: from the previous account's username to the next one's, at most 6000 bytes each way
+		lo, hi := max(loc[0]-6000, 0), min(loc[1]+6000, len(doc))
+		if i > 0 {
+			lo = max(lo, users[i-1][1])
+		}
+		if i+1 < len(users) {
+			hi = min(hi, users[i+1][0])
+		}
+		win := doc[lo:hi]
+		unq := func(raw string) string {
+			var v string
+			if json.Unmarshal([]byte(`"`+raw+`"`), &v) != nil {
+				return ""
+			}
+			return strings.TrimSpace(v)
+		}
+		for _, x := range reIGExternal.FindAllStringSubmatch(win, -1) {
+			if v := unq(x[1]); strings.HasPrefix(v, "http") {
+				out = append(out, v)
+			}
+		}
+		for _, bl := range reIGBioLinks.FindAllStringSubmatch(win, -1) {
+			for _, x := range reIGLinkURL.FindAllStringSubmatch(bl[1], -1) {
+				if v := unq(x[1]); strings.HasPrefix(v, "http") {
+					out = append(out, v)
+				}
+			}
+		}
+		break
+	}
+	return out
 }
 
 func parseThreads(doc, handle string) card {

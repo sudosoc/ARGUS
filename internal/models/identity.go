@@ -28,6 +28,11 @@ type Record struct {
 	IDs       map[string]string `json:"ids,omitempty"`       // unique identifiers: orcid, wikidata, linkedin, github, openalex…
 	Self      bool              `json:"self,omitempty"`      // authored by the person themself (a profile / CV / home page), not a third-party record
 	NameKind  string            `json:"name_kind,omitempty"` // where Name was read: profile (a name field the owner filled in) | title (a page or payment title) | commit (a commit author line)
+	// Stats are the public numbers the page shows about the account, under the stable keys of StatKeys (followers, following,
+	// posts, repos…), as the page writes them ("1.2K", "1234"). Only what the platform shows to anyone is kept.
+	Stats    map[string]string `json:"stats,omitempty"`
+	Verified bool              `json:"verified,omitempty"` // the platform marks the account as verified
+	Private  bool              `json:"private,omitempty"`  // the account is private: only its card is public
 }
 
 // SSHKeyKind starts the Record.IDs kind under which a public SSH key is recorded ("ssh key " + the base64 part of its SHA256
@@ -63,6 +68,9 @@ type Merge struct {
 	Kind     string  `json:"kind"`     // identifier | picture | name
 	Strength float64 `json:"strength"` // 0-1: how much the evidence alone is worth
 	Reason   string  `json:"reason"`   // what the two records share, in words
+	// Code and Args say Reason as a code and its values (see identity.MergeCodes), so the interface can word it in any language.
+	Code string   `json:"code,omitempty"`
+	Args []string `json:"args,omitempty"`
 }
 
 // Split is a merge the operator undid: the two records are never put in one person again.
@@ -101,6 +109,40 @@ type Identity struct {
 	Docs    []string          `json:"documents,omitempty"` // CV / resume URLs
 	Records []RecordRef       `json:"records"`
 	Related []Related         `json:"related,omitempty"` // other people who may be the same individual
+
+	// Accounts is one summary per account the person's records were read from: the card and the posts reader of the same
+	// Instagram address become one entry. Cases saved before it existed have none; the interface then falls back to the facts.
+	Accounts []AccountSummary `json:"accounts,omitempty"`
+	// Notes are the reasons in Reasons that are not merges (a duplicate demoted, a name borrowed), as codes the interface words in
+	// the reader's language. Merges carry their own codes.
+	Notes []Reason `json:"notes,omitempty"`
+}
+
+// Reason is a sentence as a code and its values, so the interface can word it in any language. The English text stays beside it.
+type Reason struct {
+	Code string   `json:"code"`
+	Args []string `json:"args,omitempty"`
+}
+
+// AccountSummary is what the readers of one account say about it, merged: a profile card and a posts reader of the same address are
+// one account. Every value is what the account's own public page or public interface shows; nothing is inferred.
+type AccountSummary struct {
+	Platform  string            `json:"platform"`
+	Handle    string            `json:"handle,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	Name      string            `json:"name,omitempty"` // the display name, when the account sets one (never the handle)
+	Headline  string            `json:"headline,omitempty"`
+	Bio       string            `json:"bio,omitempty"`
+	Photo     string            `json:"photo,omitempty"`
+	Location  string            `json:"location,omitempty"`
+	Employers []string          `json:"employers,omitempty"`
+	Education []string          `json:"education,omitempty"`
+	Websites  []string          `json:"websites,omitempty"` // links the account lists
+	Stats     map[string]string `json:"stats,omitempty"`    // StatKeys
+	Verified  bool              `json:"verified,omitempty"`
+	Private   bool              `json:"private,omitempty"`
+	Self      bool              `json:"self,omitempty"`    // read from the account's own page, not a third party's record
+	Readers   []string          `json:"readers,omitempty"` // "module: source" of every reading merged into it
 }
 
 // Related says that another resolved person may be the same individual (a second account, an alias).

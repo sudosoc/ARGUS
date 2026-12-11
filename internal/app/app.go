@@ -225,7 +225,8 @@ func Build(o Options) (*Built, error) {
 	for _, m := range posts.New() {          // opt-in: copies public posts only when named
 		eng.Register(m)
 	}
-	eng.AddEnricher(posts.CrossPostEnricher()) // when any posts collector ran: the same text or link published on two of the accounts
+	eng.AddEnricher(people.LinkedInEnricher(o.Browser)) // LinkedIn profiles linked from pages and bios read so far; only when people ran
+	eng.AddEnricher(posts.CrossPostEnricher())          // when any posts collector ran: the same text or link published on two of the accounts
 
 	return &Built{Engine: eng, SocialSites: socialMod.SiteCount()}, nil
 }

@@ -182,7 +182,11 @@ func finding(c collector, handle string, res result) models.Finding {
 		f.Details["note"] = "no public items were found"
 	}
 	if res.Record != nil { // the profile itself (name, bio, picture, link) enters identity resolution
-		f.Record = res.Record
+		rec := *res.Record
+		rec.Stats = models.MergeStats(models.MergeStats(nil, rec.Stats), models.StatsFromDetails(res.Details)) // followers, following, posts… under stable keys
+		rec.Verified = rec.Verified || res.Details["verified"] == "yes"
+		rec.Private = rec.Private || strings.HasPrefix(res.Details["private"], "yes")
+		f.Record = &rec
 		if f.Status == models.StatusNotFound {
 			f.Status = models.StatusFound
 		}

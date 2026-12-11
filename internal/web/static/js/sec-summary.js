@@ -58,7 +58,7 @@
       if ((best.matched || []).length) why.push(`matches what you gave: ${best.matched.join(", ")}`);
       for (const r of (best.reasons || []).slice(0, 3)) why.push(r);
       page.append(K.panel("Best match", "id",
-        el("div", { class: "sum-hero" }, el("b", { class: "sum-name", text: best.label || "Unnamed profile" }),
+        el("div", { class: "sum-hero" }, el("b", { class: "sum-name", translate: "no", text: UI.idLabel(best) }),
           el("span", { class: "tag" + (level && level !== "strong" ? " bad" : ""), text: `${pct(best.score)}% match to what you gave` })),
         (best.names || [])[0] ? el("p", { class: "hint", text: nameFrom(best.names[0]) }) : el("p", { class: "hint", text: "No public source of this person states a name." }),
         why.length ? el("ul", { class: "plain" }, ...why.map((w) => el("li", { text: w }))) : null,
@@ -75,7 +75,7 @@
     if (people.length) {
       const list = el("div", { class: "sumlist" });
       for (const i of people.slice(0, 5)) {
-        const b = el("button", { type: "button", class: "sumrow", title: "Open all details" }, el("b", { class: "sv", text: i.label || "Unnamed profile" }), el("span", { class: "tag" + (i.weak ? " weak" : ""), text: i.weak ? "handle only" : pct(i.score) + "%" }), el("span", { class: "muted ss", text: (i.records || []).map((r) => r.platform).slice(0, 3).join(", ") }));
+        const b = el("button", { type: "button", class: "sumrow", title: "Open all details" }, el("b", { class: "sv", translate: "no", text: UI.idLabel(i) }), el("span", { class: "tag" + (i.weak ? " weak" : ""), text: i.weak ? "handle only" : pct(i.score) + "%" }), el("span", { class: "muted ss", text: (i.records || []).map((r) => r.platform).slice(0, 3).join(", ") }));
         b.addEventListener("click", () => UI.showIdentity(i));
         list.append(b);
       }

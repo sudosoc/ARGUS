@@ -192,6 +192,8 @@ type edge struct {
 	reason   string
 	kind     string // identifier | picture | name
 	strength float64
+	code     string   // the reason as a code (MergeCodes)
+	args     []string // its values
 }
 
 // ResolveWith is Resolve with the operator's undone merges applied.
@@ -254,7 +256,7 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 		return false
 	}
 	var blocked [][2]int // same-platform duplicates that some evidence tried to join
-	union := func(x, y int, why, kind string, strength float64, enforcePlatform bool) {
+	union := func(x, y int, why, kind string, strength float64, enforcePlatform bool, code string, args []string) {
 		rx, ry := u.find(x), u.find(y)
 		if rx == ry || conflict(x, y) || undone(x, y) {
 			return
@@ -267,7 +269,7 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 			return
 		}
 		u.p[rx] = ry
-		edges = append(edges, edge{x, y, why, kind, strength})
+		edges = append(edges, edge{x, y, why, kind, strength, code, args})
 	}
 
 	// 1. strong keys
@@ -275,7 +277,8 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 	for i, nd := range nodes {
 		for _, k := range nd.keys {
 			if j, ok := first[k]; ok {
-				union(i, j, pairWhy(nodes[j].in.Rec.Platform, nd.in.Rec.Platform, "share "+describeKey(k), "agree"), "identifier", keyStrength(k), !strings.HasPrefix(k, "id:"))
+				pa, pb := nodes[j].in.Rec.Platform, nd.in.Rec.Platform
+				union(i, j, pairWhy(pa, pb, "share "+describeKey(k), "agree"), "identifier", keyStrength(k), !strings.HasPrefix(k, "id:"), pairCode(pa, pb, "shared_key"), append([]string{pa, pb}, keyArgs(k)...))
 			} else {
 				first[k] = i
 			}
@@ -299,7 +302,8 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 		for j := i + 1; j < n; j++ {
 			// both pictures must be rare: a stock image on one side is no evidence even if the other side looks unique
 			if groupOf[i] <= 4 && groupOf[j] <= 4 && near(i, j) {
-				union(i, j, pairWhy(nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform, "use the same profile picture", "agree"), "picture", 0.6, true)
+				pa, pb := nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform
+				union(i, j, pairWhy(pa, pb, "use the same profile picture", "agree"), "picture", 0.6, true, pairCode(pa, pb, "same_picture"), []string{pa, pb})
 			}
 		}
 	}
@@ -317,10 +321,12 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 				sup, what := supports(nodes[i].in.Rec, nodes[j].in.Rec)
 				if (nm == NameStrong && sup >= 2) || (nm == NamePartial && sup >= 3) {
 					why := fmt.Sprintf("%s and %s: same name and same %s", nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform, strings.Join(what, ", "))
+					code := "same_name"
 					if sameHandleAcrossPlatforms(nodes[i].in.Rec, nodes[j].in.Rec) {
 						why += " (the same handle on both is not counted as evidence)"
+						code = "same_name_handle"
 					}
-					union(i, j, why, "name", 0.45, true)
+					union(i, j, why, "name", 0.45, true, code, append([]string{nodes[i].in.Rec.Platform, nodes[j].in.Rec.Platform}, what...))
 				}
 			}
 		}
@@ -389,6 +395,7 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 		if !ids[lo].Weak {
 			ids[lo].Weak = true
 			ids[lo].Reasons = append(ids[lo].Reasons, fmt.Sprintf("looks like a duplicate or copy of the better-matching identity #%d (same platform, same details)", ids[hi].ID))
+			ids[lo].Notes = append(ids[lo].Notes, models.Reason{Code: "duplicate_of", Args: []string{fmt.Sprint(ids[hi].ID)}})
 		}
 	}
 	adoptSiblingNames(ids, a)
@@ -432,6 +439,29 @@ func countPlausible(ids []models.Identity) int {
 		}
 	}
 	return c
+}
+
+// MergeCodes lists the codes of Merge.Code and Identity.Notes, with the values each carries, for the interface to word:
+//
+//	shared_key, shared_key_same       platform A, platform B, kind (email | phone | site | acct | id), value[, value]
+//	                                  (acct: platform, handle; id: kind of identifier, value); _same: two readings of one account
+//	same_picture, same_picture_same   platform A, platform B
+//	same_name, same_name_handle       platform A, platform B, what else agrees (location | employer | school | e-mail domain | bio text)…
+//	duplicate_of                      the id of the better-matching identity
+//	name_borrowed                     the platforms the name was borrowed from
+var MergeCodes = []string{"shared_key", "shared_key_same", "same_picture", "same_picture_same", "same_name", "same_name_handle", "duplicate_of", "name_borrowed"}
+
+// pairCode is the merge code for two platforms: base, or base_same for two readings of one platform.
+func pairCode(a, b, base string) string {
+	if strings.EqualFold(a, b) {
+		return base + "_same"
+	}
+	return base
+}
+
+// keyArgs are the values of a strong key for a merge code: its kind and value(s).
+func keyArgs(k string) []string {
+	return strings.SplitN(k, ":", 3)
 }
 
 func describeKey(k string) string {
@@ -755,6 +785,7 @@ func adoptSiblingNames(ids []models.Identity, a Anchors) {
 			me.Names = append([]models.Fact{f}, me.Names...)
 			me.Label = label(me)
 			me.Reasons = append(me.Reasons, "name taken from the "+strings.Join(f.Sources, ", ")+" account that has the same handle; the two accounts were not merged")
+			me.Notes = append(me.Notes, models.Reason{Code: "name_borrowed", Args: []string{strings.Join(f.Sources, ", ")}})
 		}
 	}
 }
