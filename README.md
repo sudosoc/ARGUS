@@ -14,7 +14,7 @@ At a glance: **10,600+ username sites** (WhatsMyName + Sherlock + Maigret, in th
 
 All screenshots show a **synthetic demonstration case** (an invented person and `example` domains); nothing in them is real data. (Where a picture cannot be loaded, ARGUS shows its emblem as a placeholder; in the capture environment no pictures could be fetched, so the screenshots show placeholders.) The first three are the first-use flow, then one image per main view.
 
-The interface was reorganised into five pages with a first-screen Summary; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
+The interface was reorganised into six pages (Summary, People & accounts, Posts, Infrastructure, Media & places, Evidence & report; keys 1 to 6) with a first-screen Summary; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
 
 | | |
 |---|---|
@@ -88,7 +88,7 @@ Everything read from public pages is assembled per account (card, listed links, 
 
 ## Copying public posts (opt-in)
 
-For the accounts you choose, ARGUS can copy what they publish in public (Mastodon, Bluesky, GitHub, Reddit) without signing in, and show it in a **Posts** view with the topics, rhythm, people and writing habits it adds up to. It is off unless you tick it, uses only the username you typed, skips accounts that asked not to be shown to visitors, stops at the first refusal, and never analyses religion, health, sexual orientation or political affiliation. Details in [docs/POSTS.md](docs/POSTS.md).
+ARGUS can copy what accounts publish in public on 22 places (Mastodon and the fediverse, Bluesky, GitHub, GitLab, Reddit, Telegram, Instagram, blogs, YouTube, Pinterest, Vimeo and more) without signing in, and show it on its own **Posts** page: one list with the place, account, person and time of each item, filters, a timeline, groups by account or place, and the topics, rhythm, people and writing habits it adds up to. The collectors for the username you type are off unless you tick them; the public accounts the case finds for the best match are followed automatically (at most 16, never a namesake or weak match, off with `-no-follow-posts`); places that need a sign-in are shown as gaps. It skips accounts that asked not to be shown to visitors, stops at the first refusal, and never analyses religion, health, sexual orientation or political affiliation. Details in [docs/POSTS.md](docs/POSTS.md).
 
 ## Settings: preferences, themes, keys and updates
 

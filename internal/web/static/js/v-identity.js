@@ -557,6 +557,8 @@
     }
     const accts = UI.accountBlocks(id);
     if (accts) secs.unshift([UI.fmt("Accounts ({})", (id.accounts || []).length), accts]);
+    const posted = UI.postsBlockFor ? UI.postsBlockFor(id) : null; // what their accounts published, each post a click away
+    if (posted) secs.splice(accts ? 1 : 0, 0, [UI.fmt("Posts ({})", posted.count), posted.node]);
     if (id.bio) secs.push(["About", el("p", { class: "post-t", text: id.bio })]);
     if (Object.keys(id.ids || {}).length) secs.push(["Identifiers", UI.kvTable(id.ids)]);
     if ((id.documents || []).length) secs.push(["CV / resume", el("ul", { class: "plain" }, ...id.documents.map((d) => el("li", {}, linkTo(d, d))))]);

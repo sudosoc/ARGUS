@@ -170,6 +170,7 @@ type ScanRequest struct {
 	Goal            string   `json:"goal"` // the question being answered (internal/plan); recorded in the report
 	Aggressive      bool     `json:"aggressive"`
 	Browser         bool     `json:"browser"`
+	NoFollowPosts   bool     `json:"no_follow_posts"` // do not copy the posts of the found accounts
 	Verify          bool     `json:"verify"`
 	SiteTier        string   `json:"site_tier"` // quick | core | extended | wide | all
 	Derive          bool     `json:"derive"`
@@ -332,6 +333,7 @@ func (m *manager) prepare(req *ScanRequest) (models.Target, *app.Built, error) {
 	}
 	opts.Aggressive = req.Aggressive
 	opts.Browser = req.Browser || m.base.Browser // the form option, or -browser given when the server was started
+	opts.NoFollowPosts = req.NoFollowPosts || m.base.NoFollowPosts
 	if len(req.RetrySites) > 0 {
 		if len(req.RetrySites) > 20000 {
 			return probe, nil, errors.New("too many sites to retry")

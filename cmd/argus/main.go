@@ -123,6 +123,7 @@ func run() int {
 		noEarlyEn  = flag.Bool("no-early-enrich", false, "wait for the whole first pass before reading the found accounts' own profile pages (by default each account is read as soon as it is found)")
 		maxPivots  = flag.Int("max-pivots", def.MaxPivots, "maximum discovered leads to follow")
 		noWayback  = flag.Bool("no-wayback", false, "skip the Internet Archive query (domain module)")
+		noFollow   = flag.Bool("no-follow-posts", false, "do not copy the public posts of the accounts found for the best-matching person")
 		outDir     = flag.String("o", "", "output directory for reports (omit to skip export)")
 		formats    = flag.String("formats", "json,csv,txt", "report formats: "+output.Formats)
 		verbose    = flag.Bool("v", false, "keep not-found/error records in exported reports")
@@ -203,7 +204,7 @@ func run() int {
 	opts := app.Options{
 		Workers: *workers, Timeout: *timeout, Retries: *retries, Proxies: proxyList, Insecure: *insecure, InFlight: *inflight,
 		Modules: splitCSV(*modules), Derive: *derive, KeepAll: *verbose,
-		NoPivot: *noPivot, NoEarlyPivot: *noEarly, NoEarlyEnrich: *noEarlyEn, NoSiteHistory: *noSiteHist, MaxPivots: *maxPivots, PivotDepth: *depth, Discover: *discover, MaxDepth: *maxDepth, DiscoverBudget: *discBudget, NoWayback: *noWayback, Aggressive: *aggress, Browser: *useBrowser,
+		NoPivot: *noPivot, NoEarlyPivot: *noEarly, NoEarlyEnrich: *noEarlyEn, NoSiteHistory: *noSiteHist, MaxPivots: *maxPivots, PivotDepth: *depth, Discover: *discover, MaxDepth: *maxDepth, DiscoverBudget: *discBudget, NoWayback: *noWayback, NoFollowPosts: *noFollow, Aggressive: *aggress, Browser: *useBrowser,
 		SiteTier: parseTier(*siteTier), SitesFile: *sitesFile, Categories: splitCSV(*categories), Verify: *verify,
 		DorkEngines: splitCSV(*dorkEngine), DorkDelay: *dorkDelay, MaxDorks: *maxDorks,
 		Tools: splitCSV(*tools), ToolsFile: *toolsFile, ToolTimeout: *toolCap,

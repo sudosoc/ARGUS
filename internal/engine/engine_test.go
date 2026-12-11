@@ -1036,3 +1036,28 @@ func TestLateEnricherSeesThePeople(t *testing.T) {
 		t.Fatalf("the late finding is kept with evidence ids: %+v", got)
 	}
 }
+
+// Posts copied by a Late enricher join the case like the first pass's: the items once each and what was copied from each account.
+func TestLatePostsJoinTheCase(t *testing.T) {
+	c, _ := httpx.New(httpx.Options{})
+	e := New(Config{}, c)
+	first := models.Post{Platform: "GitHub", Handle: "lhassan", ID: "1", Time: "2026-11-01T10:00:00Z", Text: "typed account"}
+	e.Register(&fake{name: "cards", can: func(models.Target) bool { return true }, run: func(_ models.Target, emit func(models.Finding)) {
+		emit(models.Finding{Source: "GitHub public posts", Category: "posts", Status: models.StatusFound, Posts: []models.Post{first}, PostSource: &models.PostSource{Platform: "GitHub", Handle: "lhassan", Count: 1}})
+	}})
+	e.AddEnricher(Enricher{Module: "cards", Late: true, Run: func(_ context.Context, _ *httpx.Client, _ *models.Report, emit func(models.Finding)) {
+		later := models.Post{Platform: "GitLab", Handle: "lhassan", ID: "2", Time: "2026-12-01T10:00:00Z", Text: "found account"}
+		emit(models.Finding{Source: "GitLab public posts", Category: "posts", Status: models.StatusFound, Posts: []models.Post{later, first},
+			PostSource: &models.PostSource{Platform: "GitLab", Handle: "lhassan", Count: 1, Followed: "https://gitlab.com/lhassan"}})
+	}})
+	rep, err := e.Run(context.Background(), models.Target{Username: "lhassan"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Posts) != 2 || rep.Posts[0].Platform != "GitLab" {
+		t.Fatalf("the late items are added once and in time order: %+v", rep.Posts)
+	}
+	if len(rep.PostSources) != 2 || rep.PostSources[1].Followed == "" {
+		t.Fatalf("what was copied from the found account is listed: %+v", rep.PostSources)
+	}
+}

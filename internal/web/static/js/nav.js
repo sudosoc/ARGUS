@@ -10,8 +10,8 @@
 // would fill them when opened.
 (function () {
   const { $, el } = UI;
-  const TABS = []; // the original views (identity, accounts, evidence…): the material the five pages are built from
-  let PAGES = null; // the five pages, built on first use from TABS
+  const TABS = []; // the original views (identity, accounts, evidence…): the material the pages are built from
+  let PAGES = null; // the pages, built on first use from TABS
 
   /**
    * Register a main view.
@@ -23,14 +23,16 @@
     if (i >= 0) TABS[i] = def; else TABS.push(def);
     PAGES = null;
   };
-  // Five pages, two levels: the top bar holds the pages; each page has one left rail whose headings are the original views
+  // Six pages, two levels: the top bar holds the pages; each page has one left rail whose headings are the original views
   // (Identity, Accounts, Posts…). `parts` lists the views a page is made of, in order; `only`/`skip` pick sections of a view.
   // Old calls such as UI.go("accounts", "list") still work: they are translated to the page and section that now hold them.
   const sumCount = (...ids) => (M) => ids.reduce((n, id) => { const t = TABS.find((x) => x.id === id); return n + (t && t.count ? (t.count(M) || 0) : 0); }, 0);
   const PAGE_DEFS = [
     { id: "pg-summary", label: "Summary", icon: "layers", parts: [{ tab: "summary" }, { tab: "overview", label: "Counts" }, { tab: "insights", only: ["brief", "actions"], label: "Next steps" }] },
     { id: "pg-people", label: "People & accounts", icon: "id", title: "accounts found", count: sumCount("accounts"),
-      parts: [{ tab: "identity" }, { tab: "accounts" }, { tab: "posts" }, { tab: "insights", skip: ["brief", "actions"], label: "Insights" }, { tab: "footprint", skip: ["accounts"], label: "Web footprint" }] },
+      parts: [{ tab: "identity" }, { tab: "accounts" }, { tab: "insights", skip: ["brief", "actions"], label: "Insights" }, { tab: "footprint", skip: ["accounts"], label: "Web footprint" }] },
+    // Posts get a page of their own: one feed for every place and account, their sources, and what they add up to.
+    { id: "pg-posts", label: "Posts", icon: "layers", title: "public posts copied", count: sumCount("posts"), parts: [{ tab: "posts" }] },
     { id: "pg-infra", label: "Infrastructure", icon: "server", title: "domains, IPs and exposures", count: sumCount("infrastructure", "exposure"), warn: true, parts: [{ tab: "infrastructure" }, { tab: "exposure" }] },
     { id: "pg-media", label: "Media & places", icon: "image", title: "pictures and places", count: sumCount("media", "location"), parts: [{ tab: "media", skip: ["timeline"] }, { tab: "location" }, { tab: "timeline" }] },
     { id: "pg-evidence", label: "Evidence & report", icon: "shield", title: "checks that gave no answer", count: sumCount("evidence"), warn: true,
@@ -57,7 +59,7 @@
   UI.legacyViews = () => TABS.filter((t) => t.id !== "summary").map((t) => ({ id: t.id, label: t.label, icon: t.icon, page: PAGE_OF[t.id] }));
   const groupOf = (tab) => UI.GROUPS.find((g) => g.id === tab) || UI.GROUPS[0];
 
-  /** Compose the five pages from the registered views. */
+  /** Compose the pages from the registered views. */
   function pages() {
     if (PAGES) return PAGES;
     PAGES = PAGE_DEFS.map((d) => {

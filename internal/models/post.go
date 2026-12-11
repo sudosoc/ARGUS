@@ -38,6 +38,10 @@ type PostSource struct {
 	Oldest   string `json:"oldest,omitempty"`
 	Newest   string `json:"newest,omitempty"`
 	Note     string `json:"note,omitempty"` // for example "the account asked not to be shown to people without an account: not collected"
+	// Followed is set when the account was not typed but found for the person (the address it was found at); Person names them.
+	Followed string `json:"followed,omitempty"`
+	Person   string `json:"person,omitempty"`
+	Gap      bool   `json:"gap,omitempty"` // the place shows posts only after a sign-in: nothing could be copied
 }
 
 // CrossPostCategory is the category of a finding that says two of the person's accounts, on different platforms, published the

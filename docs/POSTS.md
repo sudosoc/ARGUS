@@ -1,7 +1,7 @@
 # Copying public posts
 
-ARGUS can copy what an account has published **in public**, from four places that show it to anyone without an account:
-**Mastodon**, **Bluesky**, **GitHub**, **Reddit**, **Telegram** (public channels) and **Instagram** (through Instaloader). It is the same as opening the profile in a browser where you are not signed in,
+ARGUS can copy what an account has published **in public**, from 22 places that show it to anyone without an account:
+**Mastodon** (and other fediverse servers), **Bluesky**, **GitHub**, **Reddit**, **Telegram** (public channels), **Instagram** (through Instaloader) and the writing, code and media places listed below. It is the same as opening the profile in a browser where you are not signed in,
 done for you and kept with the case. It never signs in, never uses a cookie, a token or a key, and never gets around a limit.
 
 ## It is opt-in
@@ -10,9 +10,21 @@ These collectors (`postsmastodon`, `postsbluesky`, `postsgithub`, `postsreddit`,
 *Everything available*. In the web UI, **What will be collected** lists them under *Optional: copy public posts*; tick the ones you want.
 On the command line name them: `argus -u someone -modules postsgithub,postsbluesky`.
 
+## Following the accounts the case found (on by default)
+
+The ticked collectors read the username you typed. After the people are built, ARGUS also copies the public posts of the **accounts the case found for the best match**, so the Posts page shows what the person published on every place it could read without signing in:
+
+* Only accounts of people that are not weak and are the primary match or score at least 0.6. A namesake, a weak match or an account found only for someone else is never followed.
+* The account address is read from what the case already holds (the person's accounts and records): GitHub, GitLab, Codeberg, Instagram, Reddit, Telegram channels, Bluesky, Hacker News, Stack Overflow, YouTube channels (`UC…` ids), Medium, DEV, Tumblr, Substack, WordPress, Blogger, Pinterest, Vimeo, Letterboxd, Wikipedia users, and Lemmy or fediverse accounts named `name@server`.
+* At most 16 accounts, at most 4 at a time, one request a second per place, with the same rules as the ticked collectors (stops at the first refusal, respects `noindex` and opt-outs). An account a ticked collector already read is not read twice.
+* Places that show posts only to people who sign in (X, TikTok, Facebook, LinkedIn, Threads, Snapchat, VK, Discord, OnlyFans, Patreon, Twitch, Spotify) are listed under **Posts → Accounts & sources** as *not collected*, never signed into.
+* Each followed account says where it came from (the address and the person) in its card and in each post's panel. The same text or link on two of these accounts is checked for cross-posting like any other pair.
+
+Turn it off with *Copy the posts of found accounts* in the form, `-no-follow-posts` on the command line, or `"no_follow_posts": true` in the API (`internal/modules/posts/follow.go`, a late enricher).
+
 ## What it copies, and from whom
 
-* **Only the username and nickname you typed.** Never a guessed or derived name, never an account found along the way.
+* **The ticked collectors read only the username and nickname you typed.** Never a guessed or derived name; accounts found along the way are read only by the following step above.
   `name@server` (for example `ann@infosec.exchange`) names a Mastodon server; without it the largest servers are tried.
 * **Mastodon:** up to about 150 public and unlisted posts: text, time, tags, mentions, links, picture addresses, counts.
 * **Other fediverse servers (through the Mastodon collector):** when a typed `name@server` does not answer the Mastodon API (Pixelfed, PeerTube, Misskey and its forks, Akkoma, or a Mastodon server that keeps its API for signed-in users), the account is looked up with WebFinger (or at `/@name` and `/users/name`, asking for ActivityPub JSON) and the first four pages of its public ActivityPub **outbox** are read, up to about 150 items: notes, articles, videos, pictures and pages it created and addressed to the public, replies marked as replies, and reshares the server includes whole marked as shares. An item the outbox names only by address is fetched from the same server, at most 20 per account. The server's NodeInfo names the platform (Pixelfed, PeerTube, Misskey…; "Fediverse" when it does not say). Only plain, unsigned requests are made: a server that answers only requests signed by another server (HTTP 401 or 403, "authorized fetch") is skipped and **Posts → Sources** says so.
@@ -43,8 +55,11 @@ Each place's result, including why it is partial or empty, is in **Posts → Sou
 
 ## What it shows
 
-* **Posts → Posts:** the copied items, searchable, with the original link.
-* **Posts → Sources:** what came from each account and why anything is missing.
+Posts has its own page in the top bar (key 3).
+
+* **Posts → Posts:** every copied item in one list: platform, account, person, time, text, pictures and place. Filters by place (chips and a list), account, person, kind, dates, *has pictures* and *has location*, with search; ordered newest, oldest or by reaction; shown as a timeline by month, grouped by account or grouped by place. Each item opens a panel with where it comes from (place, account, person, how the account was chosen), the newer and older items, more from the same account, and the same words or link on another account. The account opens its own card (latest items, notes, cross-posts, the person) and the person chip opens the person.
+* **Posts → Accounts & sources:** a tile per account, the places that need a sign-in, and a table of what came from each account and why anything is missing.
+* The person's panel and the account's panel each have a *Posts* section, and the Summary shows the latest four items.
 * **Posts → Activity:** items per month, hour and day of the week, what kinds of items they are, and how much reaction they get (average likes and replies, the most liked).
 * **Posts → Topics & people:** most used tags and subjects, who they reply to, share and mention, sites they link to, languages written
   and measurable writing habits (length, links, questions, emoji, capitals).
@@ -83,7 +98,11 @@ Same rules as above (never in a goal, only when ticked, no sign-in, about 1 requ
 | `postslemmy` | `name@server` | posts and comments from that Lemmy server |
 | `postswikipedia` | name, or `name@de.wikipedia.org` | recent public edits and edit summaries |
 | `postsyoutube` | channel id `UC…` (24 chars) | latest videos from the channel's public RSS feed |
-| `postsmedium`, `postssubstack`, `postswordpress`, `poststumblr`, `postsdevto` | blog / newsletter / writer name | articles from the public RSS/Atom feed |
+| `postsmedium`, `postssubstack`, `postswordpress`, `poststumblr`, `postsdevto`, `postsblogger` | blog / newsletter / writer name | articles from the public RSS/Atom feed |
+| `postsgitlab`, `postscodeberg` | user name | public activity from the user's Atom/RSS feed |
+| `postspinterest` | user name | latest pins from the public board feed |
+| `postsvimeo` | user name (not a numeric id) | latest videos from the public RSS feed |
+| `postsletterboxd` | user name | latest diary entries and reviews from the public RSS feed |
 
 Parsers are tested on local mock servers only; they have not been run against the live sites from the build sandbox.
 

@@ -70,6 +70,10 @@
     if ((a.emails || []).length) kv["e-mail"] = a.emails.join(", ");
     if ((a.phones || []).length) kv.phone = a.phones.join(", ");
     sec("Card", UI.kvTable(kv));
+    const posted = UI.postsBlockForAccount ? UI.postsBlockForAccount(a.platform, a.handle) : null;
+    if (posted) sec(UI.fmt("Posts ({})", posted.count), posted.node);
+    const person = UI.postPerson ? UI.postPerson(a) : null;
+    if (person) { const b = UI.btn(UI.idLabel ? UI.idLabel(person) : person.label, { cls: "sm", icon: "id" }); b.addEventListener("click", () => UI.showIdentity(person)); sec("Belongs to", b); }
 
     if (a.activity) {
       const x = a.activity;

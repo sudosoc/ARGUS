@@ -290,7 +290,7 @@
       mirrorSelect("sd_tier", tier, "Username sites", "How many username sites the account search checks.", "strength level tier quick core extended wide all");
       const labelOf = (src, fallback) => { const lab = src.closest("label"); const b = lab && lab.querySelector(".t b"); return b ? b.textContent : fallback; };
       const opts = el("div", { class: "set-checks", role: "group", "aria-labelledby": "sd_opts_l" });
-      for (const n of ["aggressive", "verify", "derive", "discover", "no_pivot", "browser"]) {
+      for (const n of ["aggressive", "verify", "derive", "discover", "no_pivot", "browser", "follow_posts"]) {
         const src = form.elements[n];
         if (!src) continue;
         opts.append(UI.setCheck("sd_" + n, labelOf(src, n), src.checked, (on) => { src.checked = on; push(src); }));

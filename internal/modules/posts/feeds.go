@@ -15,8 +15,8 @@ import (
 	"github.com/sudosoc/argus/internal/models"
 )
 
-// More places to copy from (all opt-in, all public, none signed in): blog and newsletter feeds (Medium, Substack, WordPress,
-// Tumblr, DEV), YouTube's channel feed, Hacker News, Stack Overflow, Lemmy and Wikipedia contributions. Each read goes through
+// More places to copy from (all opt-in, all public, none signed in): blog, newsletter and activity feeds (Medium, Substack, WordPress,
+// Tumblr, DEV, GitLab, Codeberg, Pinterest, Vimeo, Letterboxd, Blogger), YouTube's channel feed, Hacker News, Stack Overflow, Lemmy and Wikipedia contributions. Each read goes through
 // fetch, so the page that produced the items is kept as evidence (address, time, SHA-256).
 
 var (
@@ -172,6 +172,18 @@ var feedSources = []feedSource{
 		feed: func(n string) string { return "https://" + n + ".tumblr.com/rss" }, page: func(n string) string { return "https://" + n + ".tumblr.com" }},
 	{module: "postsdevto", platform: "DEV", desc: "articles of a DEV (dev.to) author from the public feed (opt-in)",
 		feed: func(n string) string { return "https://dev.to/feed/" + n }, page: func(n string) string { return "https://dev.to/" + n }},
+	{module: "postsgitlab", platform: "GitLab", desc: "public activity of a GitLab.com account from its public Atom feed (opt-in)",
+		feed: func(n string) string { return "https://gitlab.com/" + n + ".atom" }, page: func(n string) string { return "https://gitlab.com/" + n }},
+	{module: "postscodeberg", platform: "Codeberg", desc: "public activity of a Codeberg account from its public RSS feed (opt-in)",
+		feed: func(n string) string { return "https://codeberg.org/" + n + ".rss" }, page: func(n string) string { return "https://codeberg.org/" + n }},
+	{module: "postspinterest", platform: "Pinterest", desc: "latest public pins of a Pinterest account from its public RSS feed (opt-in)",
+		feed: func(n string) string { return "https://www.pinterest.com/" + n + "/feed.rss" }, page: func(n string) string { return "https://www.pinterest.com/" + n + "/" }},
+	{module: "postsvimeo", platform: "Vimeo", desc: "public videos of a Vimeo account from its public RSS feed (opt-in)",
+		feed: func(n string) string { return "https://vimeo.com/" + n + "/videos/rss" }, page: func(n string) string { return "https://vimeo.com/" + n }},
+	{module: "postsletterboxd", platform: "Letterboxd", desc: "public film diary and reviews of a Letterboxd account from its public RSS feed (opt-in)",
+		feed: func(n string) string { return "https://letterboxd.com/" + n + "/rss/" }, page: func(n string) string { return "https://letterboxd.com/" + n + "/" }},
+	{module: "postsblogger", platform: "Blogger", desc: "posts of a Blogger (blogspot.com) blog from its public feed (opt-in)", subdomain: true,
+		feed: func(n string) string { return "https://" + n + ".blogspot.com/feeds/posts/default" }, page: func(n string) string { return "https://" + n + ".blogspot.com" }},
 }
 
 func (fs feedSource) fetch(ctx context.Context, c *httpx.Client, handle string) result {

@@ -224,6 +224,15 @@ func (e *Engine) lateEnrichStage(ctx context.Context, rep *models.Report) {
 		}
 	}
 	if len(rep.Findings) > n {
+		// Posts copied now (the found accounts' feeds) join the case like the first pass's: what was copied from each account,
+		// the items themselves once each, and the pictures and links they name.
+		for _, f := range rep.Findings[n:] {
+			if f.PostSource != nil {
+				rep.PostSources = append(rep.PostSources, *f.PostSource)
+			}
+		}
+		collectPosts(rep)
+		rep.Entities = collectEntities(rep)
 		e.evidenceStage(rep) // the earlier findings keep their ids: evidence is renumbered in the same order
 	}
 }
@@ -927,6 +936,9 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 // oldest information last, so the case file holds each item once.
 func collectPosts(rep *models.Report) {
 	seen := map[string]bool{}
+	for _, p := range rep.Posts { // a second call (after the late enrichers) adds only what is new
+		seen[p.Platform+"|"+p.Handle+"|"+p.Kind+"|"+p.ID+"|"+p.URL+"|"+p.Time] = true
+	}
 	for i := range rep.Findings {
 		f := &rep.Findings[i]
 		for _, p := range f.Posts {

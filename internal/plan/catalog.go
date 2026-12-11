@@ -64,6 +64,8 @@ func init() {
 		"poststackoverflow": "Stack Overflow posts", "postslemmy": "Lemmy posts", "postswikipedia": "Wikipedia contributions",
 		"postsyoutube": "YouTube channel feed", "postsmedium": "Medium posts", "postssubstack": "Substack posts",
 		"postswordpress": "WordPress.com posts", "poststumblr": "Tumblr posts", "postsdevto": "DEV posts",
+		"postsgitlab": "GitLab activity", "postscodeberg": "Codeberg activity", "postspinterest": "Pinterest pins", "postsvimeo": "Vimeo videos",
+		"postsletterboxd": "Letterboxd diary", "postsblogger": "Blogger posts",
 	} {
 		e := Entry{Group: "Posts", Label: label}
 		if name == "postsinstagram" {

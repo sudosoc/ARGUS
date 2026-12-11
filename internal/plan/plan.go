@@ -113,6 +113,7 @@ func init() {
 		"postsmastodon": "Mastodon", "postsbluesky": "Bluesky", "postsgithub": "GitHub", "postsreddit": "Reddit", "postsinstagram": "Instagram", "poststelegram": "Telegram",
 		"postshackernews": "Hacker News", "poststackoverflow": "Stack Overflow", "postslemmy": "Lemmy", "postswikipedia": "Wikipedia", "postsyoutube": "YouTube",
 		"postsmedium": "Medium", "postssubstack": "Substack", "postswordpress": "WordPress.com", "poststumblr": "Tumblr", "postsdevto": "DEV",
+		"postsgitlab": "GitLab", "postscodeberg": "Codeberg", "postspinterest": "Pinterest", "postsvimeo": "Vimeo", "postsletterboxd": "Letterboxd", "postsblogger": "Blogger",
 	} {
 		meta[name] = Meta{Question: "Copy the public " + what + " posts of the username you typed", Uses: []string{"username"},
 			SendsTo: map[string]string{
@@ -121,7 +122,9 @@ func init() {
 				"Instagram": "Instagram's public pages through Instaloader (no sign-in; often refused)", "Telegram": "the channel's public web preview, t.me/s/name (no account)",
 				"Hacker News": "hn.algolia.com, the public search index (no sign-in)", "Stack Overflow": "the public Stack Exchange API (no sign-in)",
 				"Lemmy": "the Lemmy server named in the handle (public API)", "Wikipedia": "the public Wikipedia API", "YouTube": "the channel's public RSS feed (no sign-in)",
-				"Medium": "Medium's public RSS feed", "Substack": "the newsletter's public RSS feed", "WordPress.com": "the blog's public RSS feed", "Tumblr": "the blog's public RSS feed", "DEV": "dev.to's public RSS feed"}[what],
+				"Medium": "Medium's public RSS feed", "Substack": "the newsletter's public RSS feed", "WordPress.com": "the blog's public RSS feed", "Tumblr": "the blog's public RSS feed", "DEV": "dev.to's public RSS feed",
+				"GitLab": "gitlab.com's public Atom feed of the account", "Codeberg": "codeberg.org's public RSS feed of the account", "Pinterest": "Pinterest's public RSS feed of the account",
+				"Vimeo": "Vimeo's public RSS feed of the account's videos", "Letterboxd": "Letterboxd's public RSS feed of the account", "Blogger": "the blog's public Blogger feed"}[what],
 			Weight: "light"}
 	}
 	// The Mastodon collector also reads other fediverse servers (Pixelfed, PeerTube, Misskey…) through their ActivityPub outbox.

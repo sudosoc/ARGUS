@@ -106,6 +106,20 @@
       page.append(K.panel("Top accounts", "at", list, el("p", { class: "hint", text: `${UI.n(M.accounts.length)} accounts in total. "Exists" says the page is there; "Belongs to the subject" says whether it is the person's.` }), link("All accounts", "accounts", "list")));
     }
 
+    // ---- latest posts: what the person's accounts published most recently, each a click from its panel
+    const latest = UI.postAccounts ? UI.postAccounts().flatMap((a) => a.posts).sort((a, b) => String(b.time).localeCompare(String(a.time))) : [];
+    if (latest.length) {
+      const list = el("div", { class: "sum-accts" });
+      for (const p of latest.slice(0, 4)) {
+        const row = el("button", { type: "button", class: "frow2" }, el("span", { class: "fr-main" }, el("span", { class: "fr-title", text: UI.clip(p.text || p.url || "", 110) }),
+          el("span", { class: "fr-meta" }, el("span", { class: "tag", text: p.platform }), el("span", { class: "muted", translate: "no", text: "@" + p.handle }), el("span", { class: "muted num", text: K.date(p.time) }))));
+        row.addEventListener("click", () => UI.showPost(p, latest));
+        list.append(row);
+      }
+      const n = new Set(latest.map((p) => p.platform)).size;
+      page.append(K.panel("Latest posts", "layers", list, el("p", { class: "hint", text: UI.fmt("{} posts from {} places, copied without signing in.", UI.n(latest.length), n) }), link("All posts", "posts", "feed")));
+    }
+
     // ---- risks
     const sev = { high: 0, med: 1, info: 2 };
     const sigs = S.findings.map((f) => ({ f, s: UI.signalFor && UI.signalFor(f) })).filter((x) => x.s && x.s.sev !== "info").sort((a, b) => sev[a.s.sev] - sev[b.s.sev]);
