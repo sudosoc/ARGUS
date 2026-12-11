@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sudosoc/argus/internal/engine"
 )
 
 // fakeUpdate is a stand-in for update.sh: --check lists two new commits; --fast prints a few lines, waits until
@@ -74,6 +76,8 @@ func updateServer(t *testing.T, mode string) (string, *Server, string) {
 	// Tests never reach the real sudo: by default there is none; fakeSudo installs a stand-in.
 	s.upd.lookSudo = func() (string, error) { return "", exec.ErrNotFound }
 	s.upd.tmpBase = func() string { return "" }
+	s.upd.exec = nil // tests never replace the test process; restart tests set a recorder
+	s.upd.restartDelay = 0
 	return ts.URL, s, src
 }
 
@@ -339,5 +343,98 @@ func TestUpdateEventsWithoutUpdate(t *testing.T) {
 	url, _, _ := updateServer(t, "user")
 	if r := do(t, "GET", url+"/api/update/events", "", authed()); r.StatusCode != http.StatusNotFound {
 		t.Fatalf("events with no update: %d", r.StatusCode)
+	}
+}
+
+// restartSetup makes a checkout whose install record names a bin dir holding an "argus", stamps the running build with
+// a commit, and records the exec instead of doing it.
+func restartSetup(t *testing.T, installed string) (string, *Server, string, chan []string) {
+	t.Helper()
+	url, s, src := updateServer(t, "user")
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "argus"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, ".argus-install.conf"), []byte("MODE=user\nBIN_DIR=\""+bin+"\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	old := engine.Commit
+	engine.Commit = "abc1234"
+	t.Cleanup(func() { engine.Commit = old })
+	calls := make(chan []string, 1)
+	s.upd.binCommit = func(string) string { return installed }
+	s.upd.restartDelay = 400 * time.Millisecond // the stream delivers the end before the (recorded) exec
+	s.upd.exec = func(path string, argv, _ []string) error {
+		calls <- append([]string{path}, argv...)
+		return errors.New("exec refused in the test")
+	}
+	_ = os.WriteFile(filepath.Join(src, "go"), nil, 0o644)
+	return url, s, bin, calls
+}
+
+func TestUpdateRestartsIntoTheNewBuild(t *testing.T) {
+	url, s, bin, calls := restartSetup(t, "def5678")
+	if r := do(t, "POST", url+"/api/update", "", authed()); r.StatusCode != http.StatusAccepted {
+		t.Fatalf("start: %d", r.StatusCode)
+	}
+	ev := do(t, "GET", url+"/api/update/events", "", authed())
+	lines, done := readEvents(t, ev.Body)
+	ev.Body.Close()
+	if done["ok"] != true || done["restart"] != "starting" {
+		t.Fatalf("done: %v", done)
+	}
+	if !strings.Contains(strings.Join(lines, "\n"), "restarting ARGUS into the new version") {
+		t.Fatalf("no restart line: %q", lines)
+	}
+	var got []string
+	select {
+	case got = <-calls:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the server did not try to restart")
+	}
+	want := filepath.Join(bin, "argus")
+	if got[0] != want || got[1] != want {
+		t.Fatalf("exec %q, want the installed binary %s", got, want)
+	}
+	// the exec failed here: the page learns why, and investigations may start again
+	deadline := time.Now().Add(3 * time.Second)
+	for s.mgr.isUpdating() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if s.mgr.isUpdating() {
+		t.Fatal("scans still blocked after a failed restart")
+	}
+	last := decode(t, do(t, "GET", url+"/api/about", "", authed()))["update"].(map[string]any)["last"].(map[string]any)
+	if r, _ := last["restart"].(string); !strings.Contains(r, "restart failed") {
+		t.Fatalf("failed restart not reported: %v", last)
+	}
+}
+
+func TestUpdateDoesNotRestartWhenNothingNewWasInstalled(t *testing.T) {
+	url, _, _, calls := restartSetup(t, "abc1234")
+	if r := do(t, "POST", url+"/api/update", "", authed()); r.StatusCode != http.StatusAccepted {
+		t.Fatalf("start: %d", r.StatusCode)
+	}
+	ev := do(t, "GET", url+"/api/update/events", "", authed())
+	_, done := readEvents(t, ev.Body)
+	ev.Body.Close()
+	if done["ok"] != true || done["restart"] != nil {
+		t.Fatalf("done: %v", done)
+	}
+	select {
+	case got := <-calls:
+		t.Fatalf("restarted although the same build is installed: %q", got)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+func TestRestartArgsKeepTheAccessToken(t *testing.T) {
+	got := restartArgs("/bin/argus", []string{"-web", "127.0.0.1:8080"}, "tok123")
+	if strings.Join(got, " ") != "/bin/argus -web-token tok123 -web 127.0.0.1:8080" {
+		t.Fatalf("generated token not passed on: %q", got)
+	}
+	got = restartArgs("/bin/argus", []string{"-web", "127.0.0.1:8080", "-web-token", "given"}, "given")
+	if strings.Join(got, " ") != "/bin/argus -web 127.0.0.1:8080 -web-token given" {
+		t.Fatalf("given token changed: %q", got)
 	}
 }
