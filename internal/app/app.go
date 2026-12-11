@@ -16,6 +16,7 @@ import (
 	"github.com/sudosoc/argus/internal/engine"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/modules/activity"
+	"github.com/sudosoc/argus/internal/modules/ahmia"
 	"github.com/sudosoc/argus/internal/modules/asn"
 	"github.com/sudosoc/argus/internal/modules/bizreg"
 	"github.com/sudosoc/argus/internal/modules/breach"
@@ -194,6 +195,7 @@ func Build(o Options) (*Built, error) {
 	eng.Register(sitefiles.New())
 	eng.Register(bizreg.New())
 	eng.Register(mentions.New())
+	eng.Register(ahmia.New())
 	eng.Register(devtrace.New())
 	eng.Register(docmeta.New())
 	eng.Register(records.New())

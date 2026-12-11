@@ -40,6 +40,7 @@ var catalog = map[string]Entry{
 	"codesearch":  {Group: "Code & developers", Label: "Public code search"},
 	"secretscan":  {Group: "Code & developers", Label: "Secrets left in own repositories", Tools: []string{"gitleaks", "git"}},
 	"breach":      {Group: "Breaches & exposure", Label: "Known breaches", Key: "HIBP", Offers: "Have I Been Pwned: the full breach list for an address"},
+	"ahmia":       {Group: "Breaches & exposure", Label: "Mentions in the onion-site index (Ahmia)"},
 	"dorks":       {Group: "Breaches & exposure", Label: "Search-engine leads"},
 	"domain":      {Group: "Domains & infrastructure", Label: "Domain, DNS and certificates", Tools: []string{"whois", "dig"}},
 	"ip":          {Group: "Domains & infrastructure", Label: "IP address", Key: "SHODAN", Offers: "Shodan: full open-port and banner data"},
