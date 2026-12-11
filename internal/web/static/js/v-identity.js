@@ -579,7 +579,7 @@
     }
     secs.push([UI.fmt("Sources ({})", (id.records || []).length), recs]);
     const d = (R.dossiers || []).find((x) => x.identity === id.id);
-    if (d) { const b = UI.btn("Open the person dossier (" + (d.facts || []).length + " lines)", { cls: "sm" }); b.addEventListener("click", () => { UI.closeDrawer(); UI.go("pg-people", "identity.dossier"); }); secs.push(["Dossier", b]); }
+    if (d) { const b = UI.btn("Open the person dossier (" + (d.facts || []).length + " lines)", { cls: "sm" }); b.addEventListener("click", () => { UI.closeDrawer(); UI.go("identity", "dossier"); }); secs.push(["Dossier", b]); }
     const n = (k) => (id[k] || []).length;
     const refine = UI.refine ? UI.btn("Use these details to search again", { cls: "sm", icon: "search" }) : null;
     if (refine) refine.addEventListener("click", () => UI.refine(id));

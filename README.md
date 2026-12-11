@@ -14,7 +14,7 @@ At a glance: **10,600+ username sites** (WhatsMyName + Sherlock + Maigret, in th
 
 All screenshots show a **synthetic demonstration case** (an invented person and `example` domains); nothing in them is real data. (Where a picture cannot be loaded, ARGUS shows its emblem as a placeholder; in the capture environment no pictures could be fetched, so the screenshots show placeholders.) The first three are the first-use flow, then one image per main view.
 
-The interface was reorganised into six pages (Summary, People & accounts, Posts, Infrastructure, Media & places, Evidence & report; keys 1 to 6) with a first-screen Summary; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
+The interface is organised into eight pages (Summary, Person, Accounts, Posts, Connections, Infrastructure, Places & time, Evidence & report; keys 1 to 8, `,` and `.` for the previous and next section). Each page with many sections opens on a map of them, the left rail groups them under headings that fold, and the Summary shows every page at a glance; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
 
 | | |
 |---|---|

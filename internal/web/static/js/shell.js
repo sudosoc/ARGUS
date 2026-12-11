@@ -93,7 +93,8 @@
     ["General", "t", "Switch between dark and light theme"],
     ["General", "d", "Switch between compact and comfortable density"],
     ["General", "b", "Open or close the notifications"],
-    ["Navigate", "1–6", "Jump to a page: 1 Summary, 2 People & accounts, 3 Posts, 4 Infrastructure, 5 Media & places, 6 Evidence & report; the rail on the left holds the sections of the page"],
+    ["Navigate", "1–8", "Jump to a page: 1 Summary, 2 Person, 3 Accounts, 4 Posts, 5 Connections, 6 Infrastructure, 7 Places & time, 8 Evidence & report; the rail on the left holds the sections of the page"],
+    ["Navigate", ", | .", "Previous / next section of the open page"],
     ["Navigate", "← | →", "Move between pages when a page tab has focus"],
     ["Navigate", "Alt+← | Alt+→", "Browser back / forward: pages and sections are kept in the address, so a reload or a bookmark returns to the same place (the drawer uses these keys while it is open)"],
     ["Navigate", "[", "Show or hide the left case panel"],
@@ -359,6 +360,7 @@
     else if (k === "d") UI.toggleDensity();
     else if (k === "b" && UI.toggleNotify) { e.preventDefault(); UI.toggleNotify(); }
     else if (/^[1-9]$/.test(k) && UI.S && UI.GROUPS[Number(k) - 1]) UI.goGroup(UI.GROUPS[Number(k) - 1].id);
+    else if ((k === "," || k === ".") && UI.S && UI.stepSection) { e.preventDefault(); UI.stepSection(k === "," ? -1 : 1); }
   });
 
   // ---------------------------------------------------------------- top bar

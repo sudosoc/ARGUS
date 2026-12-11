@@ -23,24 +23,35 @@
     if (i >= 0) TABS[i] = def; else TABS.push(def);
     PAGES = null;
   };
-  // Six pages, two levels: the top bar holds the pages; each page has one left rail whose headings are the original views
-  // (Identity, Accounts, Posts…). `parts` lists the views a page is made of, in order; `only`/`skip` pick sections of a view.
+  // Eight pages, two levels: the top bar holds the pages; each page has one left rail whose headings are the original views
+  // (Identity, Accounts, Posts…). `parts` lists the views a page is made of, in order; `only`/`skip` pick sections of a view,
+  // so one view (Insights) can lend its sections to the pages where a person looks for them.
   // Old calls such as UI.go("accounts", "list") still work: they are translated to the page and section that now hold them.
   const sumCount = (...ids) => (M) => ids.reduce((n, id) => { const t = TABS.find((x) => x.id === id); return n + (t && t.count ? (t.count(M) || 0) : 0); }, 0);
   const PAGE_DEFS = [
     { id: "pg-summary", label: "Summary", icon: "layers", parts: [{ tab: "summary" }, { tab: "overview", label: "Counts" }, { tab: "insights", only: ["brief", "actions"], label: "Next steps" }] },
-    { id: "pg-people", label: "People & accounts", icon: "id", title: "accounts found", count: sumCount("accounts"),
-      parts: [{ tab: "identity" }, { tab: "accounts" }, { tab: "insights", skip: ["brief", "actions"], label: "Insights" }, { tab: "footprint", skip: ["accounts"], label: "Web footprint" }] },
+    { id: "pg-person", label: "Person", icon: "id", title: "people found", count: sumCount("identity"), map: true,
+      parts: [{ tab: "identity" }, { tab: "insights", only: ["persona", "authenticity", "life", "hidden", "explain", "hypotheses"], label: "Insights" }] },
+    { id: "pg-accounts", label: "Accounts", icon: "at", title: "accounts found", count: sumCount("accounts"), map: true,
+      parts: [{ tab: "accounts" }, { tab: "footprint", skip: ["accounts"], label: "Web footprint" }] },
     // Posts get a page of their own: one feed for every place and account, their sources, and what they add up to.
     { id: "pg-posts", label: "Posts", icon: "layers", title: "public posts copied", count: sumCount("posts"), parts: [{ tab: "posts" }] },
-    { id: "pg-infra", label: "Infrastructure", icon: "server", title: "domains, IPs and exposures", count: sumCount("infrastructure", "exposure"), warn: true, parts: [{ tab: "infrastructure" }, { tab: "exposure" }] },
-    { id: "pg-media", label: "Media & places", icon: "image", title: "pictures and places", count: sumCount("media", "location"), parts: [{ tab: "media", skip: ["timeline"] }, { tab: "location" }, { tab: "timeline" }] },
-    { id: "pg-evidence", label: "Evidence & report", icon: "shield", title: "checks that gave no answer", count: sumCount("evidence"), warn: true,
-      parts: [{ tab: "graph", label: "Explore: graph" }, { tab: "findings", label: "Explore: findings" }, { tab: "evidence", composed: true, label: "Evidence" }, { tab: "reports" }] },
+    { id: "pg-network", label: "Connections", icon: "graph", title: "how the values and people link", map: true,
+      parts: [{ tab: "graph" }, { tab: "insights", only: ["associates"], label: "People around them" }] },
+    { id: "pg-infra", label: "Infrastructure", icon: "server", title: "domains, IPs and exposures", count: sumCount("infrastructure", "exposure"), warn: true, map: true, parts: [{ tab: "infrastructure" }, { tab: "exposure" }] },
+    { id: "pg-media", label: "Places & time", icon: "map", title: "pictures, places and dates", count: sumCount("media", "location"), map: true,
+      parts: [{ tab: "media", skip: ["timeline"] }, { tab: "location" }, { tab: "insights", only: ["movement"], label: "Location" }, { tab: "timeline" }] },
+    { id: "pg-evidence", label: "Evidence & report", icon: "shield", title: "checks that gave no answer", count: sumCount("evidence"), warn: true, map: true,
+      parts: [{ tab: "findings", label: "Findings" }, { tab: "evidence", composed: true, label: "Evidence" }, { tab: "reports" }] },
   ];
+  // Pages of an earlier layout, kept so a bookmark or a remembered place still opens: their sections now live on other pages.
+  const OLD_PAGES = { "pg-people": "pg-person" };
   UI.GROUPS = PAGE_DEFS.map((p) => ({ id: p.id, label: p.label, icon: p.icon, tabs: [p.id] }));
+  // The page that holds a view: the first page it lends sections to (a view split over several pages is found per section in UI.go).
   const PAGE_OF = {};
-  for (const p of PAGE_DEFS) for (const part of p.parts) PAGE_OF[part.tab] = p.id;
+  for (const p of PAGE_DEFS) for (const part of p.parts) if (!PAGE_OF[part.tab]) PAGE_OF[part.tab] = p.id;
+  /** The page that holds one section of a view ("accounts", "list"), whichever page it was lent to. */
+  const pageHolding = (sid) => pages().find((p) => p.sections.some((x) => x.id === sid));
   /** Append sections to a page that was defined by an earlier script (a section belongs where a person looks for it, not where it was written).
    * after: the id of the section they follow (appended at the end when it is not there). */
   UI.extendTab = function extendTab(id, sections, after) {
@@ -79,6 +90,8 @@
           sections.push(Object.assign({}, s, { id: t.id + "." + s.id, group: label, _tab: t.id, _sec: s.id }));
         }
       }
+      // A page with many sections opens on a map of them: every section as a tile with its count, grouped as in the rail.
+      if (d.map && sections.length > 5) sections.unshift({ id: "map", label: "Map of this page", icon: "layers", always: true, render: (page, M) => pageMap(page, M, d.id) });
       return { id: d.id, label: d.label, icon: d.icon, title: d.title, warn: d.warn, count: d.count, sections };
     });
     return PAGES;
@@ -115,8 +128,14 @@
     let tab = name, anchor = null;
     const asked = sec;
     if (ALIAS[name] && !sec) [name, sec] = ALIAS[name];
+    if (OLD_PAGES[name]) {
+      // a place saved under an earlier layout: the section says where it went
+      const held = sec && pageHolding(sec);
+      tab = name = held ? held.id : OLD_PAGES[name];
+      if (!held) sec = null;
+    }
     if (PAGE_OF[name] && !pages().some((p) => p.id === name)) {
-      const page = pages().find((p) => p.id === PAGE_OF[name]);
+      const page = (sec && pageHolding(name + "." + sec)) || (sec && pages().find((p) => p.sections.some((x) => x.id === name + ".all"))) || pages().find((p) => p.id === PAGE_OF[name]);
       tab = page.id;
       const composed = page.sections.find((x) => x.composedOf && x.id === name + ".all");
       if (composed) { sec = composed.id; anchor = asked || null; }
@@ -137,6 +156,15 @@
   UI.groupOf = (tab) => groupOf(PAGE_OF[tab] || tab).id;
 
   UI.currentSection = () => { const t = tabDef(state.tab); return t ? pickSection(t, UI.M()).id : null; };
+  /** The previous (-1) or next (1) section of the open page that holds something, as listed in the rail. */
+  UI.stepSection = function stepSection(d) {
+    const t = tabDef(state.tab), M = UI.M();
+    if (!t || !M) return;
+    const list = t.sections.filter((s) => !isEmpty(s, M));
+    const i = list.findIndex((s) => s.id === pickSection(t, M).id);
+    const n = list[i + d];
+    if (n) UI.go(t.id, n.id);
+  };
 
   // ---------------------------------------------------------------- drawing
   const tabCount = (t, M) => { let n = null; if (t.count) { try { n = t.count(M); } catch (e) { n = null; } } return n; };
@@ -201,17 +229,88 @@
       b.addEventListener("click", () => UI.go(t.id, s.id));
       return b;
     };
-    let group = null;
+    // Group headings fold their sections away (remembered per page); the group holding the open section never folds.
+    const foldKey = "fold_" + t.id;
+    let folded = [];
+    try { folded = JSON.parse(UI.session.get(foldKey) || "[]"); } catch (e) { folded = []; }
+    const visible = secs.filter((s) => !(isEmpty(s, M) && s.id !== cur.id));
+    if (visible.length > 12) {
+      const q = el("input", { type: "search", class: "sn-filter", placeholder: "Find a section", "aria-label": "Find a section" });
+      q.addEventListener("input", () => {
+        const v = q.value.trim().toLowerCase();
+        for (const b of nav.querySelectorAll(".sub")) b.hidden = !!v && !b.textContent.toLowerCase().includes(v);
+        for (const g of nav.querySelectorAll(".sn-group")) g.hidden = !!v;
+        for (const w of nav.querySelectorAll(".sn-items")) w.classList.toggle("searching", !!v);
+      });
+      nav.append(q);
+    }
+    let group = null, box = nav;
     const empties = [];
     for (const s of secs) {
       if (isEmpty(s, M) && s.id !== cur.id) { empties.push(s); continue; }
-      if (s.group && s.group !== group) { group = s.group; nav.append(el("div", { class: "sn-group", text: group })); }
-      nav.append(mk(s, false));
+      if (s.group && s.group !== group) {
+        group = s.group;
+        const g = group, mine = visible.filter((x) => x.group === g);
+        const sum = mine.reduce((n, x) => n + (secCount(x, M) || 0), 0);
+        const holdsCur = mine.some((x) => x.id === cur.id);
+        const shut = folded.includes(g) && !holdsCur;
+        const head = el("button", { type: "button", class: "sn-group", "aria-expanded": shut ? "false" : "true" },
+          UI.icon("chevron", "caret"), el("span", { class: "sl", text: g }), sum ? el("span", { class: "count", text: UI.n(sum) }) : null);
+        box = el("div", { class: "sn-items" + (shut ? " folded" : "") });
+        const items = box;
+        head.addEventListener("click", () => {
+          const open = items.classList.contains("folded");
+          items.classList.toggle("folded", !open);
+          head.setAttribute("aria-expanded", open ? "true" : "false");
+          folded = open ? folded.filter((x) => x !== g) : folded.concat(g);
+          UI.session.set(foldKey, JSON.stringify(folded));
+        });
+        nav.append(head, box);
+      }
+      box.append(mk(s, false));
     }
     if (empties.length) {
       const d = el("details", { class: "sn-empty" }, el("summary", {}, UI.icon("chevron", "caret"), `Not collected (${empties.length})`));
       for (const s of empties) d.append(mk(s, true));
       nav.append(d);
+    }
+  }
+
+  /** The map of a page: each section as a tile (icon, name, count), grouped as in the rail; a click opens it. Empty ones come last, muted. */
+  function pageMap(page, M, id) {
+    const t = tabDef(id);
+    const secs = t.sections.filter((x) => x.id !== "map");
+    const full = secs.filter((x) => !isEmpty(x, M)), empty = secs.filter((x) => isEmpty(x, M));
+    const total = full.reduce((n, x) => n + (secCount(x, M) || 0), 0);
+    page.append(el("div", { class: "pm-head" },
+      el("h2", { class: "pm-title" }, UI.icon(t.icon), el("span", { text: t.label })),
+      el("p", { class: "muted", text: UI.fmt("{} sections with results, {} items in all. Open one, or use the rail.", full.length, UI.n(total)) })));
+    const tile = (x, muted) => {
+      const n = secCount(x, M);
+      const b = el("button", { type: "button", class: "pm-tile" + (muted ? " muted" : ""), "data-sec": x.id },
+        el("span", { class: "pm-ic" }, UI.icon(x.icon || t.icon)),
+        el("span", { class: "pm-l", text: x.label }),
+        n ? el("span", { class: "pm-n num", text: UI.n(n) }) : el("span", { class: "pm-n muted", text: muted ? "—" : "" }));
+      b.addEventListener("click", () => UI.go(id, x.id));
+      return b;
+    };
+    let group = null, grid = null;
+    for (const x of full) {
+      if (!grid || (x.group || "") !== group) {
+        group = x.group || "";
+        const sum = full.filter((y) => (y.group || "") === group).reduce((n, y) => n + (secCount(y, M) || 0), 0);
+        page.append(el("h3", { class: "pm-group" }, el("span", { text: group || t.label }), sum ? el("span", { class: "count", text: UI.n(sum) }) : null));
+        grid = el("div", { class: "pm-grid" });
+        page.append(grid);
+      }
+      grid.append(tile(x, false));
+    }
+    if (empty.length) {
+      const d = el("details", { class: "pm-empty" }, el("summary", {}, UI.icon("chevron", "caret"), UI.fmt("Not collected ({})", empty.length)));
+      const g = el("div", { class: "pm-grid" });
+      for (const x of empty) g.append(tile(x, true));
+      d.append(g);
+      page.append(d);
     }
   }
 
@@ -398,6 +497,12 @@
     return pages().flatMap((p) => p.sections.map((s) => ({ page: p, sec: s, empty: !!M && isEmpty(s, M) })));
   };
   UI.pageTitleOf = (id) => { const t = tabDef(id); return t ? t.label : ""; };
+  /** Every page with its count and how many of its sections hold something: the Summary's map of the case. */
+  UI.pageInfo = function pageInfo(M) {
+    return pages().map((p) => ({ id: p.id, label: p.label, icon: p.icon, title: p.title, warn: p.warn, count: tabCount(p, M) || 0,
+      full: p.sections.filter((s) => s.id !== "map" && !isEmpty(s, M) && (!s.count || (secCount(s, M) || 0) > 0)).length,
+      total: p.sections.filter((s) => s.id !== "map").length }));
+  };
 
   UI.navReset = function navReset() { moved = false; posReady = false; const h = $("subhost"); if (h) { unmountLegacy(); h.replaceChildren(); h.dataset.key = ""; } const n = $("subnav"); if (n) n.dataset.sig = ""; const r = $("pages"); if (r) r.dataset.sig = ""; };
   (UI.resetHooks = UI.resetHooks || []).push(UI.navReset);

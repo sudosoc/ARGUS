@@ -55,7 +55,7 @@ Each place's result, including why it is partial or empty, is in **Posts → Sou
 
 ## What it shows
 
-Posts has its own page in the top bar (key 3).
+Posts has its own page in the top bar (key 4).
 
 * **Posts → Posts:** every copied item in one list: platform, account, person, time, text, pictures and place. Filters by place (chips and a list), account, person, kind, dates, *has pictures* and *has location*, with search; ordered newest, oldest or by reaction; shown as a timeline by month, grouped by account or grouped by place. Each item opens a panel with where it comes from (place, account, person, how the account was chosen), the newer and older items, more from the same account, and the same words or link on another account. The account opens its own card (latest items, notes, cross-posts, the person) and the person chip opens the person.
 * **Posts → Accounts & sources:** a tile per account, the places that need a sign-in, and a table of what came from each account and why anything is missing.

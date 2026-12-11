@@ -15,7 +15,7 @@
     { at: ["#fields"], title: "New investigation", text: "Start here. One clue is enough: fill in what you have (a username, an e-mail, a phone number, a domain…), then press Start investigation." },
     { at: ["#panelToggle"], only: () => !visible(document.querySelector("#fields")), title: "New investigation", text: "This button opens the case panel with the New investigation form. One clue is enough to start." },
     { at: ["#paletteBtn"], title: "Search and commands", text: "Search everything in the open case, or run any command, from here. Shortcut: Ctrl+K or /." },
-    { at: ["#tabs"], title: "Result pages", text: "Results are grouped into pages, and each page lists its sections beside them. Keys 1 to 6 jump between the pages." },
+    { at: ["#tabs"], title: "Result pages", text: "Results are grouped into pages, and each page lists its sections beside them. Keys 1 to 8 jump between the pages." },
     { at: ["#subhost", "#workspace"], title: "Results", text: "Click a row, a chip or a picture to see all of its evidence. Right-click a value (or press Shift+F10) for quick actions: copy it, search for it, or start a new investigation from it." },
     { at: ["#casesBtn"], title: "Saved cases", text: "Finished investigations are kept on this machine. Re-open one, search across all of them, or compare two." },
     { at: ["#settingsBtn"], title: "Settings", text: "Language, start-up and date choices, themes and colours for dark and light mode, API keys, the model used for written summaries, and updates." },
