@@ -28,9 +28,9 @@
   /** The number at the start of a count as a page writes it: "1,234", "1.2K", "3 M", "56 members, 3 online". null when none. */
   UI.statNumber = function statNumber(v) {
     if (typeof v === "number") return Number.isFinite(v) ? v : null;
-    const m = /^\s*(\d[\d,.\s]*?)\s*([kmb])?(?![a-z])/i.exec(String(v || ""));
+    const m = /^\s*(\d[\d,.\s]*)([kmb])?(?![a-z])/i.exec(String(v || ""));
     if (!m) return null;
-    let s = m[1].replace(/\s+/g, "");
+    let s = m[1].replace(/[\s,.]+$/, "").replace(/\s+/g, "");
     if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); // 1.234.567 written with dots
     s = s.replace(/,/g, "");
     let n = parseFloat(s);
