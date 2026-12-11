@@ -15,6 +15,11 @@
     add(fmt, label) {
       try { const h = readHist(); h.unshift({ at: Date.now(), fmt, label: label || fmt }); localStorage.setItem(histKey(), JSON.stringify(h.slice(0, 100))); } catch (e) { /* storage unavailable */ }
       if (UI.currentSection && (UI.currentSection() || "").startsWith("reports.")) UI.scheduleRender(true);
+      // listed in the notification centre's System section, already read: the person just did it
+      if (UI.notify && UI.S) {
+        const who = UI.targetLabel(UI.S.target) || UI.S.id;
+        UI.notify({ kind: "system", severity: "ok", read: true, quiet: true, title: (fmt === "print" ? "Sent to the printer: " : "Exported: ") + (label || fmt), target: who, scanId: UI.S.id, action: { go: "section", tab: "reports" } });
+      }
     },
     list: readHist,
   };

@@ -261,6 +261,7 @@
       s.saved.push(nt);
       if (res.theme.mode === mode()) commit(copy(nt));
       else persist();
+      if (UI.notify) UI.notify({ kind: "system", severity: "ok", read: true, quiet: true, title: "Theme imported: " + name, action: { go: "settings", sec: "appearance" } });
       UI.toast(T("Imported:") + " " + name + (res.filled ? " · " + T("{} colours missing from the file were taken from the default theme").replace("{}", res.filled) : "") + (res.theme.mode !== mode() ? " · " + T("it is a theme for the other mode") : ""));
     });
     ui.saveOver = saveOver;

@@ -114,6 +114,21 @@ func outcomeOf(outcome, retry string, took time.Duration) (o byte, ok bool) {
 	return outFine, true
 }
 
+// outcomeName is the run timeline's word for an outcome letter.
+func outcomeName(o byte) string {
+	switch o {
+	case outSlow:
+		return models.OutcomeSlow
+	case outError:
+		return models.OutcomeError
+	case outTimeout:
+		return models.OutcomeTimeout
+	case outBlocked:
+		return models.OutcomeBlocked
+	}
+	return models.OutcomeOK
+}
+
 // historyMu serialises reading and writing the file within one process: pivot rounds can run the scan more than once at a time.
 var historyMu sync.Mutex
 

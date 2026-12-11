@@ -200,6 +200,20 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	}
 	phase("scan", total, time.Time{})
 
+	// Each check's start, duration and outcome go to the run timeline (measured here, no extra request).
+	scanStart := time.Now()
+	timing := func(site *Site, user string, start time.Time, o byte, outcome string, retry bool) {
+		if d.Timing == nil {
+			return
+		}
+		st := models.SiteTime{Site: site.Name, StartMS: start.Sub(scanStart).Milliseconds(), MS: time.Since(start).Milliseconds(),
+			Outcome: outcomeName(o), Hit: strings.HasPrefix(outcome, "found"), Retry: retry}
+		if len(users) > 1 {
+			st.User = user
+		}
+		d.Timing(st)
+	}
+
 	// The sites that usually answer well first, the usually blocked or slow ones last (history.go); every site is still checked.
 	var order []*Site
 	if s.cfg.HistoryFile != "" {
@@ -226,6 +240,7 @@ submit:
 				cause := s.check(ctx, d.HTTP, site, user, emit, false, first, claim)
 				if o, ok := outcomeOf(outcome, cause, time.Since(start)); ok && ctx.Err() == nil {
 					notes.add(site.Name, o)
+					timing(site, user, start, o, outcome, false)
 				}
 				if cause != "" {
 					retryMu.Lock()
@@ -283,12 +298,17 @@ submit:
 			go func() {
 				defer func() { <-sem; wg.Done() }()
 				answered := false // the check reached an outcome (found, absent or failed) and recorded it
+				start, outcome := time.Now(), ""
 				s.check(rctx, d.HTTP, j.site, j.user, emit, true, func(st *Site, u, o string, c int, l string) {
 					answered = true
+					outcome = o
 					rec(st, u, o, c, l)
 				}, claim)
 				if !answered && rctx.Err() != nil && ctx.Err() == nil {
 					exhausted(j) // cut off by the budget while waiting for the site
+					timing(j.site, j.user, start, outTimeout, "", true)
+				} else if o, ok := outcomeOf(outcome, "", time.Since(start)); ok && ctx.Err() == nil {
+					timing(j.site, j.user, start, o, outcome, true)
 				}
 			}()
 		}

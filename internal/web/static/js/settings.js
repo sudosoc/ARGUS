@@ -318,12 +318,13 @@
     } });
 
   // ============================================================= Notifications
-  UI.settingsSection({ id: "notifications", label: "Notifications", icon: "alert", order: 40, keywords: "notify alerts sound desktop toast",
+  UI.settingsSection({ id: "notifications", label: "Notifications", icon: "bell", order: 40, keywords: "notify alerts sound desktop toast",
     intro: "How the notification centre tells you about finished runs, errors, new leads and updates. Kept in this browser.",
     build(host) {
       const n = UI.notifyPrefs();
       const save = (patch) => { if (UI.setNotifyPrefs(patch)) UI.settingsSaved(); else noStore(); };
-      host.append(UI.setRow("Notifications", UI.setCheck("nt_on", "Show notifications", n.enabled, (v) => save({ enabled: v })), { group: true, keywords: "enable disable" }));
+      host.append(UI.setRow("Notifications", UI.setCheck("nt_on", "Show notifications", n.enabled, (v) => save({ enabled: v })), { group: true, keywords: "enable disable bell badge",
+        hint: "Off: nothing pops up, sounds or reaches the desktop, and the bell shows no count. Everything is still listed when you open the bell (b)." }));
       host.append(UI.setRow("Sound", UI.setCheck("nt_sound", "Play a short sound", n.sound, (v) => save({ sound: v })), { group: true, keywords: "audio beep" }));
       const browserNote = el("p", { class: "hint", role: "status" });
       const desk = UI.setCheck("nt_browser", "Also show them as desktop notifications", n.browser, async (v, cb) => {
@@ -341,7 +342,7 @@
       }
       host.append(UI.setRow("Pop up a message for", kinds, { group: true, labelId: "nt_kinds_l", wide: true, hint: "Everything is still listed in the notification centre; this only decides what also pops up.", keywords: "toast popup runs errors leads updates system" }));
       host.append(UI.setRow("Keep notifications for", UI.setSelect("nt_keep", UI.NOTIFY_KEEP_DAYS.map((d) => [String(d), d === 1 ? "1 day" : d + " days"]), String(n.keepDays), (v) => save({ keepDays: Number(v) })),
-        { hint: "Older ones are removed.", keywords: "history days retention" }));
+        { hint: "Older ones are removed, except pinned ones. At most 500 are kept.", keywords: "history days retention" }));
     } });
 
   // ============================================================ Privacy and data
@@ -363,7 +364,7 @@
 
       const clear = UI.btn("Clear browser preferences", { cls: "sm danger", icon: "trash" });
       clear.addEventListener("click", () => {
-        if (!window.confirm(T("Clear everything ARGUS stored in this browser (theme and saved themes, language, layout, remembered form choices, table sorting, recent commands)? The page reloads. Cases, reports and keys on the server are not touched."))) return;
+        if (!window.confirm(T("Clear everything ARGUS stored in this browser (theme and saved themes, language, layout, remembered form choices, table sorting, recent commands, notifications)? The page reloads. Cases, reports and keys on the server are not touched."))) return;
         UI.clearBrowserData();
         location.reload();
       });

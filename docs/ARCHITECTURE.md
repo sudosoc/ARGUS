@@ -75,6 +75,8 @@ Everything a run produces is one `models.Report`: the target, the findings, the 
 
 Everything that can fail is recorded: a check that could not run is a *failure* in the report (shown as a coverage gap), never silence. The complete output of every external tool is kept whole in `tool_runs`.
 
+The run also records when things happened, for the run timeline: each collector run's start (`modules[].started_at`) next to its duration, the stages of the run (`phases`: the first pass, each round of following leads, the enrichers, the analysis) and when each lead was followed (`discovery.steps[].at`). A collector that checks many sites one by one (social) reports each check's start, duration and outcome (`ok`, `slow`, `blocked`, `error`, `timeout`) through `scanner.Deps.Timing` into `modules[].sites`; this is measured while checking and costs no extra request. Cases saved before these fields existed simply lack them.
+
 ## Modules
 
 A module is a Go package with a type implementing `scanner.Scanner` (see [WRITING-A-MODULE.md](WRITING-A-MODULE.md)). Modules never call each other; they only read the `Target` and emit `Finding`s. The engine decides when they run. The list lives in one place, `app.Build`, and is the same for the CLI and the web UI.
@@ -109,6 +111,8 @@ Plain JavaScript and CSS under `internal/web/static`, no framework and no build 
 - `lightbox.js`: `UI.viewPhoto(p, siblings)`, the full-screen picture viewer (zoom, pan, previous/next, what the case knows about the picture). `UI.showPhoto` in `detail.js` stays the drawer view.
 - `vlist.js`: `UI.windowRows` draws only the visible rows of a table above `UI.BIG` (300) rows, with spacer rows keeping the scroll height; `UI.inSlices` draws a long list over a few frames. Both draw everything before printing. Smaller tables never use them.
 - `tour.js`: the first-run tour (`UI.startTour`), remembered in `localStorage` as `argus_tour_v1`. Styles for these four: `css/interactions.css`.
+- `notify.js`: the notification centre. Every part of the interface reports through `UI.notify({kind, title, body, severity, action, key, group, …})`; the bell in the top bar (key `b`) opens a panel with one section per kind (Runs, Leads, Errors and blocks, Updates, System) plus All, each with its unread count. Items are kept in this browser's `localStorage` (`argus_notify_v1`, at most 500, removed after the days chosen in Settings > Notifications unless pinned) and every open tab follows changes. The run watcher reads the list of investigations the page already polls and the finished report, so nothing is invented and no extra polling is added. Styles: `css/notify.css`.
+- `sec-runtime.js`: the run timeline on the Evidence page (after Collection coverage): collectors and the social collector's site checks on one time axis, drawn only while in view, with stage markers, zoom and pan, and a table view. Styles: `css/runtime.css`.
 
 **Security rule for the whole front end:** scraped text (titles, URLs, bios, snippets) is only ever inserted with `textContent` or `setAttribute`, never `innerHTML`, and links are limited to `http(s)` with `rel="noopener noreferrer"`.
 

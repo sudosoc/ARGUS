@@ -320,6 +320,7 @@
         if (UI.rememberSearch) UI.rememberSearch();
         body.modules = ok.modules; // always explicit: following leads stays inside what was chosen, and opt-in collectors run only when ticked
         const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify(body) });
+        if (UI.notifyMarkRunning) UI.notifyMarkRunning(s.id, true);
         UI.openScan(s.id);
         if (window.innerWidth < 1100) UI.showPanel(false);
       } catch (e) {
@@ -367,6 +368,7 @@
     $("cnt-cases").hidden = list.length === 0;
     UI.runningCount = running;
     UI.updatePill();
+    if (UI.notifyRuns) UI.notifyRuns(list); // runs that started, ended or were saved feed the notification centre
   };
 
   UI.refreshSaved = async function refreshSaved() {

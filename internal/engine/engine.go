@@ -220,7 +220,7 @@ func (e *Engine) enrichStage(ctx context.Context, rep *models.Report, early *ear
 		}
 		start := time.Now()
 		var mu sync.Mutex
-		run := models.ModuleRun{Name: en.Module + " (enrich)"}
+		run := models.ModuleRun{Name: en.Module + " (enrich)", StartedAt: start.UTC()}
 		var kept []models.Finding
 		if e.OnModule != nil {
 			e.OnModule(ModuleLive{Name: run.Name, State: "running", Started: start.UTC()})
@@ -361,6 +361,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	}
 	e.runTargetHooked(ctx, t, mods, "", rep, hooks)
 	enrichEarly.stop() // the first pass is over: from here the enrich stage decides what is read
+	rep.Phases = append(rep.Phases, models.Phase{Name: PhaseFirstPass, Start: rep.StartedAt, End: time.Now().UTC()})
 
 	if e.cfg.Pivot && weakSeed(t) {
 		// A short or common username alone says almost nothing about who is meant: following what its accounts declare
@@ -419,12 +420,12 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 		}
 		stop := func(why string) {
 			disc.Stopped = why
-			pending = append(pending, models.DiscoveryStep{Action: "stopped", Reason: why})
+			pending = append(pending, models.DiscoveryStep{Action: "stopped", Reason: why, At: time.Now().UTC()})
 			flush(false)
 		}
 		hold := func(typ, val, src, trust, why string) {
 			disc.Held++
-			pending = append(pending, models.DiscoveryStep{Action: "held", Type: typ, Value: val, Source: src, Trust: trust, Reason: why})
+			pending = append(pending, models.DiscoveryStep{Action: "held", Type: typ, Value: val, Source: src, Trust: trust, Reason: why, At: time.Now().UTC()})
 		}
 		for depth := 0; depth < maxRounds; depth++ {
 			if budget <= 0 {
@@ -449,7 +450,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 			}
 			for _, sk := range skipped {
 				disc.Skipped++
-				pending = append(pending, models.DiscoveryStep{Action: "skipped", Type: sk.ent.Type, Value: sk.ent.Value, Source: sk.ent.Source, Trust: trustGenerated, Reason: sk.why})
+				pending = append(pending, models.DiscoveryStep{Action: "skipped", Type: sk.ent.Type, Value: sk.ent.Value, Source: sk.ent.Source, Trust: trustGenerated, Reason: sk.why, At: time.Now().UTC()})
 			}
 			for _, h := range held {
 				heldBack[h.Type+":"+h.Value] = true
@@ -480,6 +481,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				break
 			}
 			roundNew, roundFound, roundFollowed := 0, 0, 0
+			roundStart := time.Now().UTC()
 			for _, p := range ps {
 				if pctx.Err() != nil {
 					break
@@ -511,6 +513,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				}
 				budget--
 				from := len(rep.Findings)
+				followedAt := time.Now().UTC()
 				e.runTarget(pctx, p.target, pm, p.via, rep)
 				found := 0
 				for i := from; i < len(rep.Findings); i++ {
@@ -547,9 +550,12 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 				roundNew += fresh
 				roundFound += found
 				roundFollowed++
-				pending = append(pending, models.DiscoveryStep{Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: p.why, Findings: found, Entities: fresh, Context: p.target.Context})
+				pending = append(pending, models.DiscoveryStep{Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: p.why, Findings: found, Entities: fresh, Context: p.target.Context, At: followedAt})
 			}
 			flush(roundFollowed > 0)
+			if roundFollowed > 0 {
+				rep.Phases = append(rep.Phases, models.Phase{Name: PhaseRound, Round: disc.Rounds, Start: roundStart, End: time.Now().UTC()})
+			}
 			if roundFollowed == 0 {
 				stop("every lead found waits for your approval or cannot be followed with the chosen collectors")
 				break
@@ -567,7 +573,10 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	}
 
 	dedupeSiteFamilies(rep)
+	enrichStart := time.Now().UTC()
 	e.enrichStage(ctx, rep, enrichEarly)
+	analysisStart := time.Now().UTC()
+	rep.Phases = append(rep.Phases, models.Phase{Name: PhaseEnrich, Start: enrichStart, End: analysisStart})
 	rep.Entities = collectEntities(rep)
 	collectPosts(rep)
 	e.evidenceStage(rep)
@@ -599,6 +608,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	rep.Wrapped = wrappedSummary(rep)
 	rep.Interrupted = ctx.Err() != nil
 	rep.FinishedAt = time.Now().UTC()
+	rep.Phases = append(rep.Phases, models.Phase{Name: PhaseAnalysis, Start: analysisStart, End: rep.FinishedAt})
 	rep.Settings = e.settings()
 
 	sort.SliceStable(rep.Findings, func(a, b int) bool {
@@ -652,6 +662,14 @@ func digest(rep *models.Report) *models.Integrity {
 func (e *Engine) runTarget(ctx context.Context, t models.Target, mods []scanner.Scanner, via string, rep *models.Report) {
 	e.runTargetHooked(ctx, t, mods, via, rep, runHooks{})
 }
+
+// Names of the stages in Report.Phases (the run timeline).
+const (
+	PhaseFirstPass = "first pass"
+	PhaseRound     = "round"
+	PhaseEnrich    = "enrich"
+	PhaseAnalysis  = "analysis"
+)
 
 // moduleDone is the category of the marker a collector sends through the findings channel when its Scan returns: the collector goroutine
 // has then handled every finding of that collector, so the watcher sees them all.
@@ -781,6 +799,8 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 				e.OnModule(snap)
 			}
 			report(nil)
+			var sitesMu sync.Mutex
+			var sites []models.SiteTime
 			emit := func(f models.Finding) {
 				report(func(l *ModuleLive) {
 					if f.Category == "toolrun" {
@@ -825,6 +845,11 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 					report(func(l *ModuleLive) { l.Phase, l.PhaseN, l.PhaseUntil = phase, n, until })
 				}
 				md.Pool = wp.Lane() // this collector's own queue: a collector with thousands of tasks does not keep the others waiting
+				md.Timing = func(st models.SiteTime) {
+					sitesMu.Lock()
+					sites = append(sites, st)
+					sitesMu.Unlock()
+				}
 				scanErr = m.Scan(ctx, t, md, emit)
 			}()
 			if watch != nil { // after every finding of this collector, so the watcher sees them all
@@ -833,7 +858,13 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 				case <-ctx.Done():
 				}
 			}
-			runs[i] = models.ModuleRun{Name: m.Name(), Via: via, DurationMS: time.Since(start).Milliseconds()}
+			runs[i] = models.ModuleRun{Name: m.Name(), Via: via, DurationMS: time.Since(start).Milliseconds(), StartedAt: start.UTC()}
+			sitesMu.Lock()
+			if len(sites) > 0 {
+				sort.SliceStable(sites, func(a, b int) bool { return sites[a].StartMS < sites[b].StartMS })
+				runs[i].Sites = sites
+			}
+			sitesMu.Unlock()
 			if scanErr != nil && !errors.Is(scanErr, context.Canceled) {
 				runs[i].Error = scanErr.Error()
 			}

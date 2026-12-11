@@ -118,12 +118,12 @@ window.UI = window.UI || {};
 
   // -------------------------------------------------------------- toast
   // At most three toasts are visible; the same message shown twice is one toast whose timer restarts.
-  // opts: { kind: "error" | "ok", undo: fn (adds an Undo button), ms: how long it stays }.
+  // opts: { kind: "error" | "ok", undo: fn (adds an Undo button), action: { label, run } (adds a button that runs it), ms: how long it stays }.
   UI.toast = function toast(msg, opts) {
     const box = $("toasts");
     if (!box) return null;
     const o = typeof opts === "string" ? { kind: opts } : opts || {};
-    let t = [...box.children].find((x) => x.dataset.msg === msg && !o.undo);
+    let t = [...box.children].find((x) => x.dataset.msg === msg && !o.undo && !o.action);
     if (!t) {
       while (box.children.length >= 3) box.firstChild.remove();
       t = el("div", { class: "toast" + (o.kind ? " " + o.kind : ""), "data-msg": msg, role: o.kind === "error" ? "alert" : null }, el("span", { class: "toast-t", text: msg }));
@@ -132,7 +132,12 @@ window.UI = window.UI || {};
         u.addEventListener("click", () => { clearTimeout(t._timer); t.remove(); try { o.undo(); } catch (e) { console.error(e); } });
         t.append(u);
       }
-      const arm = () => { clearTimeout(t._timer); t._timer = setTimeout(() => t.remove(), o.ms || (o.undo ? 7000 : o.kind === "error" ? 5000 : 2600)); };
+      if (o.action) {
+        const a = el("button", { type: "button", class: "toast-undo", text: o.action.label });
+        a.addEventListener("click", () => { clearTimeout(t._timer); t.remove(); try { o.action.run(); } catch (e) { console.error(e); } });
+        t.append(a);
+      }
+      const arm = () => { clearTimeout(t._timer); t._timer = setTimeout(() => t.remove(), o.ms || (o.undo || o.action ? 7000 : o.kind === "error" ? 5000 : 2600)); };
       t._arm = arm;
       t.addEventListener("mouseenter", () => clearTimeout(t._timer));
       t.addEventListener("mouseleave", arm);

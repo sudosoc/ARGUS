@@ -59,6 +59,7 @@
     UI.paintRun();
 
     UI.api("/api/scans/" + id).then((s) => {
+      if (s.state === "running" && UI.notifyMarkRunning) UI.notifyMarkRunning(id); // its end is news for the notification centre
       if (s.case) UI.store.set("last_case_file", s.case); // the saved case reopens it after the server restarts
       S.target = s.target;
       S.created = Date.parse(s.created) || S.created;
@@ -168,6 +169,7 @@
     renderTargetChips();
     UI.paintRun();
     UI.scheduleRender(true);
+    if (UI.notifyRunDone) UI.notifyRunDone(S, rep); // only for a run this browser saw running, not a reopened case
     UI.refreshHistory();
   };
 
@@ -175,6 +177,7 @@
     UI.S.failMsg = msg;
     UI.setState("failed");
     UI.paintRun();
+    if (UI.notifyRunFailed) UI.notifyRunFailed(UI.S, msg);
     UI.refreshHistory();
   };
 

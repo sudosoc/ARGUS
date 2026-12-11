@@ -65,6 +65,10 @@
           result.replaceChildren(el("div", { class: "callout ok-box" }, UI.icon("check"), el("span", { text: T("Up to date") + (r.current ? " (" + r.current + ")" : "") })));
         } else {
           const n = r.behind;
+          // one notification per newest commit: checking again does not list the same update twice
+          const head = (r.commits && r.commits[0] && r.commits[0].hash) || String(n);
+          if (UI.notify) UI.notify({ kind: "updates", key: "update:available:" + head, ifNew: true, read: true, title: n === 1 ? "An update is available: 1 new commit" : "An update is available: " + n + " new commits",
+            body: (r.commits || []).slice(0, 3).map((c) => c.title).join(" · "), action: { go: "settings", sec: "about" } });
           result.replaceChildren(el("div", { class: "callout warn" }, UI.icon("download"), el("div", {},
             el("b", { text: n === 1 ? T("1 new commit") : T("{} new commits").replace("{}", n) }),
             r.current ? el("span", { class: "hint", text: " · " + T("installed:") + " " + r.current }) : null,
@@ -73,6 +77,7 @@
         }
       } catch (e) {
         result.replaceChildren(el("p", { class: "hint bad", text: T("The check failed:") + " " + T(e.message) }));
+        if (UI.notify) UI.notify({ kind: "updates", severity: "warn", quiet: true, read: true, title: "The update check failed", body: e.message, action: { go: "settings", sec: "about" } });
       }
       check.disabled = !st.can_check;
     });
@@ -91,7 +96,7 @@
       follow();
     });
 
-    function follow() {
+    function follow(replay) {
       if (es) es.close();
       log.hidden = false; progress.hidden = false;
       log.replaceChildren();
@@ -117,7 +122,7 @@
         let d = {};
         try { d = JSON.parse(e.data); } catch (x) { /* keep {} */ }
         progress.hidden = true;
-        finished(d);
+        finished(d, replay);
       });
       es.onerror = () => {
         // The browser reconnects by itself and resumes after the last line; when the server is gone it stops.
@@ -125,10 +130,16 @@
       };
     }
 
-    function finished(d) {
+    /** The end of an update; replay: the last update's output shown again on request (already reported, nothing new). */
+    function finished(d, replay) {
       check.disabled = !st.can_check;
+      // the notification centre lists the end of the update (its pop-up replaces the toast this page showed before)
+      const note = (o) => {
+        if (UI.notify) UI.notify(Object.assign({ kind: "updates", key: "update:end:" + (d.finished || d.started || Date.now()), ifNew: true, quiet: !!replay, action: { go: "settings", sec: "about" } }, o));
+        else if (!replay && d.ok) UI.toast(T("ARGUS was updated. Restart it to use the new version."));
+      };
       if (d.ok) {
-        UI.toast(T("ARGUS was updated. Restart it to use the new version."));
+        note({ severity: "ok", title: "ARGUS was updated. Restart it to use the new version.", body: "This page still runs the old version until the ARGUS server is started again." });
         const cmds = (st.restart || ["argus-ui"]).map((c) => el("li", {}, el("code", { translate: "no", text: c }), UI.copyBtn(c, "command")));
         result.replaceChildren(el("div", { class: "callout ok-box" }, UI.icon("check"), el("div", {},
           el("b", { text: "Updated." }), " ",
@@ -139,6 +150,7 @@
         result.replaceChildren(el("div", { class: "callout warn" }, UI.icon("alert"), el("div", {},
           el("b", { text: T("The update failed") + (d.code != null && d.code !== 0 ? " (" + T("exit code") + " " + d.code + ")" : "") + "." }), " ",
           el("span", { text: d.failure ? T(d.failure) : T("update.sh restores the previous version when a build fails; the installed program is unchanged. The output above says what went wrong.") }))));
+        note({ severity: "error", title: "The update failed", body: d.failure || "The installed program is unchanged. Settings > About shows what went wrong." });
         go.disabled = !st.can_update;
       }
     }
@@ -147,7 +159,7 @@
     if (st.running) follow();
     else if (st.last && st.last.finished) {
       const show = UI.btn("Show the last update's output", { cls: "xs ghost", icon: "list" });
-      show.addEventListener("click", () => { show.remove(); follow(); });
+      show.addEventListener("click", () => { show.remove(); follow(true); });
       box.querySelector(".rep-actions").append(show);
     }
   }

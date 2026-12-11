@@ -68,6 +68,17 @@ Each finding carries a confidence. Rules of thumb: ≥ 80 % is official/cross-ch
 
 *Source status* asks each public service once (no retry, 8 seconds each, 16 at a time) and lists the answers as they arrive (`GET /api/health?stream=1`, one JSON line per service), so a slow service no longer holds back the page. The badge with the number of coverage gaps in the run strip opens *Collection coverage*. A saved or stopped case counts a collector as finished when its report lists it as run.
 
+## Run timeline
+
+Evidence > Run timeline shows when each collector ran and how long it took, on one time axis. How a bar is coloured:
+
+- **Error** / **Timed out**: the collector stopped with an error (timed out when the error says a deadline or time-out passed).
+- **Blocked**: at least half of its checks (and at least one) ended at a bot check, a sign-in wall or a refusal (403), the walls ARGUS never works around.
+- **Slow**: it took at least 30 seconds and at least three times the median collector.
+- **OK**: everything else.
+
+The social collector's site checks carry their own outcome, measured while checking (no extra request): *slow* is an answered check that took 6 seconds or more, *blocked* a bot check, a refusal or a rate limit, *timeout* a check that timed out or was cut off by the second pass's time limit, *error* any other failure (a site error included); a dashed outline marks a check of the second pass. The markers show the end of the first pass, the start of each round of following leads, of the enrichers and of the analysis, and each lead followed early. Cases saved before start times were recorded are drawn from the durations with estimated starts, and the chart says so; during a run only the collectors are drawn, and the site-by-site times appear when it finishes.
+
 ## Certificate errors by host
 
 Every certificate failure stays a failure: ARGUS never turns verification off to read a page. After a run, the ten hosts with the most
