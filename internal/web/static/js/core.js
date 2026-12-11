@@ -59,7 +59,12 @@ window.UI = window.UI || {};
     const raw = await r.text();
     let data = {};
     try { data = JSON.parse(raw); } catch (e) { /* not JSON */ }
-    if (!r.ok) throw new Error(data.error || (raw && raw.length < 160 ? `HTTP ${r.status}: ${raw.trim()}` : `HTTP ${r.status}`));
+    if (!r.ok) {
+      const err = new Error(data.error || (raw && raw.length < 160 ? `HTTP ${r.status}: ${raw.trim()}` : `HTTP ${r.status}`));
+      err.status = r.status;
+      err.data = data; // the rest of the server's answer (for example tries_left on a refused password)
+      throw err;
+    }
     return data;
   };
 

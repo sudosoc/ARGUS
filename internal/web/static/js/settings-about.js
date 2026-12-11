@@ -7,13 +7,16 @@
 // "Update now" runs `update.sh --fast` on the server, the same path as `argus -update` without OS packages,
 // and its output is followed live (/api/update/events). The server refuses while an investigation runs,
 // and investigations cannot start while it updates. Nothing restarts by itself: the page shows the
-// commands that start the new version.
+// commands that start the new version. A copy installed for the whole system needs administrator rights:
+// when sudo asks for a password, a password field appears, but only on the computer that runs ARGUS (the
+// server says so in password_here). The field is emptied as soon as its value is sent; the server checks
+// the password with sudo before anything runs and never stores or shows it.
 (function () {
   const { el } = UI;
   const T = (s) => (UI.tr ? UI.tr(s) : s);
   let es = null; // the open event stream of a running update
 
-  UI.settingsSection({ id: "about", label: "About and updates", icon: "help", order: 80, keywords: "version build commit update upgrade check git new release about",
+  UI.settingsSection({ id: "about", label: "About and updates", icon: "help", order: 80, keywords: "version build commit update upgrade check git new release about sudo password administrator root",
     build(host) {
       const info = el("div", { class: "set-block ab-info", "data-search": "version build commit go operating system address" }, el("p", { class: "hint", text: "Loading…" }));
       const upd = el("div", { class: "set-block ab-upd", "data-search": "check for updates update now new commits restart" });
@@ -44,17 +47,44 @@
     check.disabled = !st.can_check;
     go.disabled = !st.can_update;
 
+    const cmdLine = (c) => el("p", { class: "hint" }, el("span", { text: "In a terminal:" }), " ", el("code", { translate: "no", text: c }), UI.copyBtn(c, "command"));
     const why = st.reason ? el("div", { class: "callout" }, UI.icon("alert"), el("div", {},
       el("span", { text: st.reason }),
-      st.can_check ? null : el("p", { class: "hint" }, el("span", { text: "In a terminal:" }), " ", el("code", { translate: "no", text: st.command || "argus -update" }), UI.copyBtn(st.command || "argus -update", "command")))) : null;
+      st.can_update ? null : cmdLine(st.command || "argus -update"),
+      st.retry_after ? el("p", { class: "hint", text: T("You can try the password again in {} min.").replace("{}", Math.max(1, Math.ceil(st.retry_after / 60))) }) : null)) : null;
+    const note = st.note && !st.reason ? el("p", { class: "hint ab-note" }, UI.icon(st.needs_password ? "key" : "check"), el("span", { text: st.note })) : null;
+
+    // the computer's own password for sudo: only when the server needs it and the page runs on that computer
+    let pass = null, passWrap = null, passMsg = null;
+    if (st.needs_password && st.password_here && st.can_update) {
+      pass = el("input", { type: "password", class: "input ab-pass", id: "abSudoPass", name: "password", autocomplete: "current-password", spellcheck: "false", autocapitalize: "off", maxlength: "1024", "aria-describedby": "abSudoHint" });
+      passMsg = el("p", { class: "hint bad ab-passmsg", role: "alert", hidden: "" });
+      passWrap = el("div", { class: "field ab-passfield" },
+        el("label", { for: "abSudoPass" }, UI.icon("key"), el("span", { text: "Password of your account on this computer (for sudo)" })),
+        pass,
+        el("p", { class: "hint", id: "abSudoHint", text: "The password of the account that runs ARGUS here. It is checked with sudo first, used for this update only and never stored, logged or shown. A wrong password starts nothing; after 3 wrong passwords in 10 minutes the page stops asking for a while." }),
+        passMsg);
+      pass.addEventListener("input", () => { passMsg.hidden = true; });
+      pass.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); go.click(); } });
+    }
 
     box.replaceChildren(
       el("h3", { class: "set-h3", text: "Updates" }),
       el("p", { class: "hint", text: "ARGUS updates itself from the git checkout it was installed from, the same way as argus -update in a terminal. Checking only downloads the list of new commits; nothing is installed until you choose Update now." }),
       st.source ? el("p", { class: "hint" }, el("span", { text: "Source checkout:" }), " ", el("code", { translate: "no", text: st.source }), st.mode ? el("span", { text: " · " + T(st.mode === "system" ? "installed for the whole system" : "installed for this user") }) : null) : null,
-      why,
+      why, note, passWrap,
       el("div", { class: "rep-actions" }, check, go),
       result, progress, log);
+
+    /** Why a refused password was refused, with what is left of the tries. */
+    const refused = (e) => {
+      const d = e.data || {};
+      let text = T(e.message);
+      if (d.tries_left === 1) text += " " + T("1 try left in the next 10 minutes.");
+      else if (d.tries_left > 1) text += " " + T("{} tries left in the next 10 minutes.").replace("{}", d.tries_left);
+      else if (d.tries_left === 0) text += " " + T("No more tries for now: try again in {} min, or run argus -update in a terminal.").replace("{}", Math.max(1, Math.ceil((d.retry_after || 600) / 60)));
+      return text;
+    };
 
     check.addEventListener("click", async () => {
       check.disabled = true;
@@ -83,16 +113,36 @@
     });
 
     go.addEventListener("click", async () => {
+      if (pass && !pass.value) {
+        passMsg.textContent = T("Type the password first: sudo needs it to install the update for the whole system.");
+        passMsg.hidden = false;
+        pass.focus();
+        return;
+      }
       const msg = T("Update ARGUS now?") + "\n\n" + T("The server downloads the new version with git, rebuilds it and installs it (OS packages are skipped). No investigation can start until it has finished. Afterwards ARGUS must be restarted to use the new version.");
       if (!window.confirm(msg)) return;
       go.disabled = true; check.disabled = true;
+      const opts = { method: "POST" };
+      if (pass) {
+        // the value leaves the field at once: nothing keeps it on the page after this request
+        opts.body = JSON.stringify({ password: pass.value });
+        pass.value = "";
+        pass.disabled = true;
+        result.replaceChildren(el("p", { class: "hint", text: "Checking the password with sudo…" }));
+      }
       try {
-        await UI.api("/api/update", { method: "POST" });
+        await UI.api("/api/update", opts);
       } catch (e) {
-        result.replaceChildren(el("p", { class: "hint bad", text: T("The update did not start:") + " " + T(e.message) }));
-        go.disabled = !st.can_update; check.disabled = !st.can_check;
+        opts.body = null;
+        const text = pass && e.data && "tries_left" in e.data ? refused(e) : T("The update did not start:") + " " + T(e.message);
+        if (pass) { passMsg.textContent = text; passMsg.hidden = false; result.replaceChildren(); } else result.replaceChildren(el("p", { class: "hint bad", text }));
+        const locked = pass && e.data && e.data.tries_left === 0;
+        go.disabled = !st.can_update || locked; check.disabled = !st.can_check;
+        if (pass) { pass.disabled = !!locked; if (!locked) pass.focus(); }
         return;
       }
+      opts.body = null;
+      if (passWrap) passWrap.hidden = true;
       follow();
     });
 
