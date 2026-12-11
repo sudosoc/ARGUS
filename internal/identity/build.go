@@ -222,6 +222,7 @@ func build(nodes []*node, members []int, a Anchors, reasons []string, edges []ed
 	id.Names, id.Headlines, id.Employers, id.Locations = names.facts(), heads.facts(), emps.facts(), locs.facts()
 	id.Education, id.Interests, id.Emails, id.Phones = edu.facts(), ints.facts(), emails.facts(), phones.facts()
 	id.Usernames, id.Websites = users.facts(), sites.facts()
+	id.Accounts = summarizeAccounts(nodes, members)
 	corroborateNames(&id)
 	orderNames(&id)
 	id.Bio = bioBest
@@ -232,7 +233,7 @@ func build(nodes []*node, members []int, a Anchors, reasons []string, edges []ed
 	}
 	kinds := map[string]bool{}
 	for _, e := range edges {
-		id.Merges = append(id.Merges, models.Merge{A: pos[e.a], B: pos[e.b], Kind: e.kind, Strength: e.strength, Reason: e.reason})
+		id.Merges = append(id.Merges, models.Merge{A: pos[e.a], B: pos[e.b], Kind: e.kind, Strength: e.strength, Reason: e.reason, Code: e.code, Args: e.args})
 		kinds[e.kind] = true
 	}
 	if len(id.IDs) == 0 {

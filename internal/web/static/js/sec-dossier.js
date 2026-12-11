@@ -55,7 +55,7 @@
         box.replaceChildren();
         const facts = (d.facts || []).filter((f) => !kind || f.kind === kind);
         const kinds = [...new Set((d.facts || []).map((f) => f.kind))];
-        const pick = el("select", { "aria-label": "Person" }, ...ds.map((x, i) => el("option", { value: String(i), text: x.label || ("Person " + x.identity), selected: i === picked })));
+        const pick = el("select", { "aria-label": "Person" }, ...ds.map((x, i) => el("option", { value: String(i), text: (() => { const id = ((UI.S && UI.S.identities) || []).find((o) => o.id === x.identity); return id ? UI.idLabel(id) : x.label || ("Person " + x.identity); })(), selected: i === picked })));
         pick.addEventListener("change", () => { picked = Number(pick.value); kind = ""; draw(); });
         const kf = el("select", { "aria-label": "Kind of fact" }, el("option", { value: "", text: "All kinds" }), ...kinds.map((k) => el("option", { value: k, text: KINDS[k] || k, selected: k === kind })));
         kf.addEventListener("change", () => { kind = kf.value; draw(); });

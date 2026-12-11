@@ -154,6 +154,34 @@
     if (href) who.append(el("a", { class: "btn sm", href, target: "_blank", rel: "noopener noreferrer" }, UI.icon("external"), el("span", { text: "Open the post" })));
     if (p.url) who.append(UI.copyBtn(p.url, "post link"));
     body.append(who);
+    // Step through the list this post was opened from (the filtered feed, an account's posts) without closing the panel.
+    if (Array.isArray(siblings) && siblings.length > 1) {
+      const i = siblings.indexOf(p);
+      if (i >= 0) {
+        const nav = el("div", { class: "post-nav" });
+        const prev = UI.btn("Newer", { cls: "xs", icon: "chevron-l" }), next = UI.btn("Older", { cls: "xs", icon: "chevron" });
+        prev.disabled = i === 0; next.disabled = i === siblings.length - 1;
+        prev.addEventListener("click", () => UI.showPost(siblings[i - 1], siblings));
+        next.addEventListener("click", () => UI.showPost(siblings[i + 1], siblings));
+        nav.append(prev, el("span", { class: "muted num", text: UI.fmt("{} of {}", i + 1, siblings.length) }), next);
+        body.append(nav);
+      }
+    }
+
+    // Where it comes from: the place, the account (its card), the person it belongs to and how the account was chosen.
+    const src = UI.postAccounts ? UI.postAccounts().find((a) => a.key === UI.postKey(p.platform, p.handle)) : null;
+    const person = UI.postPerson ? UI.postPerson(p) : null;
+    const from = el("div", { class: "chips" });
+    const fromBtn = (label, icon, fn) => { const b = UI.btn(label, { cls: "sm", icon }); b.addEventListener("click", fn); from.append(b); };
+    fromBtn(p.platform, "layers", () => UI.showPostSource(p.platform, p.handle));
+    if (person) fromBtn(UI.idLabel ? UI.idLabel(person) : person.label, "id", () => UI.showIdentity(person));
+    if (src && src.posts.length > 1) fromBtn(UI.fmt("All {} posts of this account", src.posts.length), "list", () => { UI.closeDrawer(); UI.showPostsOf(p.platform, p.handle); });
+    const fromRows = [["Place", p.platform], ["Account", "@" + p.handle]];
+    if (person) fromRows.push(["Belongs to", person.label]);
+    fromRows.push(["How the account was chosen", src && src.followed ? "found for the person" : "the username you typed"]);
+    if (src && src.followed) fromRows.push(["Found at", linkTo(src.followed, UI.clip(src.followed, 70))]);
+    if (whenText) fromRows.push(["Published", whenText]);
+    body.append(UI.section("Where it comes from", facts(fromRows), from));
 
     if (p.kind === "boost" && p.author) body.append(el("div", { class: "muted", text: "Shared a post by " + p.author }));
     if (p.reply_to) body.append(el("div", { class: "muted", text: "Replying to " + p.reply_to }));
@@ -190,6 +218,27 @@
       const rows = [["Place", p.place]];
       if (p.lat && p.lon) { rows.push(["Coordinates", p.lat + ", " + p.lon], ["Open map", linkTo(OSM(p.lat, p.lon), "OpenStreetMap")]); }
       body.append(UI.section("Where it was posted", facts(rows), p.lat && p.lon ? UI.mapPreview(p.lat, p.lon, p.place || "post location") : null));
+    }
+    // The same words or link on another of the person's accounts, and the posts of the same account nearest in time.
+    const cross = UI.crossPostsOf ? UI.crossPostsOf(p.platform, p.handle) : [];
+    if (cross.length) {
+      body.append(UI.section("Same words or link on another account", el("ul", { class: "plain" }, ...cross.map((x) => {
+        const li = el("li", { class: "clickable", tabindex: "0", role: "button" }, el("b", { text: (x.details && x.details.accounts) || x.source }), el("span", { class: "muted", text: "  " + UI.fmt("{} same text · {} same link", (x.details || {})["same text"] || 0, (x.details || {})["same link"] || 0) }));
+        li.addEventListener("click", () => UI.showFinding(x));
+        li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); UI.showFinding(x); } });
+        return li;
+      })), K.hint("Publishing the same thing on two accounts close in time supports that they are run by one person. It is a lead, not proof.")));
+    }
+    if (src && src.posts.length > 1) {
+      const t0 = Date.parse(p.time) || 0;
+      const near = src.posts.filter((x) => x !== p).sort((a, b) => Math.abs((Date.parse(a.time) || 0) - t0) - Math.abs((Date.parse(b.time) || 0) - t0)).slice(0, 6)
+        .sort((a, b) => String(b.time).localeCompare(String(a.time)));
+      body.append(UI.section("More from this account", el("ul", { class: "plain" }, ...near.map((x) => {
+        const li = el("li", { class: "clickable", tabindex: "0", role: "button" }, el("span", { class: "muted num", text: K.date(x.time) + "  " }), el("span", { text: UI.clip(x.text || x.url || "", 120) }));
+        li.addEventListener("click", () => UI.showPost(x, src.posts));
+        li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); UI.showPost(x, src.posts); } });
+        return li;
+      }))));
     }
     if (href) body.append(UI.section("Link", el("a", { href, target: "_blank", rel: "noopener noreferrer", class: "wrap", text: p.url })));
     body.append(UI.section("Your notes", UI.notes.box("post:" + (p.url || p.platform + ":" + p.handle + ":" + (p.id || p.time)), "Why this post matters…")));

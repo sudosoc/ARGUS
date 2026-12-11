@@ -14,7 +14,7 @@ At a glance: **10,600+ username sites** (WhatsMyName + Sherlock + Maigret, in th
 
 All screenshots show a **synthetic demonstration case** (an invented person and `example` domains); nothing in them is real data. (Where a picture cannot be loaded, ARGUS shows its emblem as a placeholder; in the capture environment no pictures could be fetched, so the screenshots show placeholders.) The first three are the first-use flow, then one image per main view.
 
-The interface was reorganised into five pages with a first-screen Summary; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
+The interface was reorganised into six pages (Summary, People & accounts, Posts, Infrastructure, Media & places, Evidence & report; keys 1 to 6) with a first-screen Summary; before and after captures are in [docs/UI-AUDIT.md](docs/UI-AUDIT.md) (`docs/ui-audit/`).
 
 | | |
 |---|---|
@@ -88,7 +88,7 @@ Everything read from public pages is assembled per account (card, listed links, 
 
 ## Copying public posts (opt-in)
 
-For the accounts you choose, ARGUS can copy what they publish in public (Mastodon, Bluesky, GitHub, Reddit) without signing in, and show it in a **Posts** view with the topics, rhythm, people and writing habits it adds up to. It is off unless you tick it, uses only the username you typed, skips accounts that asked not to be shown to visitors, stops at the first refusal, and never analyses religion, health, sexual orientation or political affiliation. Details in [docs/POSTS.md](docs/POSTS.md).
+ARGUS can copy what accounts publish in public on 22 places (Mastodon and the fediverse, Bluesky, GitHub, GitLab, Reddit, Telegram, Instagram, blogs, YouTube, Pinterest, Vimeo and more) without signing in, and show it on its own **Posts** page: one list with the place, account, person and time of each item, filters, a timeline, groups by account or place, and the topics, rhythm, people and writing habits it adds up to. The collectors for the username you type are off unless you tick them; the public accounts the case finds for the best match are followed automatically (at most 16, never a namesake or weak match, off with `-no-follow-posts`); places that need a sign-in are shown as gaps. It skips accounts that asked not to be shown to visitors, stops at the first refusal, and never analyses religion, health, sexual orientation or political affiliation. Details in [docs/POSTS.md](docs/POSTS.md).
 
 ## Settings: preferences, themes, keys and updates
 
@@ -176,7 +176,13 @@ argus -update           # from anywhere; same as ./update.sh in the source direc
 
 The updater pulls the latest source (fast-forward only), rebuilds, reinstalls with the same mode and options as the original install, upgrades the helper tools, verifies the new binary and runs the doctor. If the build fails, the previous version stays installed and the source is put back. Local changes in the source tree are stashed for a manual update and make the scheduled update skip itself. `--fast` skips the OS-package step (the scheduled job uses it). The log is `~/.local/state/argus/update.log`. Your reports, saved cases, proxy lists and custom site files are never touched. Turn automatic updates off with `./update.sh --disable-auto`; `./install.sh --uninstall` removes everything the installer put in place.
 
-From the web UI: **Settings → About and updates**. *Check for updates* runs `update.sh --check` on the server and lists the new commits; *Update now* (after a confirmation) runs `update.sh --fast` and shows its output live. Investigations cannot start while it runs, and it refuses to start while one runs. ARGUS does not restart itself: when it is done, stop the server and start it again (`argus-ui`, or `argus -web <address>`). The buttons are disabled, with the reason, when this copy was not installed from a git checkout or was installed for the whole system and the server does not run as root (use `argus -update` in a terminal then).
+From the web UI: **Settings → About and updates**. *Check for updates* runs `update.sh --check` on the server and lists the new commits; *Update now* (after a confirmation) runs `update.sh --fast` and shows its output live. Investigations cannot start while it runs, and it refuses to start while one runs. ARGUS does not restart itself: when it is done, stop the server and start it again (`argus-ui`, or `argus -web <address>`). The buttons are disabled, with the reason, when this copy was not installed from a git checkout.
+
+A copy installed for the whole system needs administrator rights to update, and the page says which case applies:
+
+- the server runs as root, or `sudo` works without a password for its account: *Update now* simply runs;
+- `sudo` needs a password: a password field appears for the password of the account that runs ARGUS. It appears only when the page is opened on the same computer (a loopback address, not through a proxy), so the password never crosses the network. The server checks it with `sudo -k` and `sudo -A -v` before anything runs; a wrong password starts nothing, and after 3 wrong passwords in 10 minutes the page stops asking for a while. The password reaches sudo through a small helper script in a private temporary folder (`SUDO_ASKPASS`, `update.sh` and `install.sh` switch to `sudo -A` only when `ARGUS_SUDO_ASKPASS=1` is set); it sits only in the environment of that update, is never written to disk, logs, the update output, notifications or the case, and the folder is removed when the update ends;
+- `sudo` is not installed, or the page is opened from another computer: use `argus -update` in a terminal.
 
 Manual build instead (needs Go 1.26+):
 
@@ -325,11 +331,13 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 | `social` | username / alias | Probes **10,600+ platforms** from the WhatsMyName, Sherlock and Maigret lists (embedded, merged and de-duplicated) in three tiers: `core` (about 1,100 popular, well-maintained sites), `extended` (about 3,200) and `all` (the default: adds about 7,400 template-based forums and small communities, so nothing is left out). Several markers per outcome, redirect checks, username patterns and anti-bot error markers; adult sites are opt-in with `-categories nsfw`; adds page title / bio / avatar when present. |
 | `phone` | phone | libphonenumber analysis: validity, country, region/area, line type (mobile / landline / VoIP), original carrier, time zones, all formats. |
 | `crypto` | wallet | Bitcoin (mempool.space) and Ethereum/EVM (Blockscout): balance, tx counts, activity window, contract status, ENS name. |
+| `ens` | wallet or `.eth` name | ENS primary name (checked both ways), address and the owner-set text records (website, X, GitHub, e-mail, avatar, description) read from a public Ethereum node, and the public Farcaster account tied to the same wallet (public hub). |
 | `asn` | ASN | RIPEstat + RDAP: holder, announced prefixes, BGP neighbours, contacts. |
-| `profiles` | username | Real profile data from GitHub (profile, SSH keys, **commit e-mails**), Keybase (verified accounts), GitLab, npm (maintainer e-mail), Hacker News, DEV, Docker Hub, Mastodon, Stack Overflow, Lichess, Chess.com, Reddit. |
+| `profiles` | username | Real profile data from GitHub (profile, **commit e-mails**), Keybase (verified accounts), GitLab, npm (maintainer e-mail), Hacker News, DEV, Docker Hub, Mastodon, Stack Overflow, Lichess, Chess.com, Reddit, **Gitee** (profile, repositories, commit e-mails), and public **SSH keys** on GitHub, GitLab, Codeberg and Launchpad: the same key fingerprint on two accounts is one of the strongest links (only the key's owner can add it). |
 | `domain` | domain | DNS records; SPF/DMARC/DKIM and mail provider; SaaS used (TXT tokens); RDAP registration and contacts; **subdomains** (crt.sh, certspotter, HackerTarget, TLS SANs) resolved and checked for wildcard DNS; website title/tech/security headers/cookies/tracking IDs; emails, phones and social links on the site; robots.txt, sitemap, security.txt; TLS certificate; Internet Archive URLs; stealer-log exposure counts. |
 | `ip` | IP | Reverse DNS, ASN (Team Cymru via DNS), RDAP, geolocation, ports/CVEs already indexed by Shodan InternetDB (no scanning by ARGUS), co-hosted domains, TLS certificate and web banner. |
 | `company` | company | Candidate domains (verified against the live page; only the best one is followed), Wikipedia, Wikidata, GitHub organisation. |
+| `ahmia` | username, e-mail or domain | Pages in Ahmia's public index of .onion sites that contain the term, read from Ahmia's normal-web search page. No Tor, no .onion page opened; a hit is a low-trust mention, not proof. |
 | `mentions` | full name | Press articles (GDELT open news index, last ~year) whose headline names the person; headlines that also contain your company, place or e-mail domain are marked as context matches, the rest stay unverified. GDELT rate-limits shared IPs, so it can answer "try again later". |
 | `sitefiles` | domain | What a site publishes about itself and its people: humans.txt credits, ads.txt advertising accounts (link a site to its owner and sister sites), the public WordPress author list, RSS / Atom feed authors. |
 | `bizreg` | company | Official business registers with open APIs: France (number, address, activity, officers) and Norway (number, address, activity, staff). |

@@ -32,16 +32,16 @@ import (
 //
 // It runs the same script as `argus -update`: update.sh in the source checkout recorded by install.sh
 // (doctor.FindSource). "Check" runs `update.sh --check` (git fetch, then the list of new commits);
-// "Update now" runs `update.sh --fast`, the path of the scheduled update job (OS packages are skipped:
-// installing them may need a password, which nobody can type here). The output is kept in memory and
-// streamed to the page as Server-Sent Events. Nothing restarts by itself: the page shows the command to
-// start the new version.
+// "Update now" runs `update.sh --fast`, the path of the scheduled update job (OS packages are skipped).
+// The output is kept in memory and streamed to the page as Server-Sent Events. Nothing restarts by itself:
+// the page shows the command to start the new version.
 //
 // The endpoints sit behind the same checks as every other request (token, loopback host, CSRF header and
 // origin for POST). On top of that an update refuses to start while an investigation runs or another
 // update runs, and investigations cannot start while it runs. It is unavailable, with the reason, when
-// no source checkout is recorded, update.sh or git is missing, or the copy was installed for the whole
-// system and the server does not run as root (update.sh would need sudo, which cannot ask for a password here).
+// no source checkout is recorded or update.sh or git is missing. A copy installed for the whole system
+// needs administrator rights: see update_sudo.go for how they are obtained (root, passwordless sudo, or the
+// account's password typed on this computer).
 
 const (
 	updateMaxLines   = 4000
@@ -60,17 +60,25 @@ type updater struct {
 	findSource   func() (string, error)
 	euid         func() int
 	lookPath     func(string) (string, error)
+	lookSudo     func() (string, error) // where sudo is (tests point it at a fake)
+	tmpBase      func() string          // where the private folder of the password helper is made ("" = the system temp folder)
 	shell        string
 	checkTimeout time.Duration
 	runTimeout   time.Duration
 
-	mu       sync.Mutex
-	job      *updateJob // the update running now, or the last one
-	checking bool
+	mu         sync.Mutex
+	job        *updateJob // the update running now, or the last one
+	checking   bool
+	validating bool        // a sudo password is being checked
+	fails      []time.Time // wrong sudo passwords in the last updateFailWindow
+	probePath  string      // the last answer of `sudo -n -k true`
+	probeAt    time.Time
+	probeState string
 }
 
 func newUpdater() *updater {
-	return &updater{findSource: doctor.FindSource, euid: os.Geteuid, lookPath: exec.LookPath, shell: "bash",
+	return &updater{findSource: doctor.FindSource, euid: os.Geteuid, lookPath: exec.LookPath,
+		lookSudo: func() (string, error) { return exec.LookPath("sudo") }, tmpBase: defaultTmpBase, shell: "bash",
 		checkTimeout: updateCheckLimit, runTimeout: updateRunLimit}
 }
 
@@ -136,16 +144,26 @@ type updateStatus struct {
 	CanUpdate   bool           `json:"can_update"`
 	Reason      string         `json:"reason,omitempty"` // why it cannot update (or check)
 	Source      string         `json:"source,omitempty"`
-	Mode        string         `json:"mode,omitempty"` // user or system, as install.sh recorded it
-	Command     string         `json:"command"`        // the terminal command that does the same
-	Restart     []string       `json:"restart"`        // commands that start the web interface again
-	Running     bool           `json:"running"`        // an update runs now
-	ScansActive int            `json:"scans_running"`  // investigations running now
-	Last        *updateJobView `json:"last,omitempty"` // the running or last update
+	Mode        string         `json:"mode,omitempty"`           // user or system, as install.sh recorded it
+	Sudo        string         `json:"sudo,omitempty"`           // system installs: root | passwordless | password | missing
+	NeedsPass   bool           `json:"needs_password,omitempty"` // Update now must carry the account's password
+	PassHere    bool           `json:"password_here,omitempty"`  // this request came from this computer, so a password may be typed
+	TriesLeft   int            `json:"tries_left,omitempty"`     // wrong passwords still allowed in this window
+	RetryAfter  int            `json:"retry_after,omitempty"`    // seconds until a password may be tried again
+	Note        string         `json:"note,omitempty"`           // which case applies, in words
+	Command     string         `json:"command"`                  // the terminal command that does the same
+	Restart     []string       `json:"restart"`                  // commands that start the web interface again
+	Running     bool           `json:"running"`                  // an update runs now
+	ScansActive int            `json:"scans_running"`            // investigations running now
+	Last        *updateJobView `json:"last,omitempty"`           // the running or last update
 	src         string
 }
 
-func (s *Server) updateState() updateStatus {
+// updateState says what this copy can do for the request r (nil: as seen from elsewhere, so no password may be typed).
+func (s *Server) updateState(r *http.Request) updateStatus { return s.updateStateFor(r, true) }
+
+// updateStateFor is updateState; askSudo false skips the question of administrator rights (a check needs none).
+func (s *Server) updateStateFor(r *http.Request, askSudo bool) updateStatus {
 	u := s.upd
 	st := updateStatus{Command: "argus -update", Restart: []string{"argus-ui", "argus -web " + s.cfg.Addr}}
 	u.mu.Lock()
@@ -177,11 +195,47 @@ func (s *Server) updateState() updateStatus {
 	}
 	st.CanCheck = true
 	st.Mode = installMode(src, u.euid())
-	if st.Mode == "system" && u.euid() != 0 {
-		st.Reason = "ARGUS is installed for the whole system, so updating it needs administrator rights, which this page cannot ask for. Run this in a terminal instead: argus -update"
+	if st.Mode != "system" {
+		st.CanUpdate = true
 		return st
 	}
-	st.CanUpdate = true
+	if !askSudo {
+		return st
+	}
+	ctx := context.Background()
+	if r != nil {
+		ctx = r.Context()
+	}
+	state, _ := u.sudoState(ctx)
+	st.Sudo = state
+	switch state {
+	case sudoRoot:
+		st.CanUpdate = true
+		st.Note = "ARGUS is installed for the whole system and its server runs as root, so Update now installs the new version directly."
+	case sudoPasswordless:
+		st.CanUpdate = true
+		st.Note = "ARGUS is installed for the whole system. sudo works without a password for this account, so Update now installs the new version directly."
+	case sudoMissing:
+		st.Reason = "ARGUS is installed for the whole system, so updating it needs administrator rights, and sudo is not installed for the account that runs ARGUS. Run this in a terminal as root instead: argus -update"
+	default:
+		st.NeedsPass = true
+		if !fromThisComputer(r) {
+			st.Reason = "ARGUS is installed for the whole system and sudo needs a password here. This page was opened from another address, so the password would cross the network: it can only be typed in a browser on the computer that runs ARGUS. Or run this in a terminal on that computer: argus -update"
+			return st
+		}
+		st.PassHere = true
+		u.mu.Lock()
+		left, retry := u.failuresLeft(time.Now())
+		u.mu.Unlock()
+		st.TriesLeft = left
+		if left == 0 {
+			st.RetryAfter = max(1, int(retry.Round(time.Second)/time.Second))
+			st.Reason = fmt.Sprintf("The sudo password was wrong %d times in %d minutes, so this page does not take another one for now. Wait a few minutes, or run this in a terminal: argus -update", updateMaxFails, int(updateFailWindow/time.Minute))
+			return st
+		}
+		st.CanUpdate = true
+		st.Note = "ARGUS is installed for the whole system and sudo needs a password for this account. Update now asks for the password of the account that runs ARGUS on this computer; it is checked first, used for this update only and never stored."
+	}
 	return st
 }
 
@@ -229,8 +283,8 @@ type aboutPath struct {
 }
 
 // handleAbout reports the version and build, where this copy keeps its data, and whether it can update itself.
-func (s *Server) handleAbout(w http.ResponseWriter, _ *http.Request) {
-	st := s.updateState()
+func (s *Server) handleAbout(w http.ResponseWriter, r *http.Request) {
+	st := s.updateState(r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name": engine.ToolName, "version": engine.Version, "commit": engine.Commit, "build_date": engine.BuildDate,
 		"go": runtime.Version(), "os": runtime.GOOS, "arch": runtime.GOARCH, "addr": s.cfg.Addr,
@@ -281,14 +335,14 @@ var (
 
 // handleUpdateCheck runs `update.sh --check` and reports how many commits are new, with their titles.
 func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
-	st := s.updateState()
+	st := s.updateStateFor(r, false) // a check needs no administrator rights
 	if !st.CanCheck {
 		writeErr(w, http.StatusPreconditionFailed, st.Reason)
 		return
 	}
 	u := s.upd
 	u.mu.Lock()
-	if (u.job != nil && st.Running) || u.checking {
+	if (u.job != nil && st.Running) || u.checking || u.validating {
 		u.mu.Unlock()
 		writeErr(w, http.StatusConflict, "an update or a check is already running")
 		return
@@ -375,55 +429,142 @@ func (l *limitedBuffer) String() string { l.mu.Lock(); defer l.mu.Unlock(); retu
 // ------------------------------------------------------------------ update
 
 // handleUpdate starts `update.sh --fast` in the background; the page follows it with /api/update/events.
-func (s *Server) handleUpdate(w http.ResponseWriter, _ *http.Request) {
-	st := s.updateState()
+// For a system install where sudo needs a password, the body carries {"password": "..."}: it is accepted only from this
+// computer, checked with sudo before anything runs, and handed to update.sh through the askpass helper (update_sudo.go).
+func (s *Server) handleUpdate(w http.ResponseWriter, r *http.Request) {
+	pw, err := readPassword(r)
+	defer func() { clear(pw) }()
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	st := s.updateState(r)
 	if !st.CanUpdate {
-		writeErr(w, http.StatusPreconditionFailed, st.Reason)
+		switch {
+		case st.NeedsPass && !st.PassHere:
+			writeErr(w, http.StatusForbidden, st.Reason)
+		case st.NeedsPass && st.RetryAfter > 0:
+			w.Header().Set("Retry-After", strconv.Itoa(st.RetryAfter))
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": st.Reason, "tries_left": 0, "retry_after": st.RetryAfter})
+		default:
+			writeErr(w, http.StatusPreconditionFailed, st.Reason)
+		}
+		return
+	}
+	if !st.NeedsPass {
+		clear(pw) // not needed: never kept
+		pw = pw[:0]
+	} else if msg := passwordProblem(pw); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	u := s.upd
 	u.mu.Lock()
-	defer u.mu.Unlock()
-	if (u.job != nil && u.job.view().Running) || u.checking {
+	if (u.job != nil && u.job.view().Running) || u.checking || u.validating {
+		u.mu.Unlock()
 		writeErr(w, http.StatusConflict, "an update or a check is already running")
 		return
 	}
+	if n := s.mgr.runningCount(); n > 0 {
+		u.mu.Unlock()
+		writeErr(w, http.StatusConflict, fmt.Sprintf("%d investigation(s) running: wait for them to finish or stop them, then update", n))
+		return
+	}
+	var secret *redactor
+	if st.NeedsPass {
+		u.validating = true
+		u.mu.Unlock()
+		sudo, err := u.lookSudo()
+		if err == nil {
+			err = u.checkSudoPassword(r.Context(), sudo, pw)
+		}
+		u.mu.Lock()
+		u.validating = false
+		if err != nil {
+			res := map[string]any{}
+			code := http.StatusForbidden
+			switch {
+			case errors.Is(err, errWrongPassword), errors.Is(err, errNotSudoer):
+				u.fails = append(u.fails, time.Now())
+				left, retry := u.failuresLeft(time.Now())
+				u.probeAt = time.Time{} // ask sudo again next time
+				res["error"] = "sudo did not accept the password. Nothing was updated."
+				if errors.Is(err, errNotSudoer) {
+					res["error"] = "sudo refused this account: it may not run commands as administrator. Nothing was updated. Ask the administrator of this computer to run: sudo argus -update"
+				}
+				res["tries_left"] = left
+				if left == 0 {
+					res["retry_after"] = max(1, int(retry.Round(time.Second)/time.Second))
+				}
+			default:
+				code = http.StatusInternalServerError
+				res["error"] = "The password could not be checked, so nothing was updated (the helper that hands it to sudo could not run here). Run this in a terminal instead: argus -update"
+			}
+			u.mu.Unlock()
+			writeJSON(w, code, res)
+			return
+		}
+		secret = &redactor{pw: append([]byte(nil), pw...)}
+	}
+	defer u.mu.Unlock()
 	// No investigation may be running, and none may start until the update has finished.
 	if n, ok := s.mgr.blockForUpdate(); !ok {
+		secret.wipe()
 		writeErr(w, http.StatusConflict, fmt.Sprintf("%d investigation(s) running: wait for them to finish or stop them, then update", n))
 		return
 	}
 	job := &updateJob{started: time.Now().UTC(), running: true, notify: make(chan struct{})}
 	u.job = job
-	go s.runUpdate(job, st.src)
+	go s.runUpdate(job, st.src, secret)
 	writeJSON(w, http.StatusAccepted, job.view())
 }
 
-func (s *Server) runUpdate(job *updateJob, src string) {
+// runUpdate runs update.sh to its end. secret, when set, is the checked sudo password: update.sh gets it through the askpass
+// helper, every output line is redacted against it, and it is wiped when the update ends.
+func (s *Server) runUpdate(job *updateJob, src string, secret *redactor) {
 	u := s.upd
 	defer s.mgr.unblockForUpdate()
+	defer secret.wipe()
 	ctx, cancel := context.WithTimeout(s.mgr.root, u.runTimeout)
 	defer cancel()
+	env := updateEnv()
+	how, wipeEnv := "", func() {}
+	if secret != nil {
+		dir, helper, err := u.askpassDir(askpassAlways)
+		if err != nil {
+			job.end(-1, "could not prepare the password helper for sudo, so nothing was updated")
+			return
+		}
+		defer os.RemoveAll(dir)
+		pwEnv, buf := secretEnv(secret.pw)
+		defer clear(buf)
+		wipeEnv = func() { clear(buf) } // the child has its own copy once it has started
+		env = append(env, "ARGUS_SUDO_ASKPASS=1", "SUDO_ASKPASS="+helper, pwEnv)
+		how = "   (sudo gets the password typed on the page through a helper)"
+	}
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		job.end(-1, "could not start the update: "+err.Error())
 		return
 	}
 	cmd := exec.CommandContext(ctx, u.shell, filepath.Join(src, "update.sh"), "--fast")
-	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = src, updateEnv(), nil, pw, pw
+	cmd.Dir, cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = src, env, nil, pw, pw
 	cmd.WaitDelay = 10 * time.Second
-	job.add("$ bash " + filepath.Join(src, "update.sh") + " --fast")
+	detach(cmd)
+	add := func(l string) { job.add(secret.line(l)) }
+	add("$ bash " + filepath.Join(src, "update.sh") + " --fast" + how)
 	if err := cmd.Start(); err != nil {
 		pw.Close()
 		pr.Close()
-		job.end(-1, "could not start the update: "+err.Error())
+		job.end(-1, "could not start the update: "+secret.line(err.Error()))
 		return
 	}
+	wipeEnv()
 	pw.Close() // the child holds its own copy; reading ends when every writer has closed it
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		readLines(pr, job.add)
+		readLines(pr, add)
 		pr.Close()
 	}()
 	err = cmd.Wait()
@@ -439,7 +580,7 @@ func (s *Server) runUpdate(job *updateJob, src string) {
 		case errors.As(err, &ee):
 			code = ee.ExitCode()
 		default:
-			code, failure = -1, err.Error()
+			code, failure = -1, secret.line(err.Error())
 		}
 	}
 	job.end(code, failure)

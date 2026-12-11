@@ -101,6 +101,10 @@ func getJSON(ctx context.Context, c *httpx.Client, u string, out any) (int, bool
 	return 200, json.Unmarshal(resp.Body, out) == nil
 }
 
+// IsNoReply reports whether a commit author e-mail is a placeholder (a forge's noreply address, localhost, example.com)
+// rather than an address someone reads. Other forges' commit readers use it so they skip the same addresses.
+func IsNoReply(e string) bool { return isNoReply(e) }
+
 func isNoReply(e string) bool {
 	e = strings.ToLower(e)
 	return strings.Contains(e, "noreply") || strings.HasSuffix(e, "@localhost") || strings.HasSuffix(e, ".local") || strings.HasSuffix(e, ".(none)") ||

@@ -22,7 +22,7 @@ type Goal struct {
 
 // Collectors that only ever work on something the operator supplied explicitly (a file, pasted links, a
 // wallet, a place or period). They stay in every goal because they cannot reach for anything else.
-var explicitOnly = []string{"uploads", "iddecode", "crypto", "context"}
+var explicitOnly = []string{"uploads", "iddecode", "crypto", "ens", "context"}
 
 // Goals in display order. The first is the default.
 var Goals = []Goal{
@@ -31,7 +31,7 @@ var Goals = []Goal{
 	{ID: "verify", Label: "Check a claimed identity", Question: "Is this person who they say they are, and is anything against them?",
 		Modules: append([]string{"people", "profiles", "profilecard", "social", "records", "sanctions", "mentions", "bizreg", "company", "devtrace", "keys", "idproofs"}, explicitOnly...)},
 	{ID: "exposure", Label: "See what is exposed", Question: "What can anyone find about this account, address or number?",
-		Modules: append([]string{"social", "profiles", "profilecard", "footprint", "phone", "breach", "images", "keys", "idproofs", "devtrace", "codesearch", "mentions", "activity", "keyed"}, explicitOnly...)},
+		Modules: append([]string{"social", "profiles", "profilecard", "footprint", "phone", "breach", "images", "keys", "idproofs", "devtrace", "codesearch", "mentions", "ahmia", "activity", "keyed"}, explicitOnly...)},
 	{ID: "infrastructure", Label: "Investigate a domain, IP or company", Question: "Who runs this site, network or organisation, and what is exposed?",
 		Modules: append([]string{"domain", "ip", "asn", "keyed", "sitefiles", "docmeta", "lookalike", "webhistory", "company", "bizreg", "records", "syswrap", "dorks"}, explicitOnly...)},
 	{ID: "everything", Label: "Everything available", Question: "Run every collector that applies to what I entered (slowest, sends the most).", Modules: nil},
@@ -103,6 +103,8 @@ var meta = map[string]Meta{
 	"uploads":     {"Metadata and text inside files you added", []string{"files"}, "", "light"},
 	"iddecode":    {"When a pasted link or ID was created", []string{"notes"}, "", "light"},
 	"crypto":      {"Activity of a wallet address", []string{"wallet"}, "public blockchain explorers and ENS", "light"},
+	"ahmia":       {"Mentions of the username, e-mail or domain in the public index of .onion sites", []string{"username", "email", "domain"}, "Ahmia's search page on the normal web (no Tor, no .onion page is opened)", "light"},
+	"ens":         {"ENS name and text records of a wallet or .eth name, and its Farcaster account", []string{"wallet", "username"}, "a public Ethereum node and a public Farcaster hub", "light"},
 	"context":     {"Nearby places and news for a place and period", []string{"coords", "period"}, "map tiles, geo search and news archives", "medium"},
 }
 
@@ -111,6 +113,7 @@ func init() {
 		"postsmastodon": "Mastodon", "postsbluesky": "Bluesky", "postsgithub": "GitHub", "postsreddit": "Reddit", "postsinstagram": "Instagram", "poststelegram": "Telegram",
 		"postshackernews": "Hacker News", "poststackoverflow": "Stack Overflow", "postslemmy": "Lemmy", "postswikipedia": "Wikipedia", "postsyoutube": "YouTube",
 		"postsmedium": "Medium", "postssubstack": "Substack", "postswordpress": "WordPress.com", "poststumblr": "Tumblr", "postsdevto": "DEV",
+		"postsgitlab": "GitLab", "postscodeberg": "Codeberg", "postspinterest": "Pinterest", "postsvimeo": "Vimeo", "postsletterboxd": "Letterboxd", "postsblogger": "Blogger",
 	} {
 		meta[name] = Meta{Question: "Copy the public " + what + " posts of the username you typed", Uses: []string{"username"},
 			SendsTo: map[string]string{
@@ -119,7 +122,9 @@ func init() {
 				"Instagram": "Instagram's public pages through Instaloader (no sign-in; often refused)", "Telegram": "the channel's public web preview, t.me/s/name (no account)",
 				"Hacker News": "hn.algolia.com, the public search index (no sign-in)", "Stack Overflow": "the public Stack Exchange API (no sign-in)",
 				"Lemmy": "the Lemmy server named in the handle (public API)", "Wikipedia": "the public Wikipedia API", "YouTube": "the channel's public RSS feed (no sign-in)",
-				"Medium": "Medium's public RSS feed", "Substack": "the newsletter's public RSS feed", "WordPress.com": "the blog's public RSS feed", "Tumblr": "the blog's public RSS feed", "DEV": "dev.to's public RSS feed"}[what],
+				"Medium": "Medium's public RSS feed", "Substack": "the newsletter's public RSS feed", "WordPress.com": "the blog's public RSS feed", "Tumblr": "the blog's public RSS feed", "DEV": "dev.to's public RSS feed",
+				"GitLab": "gitlab.com's public Atom feed of the account", "Codeberg": "codeberg.org's public RSS feed of the account", "Pinterest": "Pinterest's public RSS feed of the account",
+				"Vimeo": "Vimeo's public RSS feed of the account's videos", "Letterboxd": "Letterboxd's public RSS feed of the account", "Blogger": "the blog's public Blogger feed"}[what],
 			Weight: "light"}
 	}
 	// The Mastodon collector also reads other fediverse servers (Pixelfed, PeerTube, Misskey…) through their ActivityPub outbox.

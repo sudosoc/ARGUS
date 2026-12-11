@@ -62,6 +62,9 @@ if [[ -z "$MODE" ]]; then if [[ $EUID -eq 0 ]]; then MODE=system; else MODE=user
 [[ -n "$DATA_DIR" ]] || { if [[ "$MODE" == system ]]; then DATA_DIR=/usr/local/share/argus; else DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/argus"; fi; }
 [[ -n "$BIN_DIR" ]] || { if [[ "$MODE" == system ]]; then BIN_DIR=/usr/local/bin; else BIN_DIR="$HOME/.local/bin"; fi; }
 SUDO=""; if [[ "$MODE" == system && $EUID -ne 0 ]]; then if have sudo; then SUDO="sudo"; fi; fi
+# Opt-in, set by the web interface (Settings > About and updates) after it checked the password typed there: sudo asks the
+# helper named in SUDO_ASKPASS instead of a terminal. install.sh, run below, reads the same variables.
+if [[ -n "$SUDO" && "${ARGUS_SUDO_ASKPASS:-}" == 1 && -n "${SUDO_ASKPASS:-}" ]]; then SUDO="sudo -A"; fi
 
 LOGDIR="${XDG_STATE_HOME:-$HOME/.local/state}/argus"
 if mkdir -p "$LOGDIR" 2>/dev/null; then LOG="$LOGDIR/update.log"; fi

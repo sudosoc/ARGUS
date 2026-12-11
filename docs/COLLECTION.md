@@ -11,11 +11,11 @@ In the web form, **Question** decides which collectors are proposed. On the comm
 |---|---|
 | **Identify who this is** (`identify`) | social, profiles, people, images, activity, devtrace, keys, bskygraph, footprint, phone |
 | **Check a claimed identity** (`verify`) | people, profiles, social, records, sanctions, mentions, bizreg, company, devtrace, keys |
-| **See what is exposed** (`exposure`) | social, profiles, footprint, phone, breach, images, keys, devtrace, codesearch, mentions, activity |
+| **See what is exposed** (`exposure`) | social, profiles, footprint, phone, breach, images, keys, devtrace, codesearch, mentions, ahmia, activity |
 | **Investigate a domain, IP or company** (`infrastructure`) | domain, ip, asn, sitefiles, docmeta, lookalike, webhistory, company, bizreg, records, syswrap, dorks |
 | **Everything available** (`everything`) | every collector that applies to what you entered |
 
-`uploads`, `iddecode`, `crypto` and `context` stay in every question: they only ever work on something you supplied explicitly
+`uploads`, `iddecode`, `crypto`, `ens` and `context` stay in every question: they only ever work on something you supplied explicitly
 (a file, pasted links, a wallet, a place or period). A collector is proposed only if you entered something it can use.
 
 Following leads (a username, e-mail or domain found along the way) stays inside the collectors you ticked. Collectors that copy content

@@ -58,7 +58,7 @@
       if ((best.matched || []).length) why.push(`matches what you gave: ${best.matched.join(", ")}`);
       for (const r of (best.reasons || []).slice(0, 3)) why.push(r);
       page.append(K.panel("Best match", "id",
-        el("div", { class: "sum-hero" }, el("b", { class: "sum-name", text: best.label || "Unnamed profile" }),
+        el("div", { class: "sum-hero" }, el("b", { class: "sum-name", translate: "no", text: UI.idLabel(best) }),
           el("span", { class: "tag" + (level && level !== "strong" ? " bad" : ""), text: `${pct(best.score)}% match to what you gave` })),
         (best.names || [])[0] ? el("p", { class: "hint", text: nameFrom(best.names[0]) }) : el("p", { class: "hint", text: "No public source of this person states a name." }),
         why.length ? el("ul", { class: "plain" }, ...why.map((w) => el("li", { text: w }))) : null,
@@ -75,7 +75,7 @@
     if (people.length) {
       const list = el("div", { class: "sumlist" });
       for (const i of people.slice(0, 5)) {
-        const b = el("button", { type: "button", class: "sumrow", title: "Open all details" }, el("b", { class: "sv", text: i.label || "Unnamed profile" }), el("span", { class: "tag" + (i.weak ? " weak" : ""), text: i.weak ? "handle only" : pct(i.score) + "%" }), el("span", { class: "muted ss", text: (i.records || []).map((r) => r.platform).slice(0, 3).join(", ") }));
+        const b = el("button", { type: "button", class: "sumrow", title: "Open all details" }, el("b", { class: "sv", translate: "no", text: UI.idLabel(i) }), el("span", { class: "tag" + (i.weak ? " weak" : ""), text: i.weak ? "handle only" : pct(i.score) + "%" }), el("span", { class: "muted ss", text: (i.records || []).map((r) => r.platform).slice(0, 3).join(", ") }));
         b.addEventListener("click", () => UI.showIdentity(i));
         list.append(b);
       }
@@ -104,6 +104,20 @@
         list.append(row);
       }
       page.append(K.panel("Top accounts", "at", list, el("p", { class: "hint", text: `${UI.n(M.accounts.length)} accounts in total. "Exists" says the page is there; "Belongs to the subject" says whether it is the person's.` }), link("All accounts", "accounts", "list")));
+    }
+
+    // ---- latest posts: what the person's accounts published most recently, each a click from its panel
+    const latest = UI.postAccounts ? UI.postAccounts().flatMap((a) => a.posts).sort((a, b) => String(b.time).localeCompare(String(a.time))) : [];
+    if (latest.length) {
+      const list = el("div", { class: "sum-accts" });
+      for (const p of latest.slice(0, 4)) {
+        const row = el("button", { type: "button", class: "frow2" }, el("span", { class: "fr-main" }, el("span", { class: "fr-title", text: UI.clip(p.text || p.url || "", 110) }),
+          el("span", { class: "fr-meta" }, el("span", { class: "tag", text: p.platform }), el("span", { class: "muted", translate: "no", text: "@" + p.handle }), el("span", { class: "muted num", text: K.date(p.time) }))));
+        row.addEventListener("click", () => UI.showPost(p, latest));
+        list.append(row);
+      }
+      const n = new Set(latest.map((p) => p.platform)).size;
+      page.append(K.panel("Latest posts", "layers", list, el("p", { class: "hint", text: UI.fmt("{} posts from {} places, copied without signing in.", UI.n(latest.length), n) }), link("All posts", "posts", "feed")));
     }
 
     // ---- risks

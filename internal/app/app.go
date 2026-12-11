@@ -16,6 +16,7 @@ import (
 	"github.com/sudosoc/argus/internal/engine"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/modules/activity"
+	"github.com/sudosoc/argus/internal/modules/ahmia"
 	"github.com/sudosoc/argus/internal/modules/asn"
 	"github.com/sudosoc/argus/internal/modules/bizreg"
 	"github.com/sudosoc/argus/internal/modules/breach"
@@ -28,6 +29,7 @@ import (
 	"github.com/sudosoc/argus/internal/modules/docmeta"
 	"github.com/sudosoc/argus/internal/modules/domain"
 	"github.com/sudosoc/argus/internal/modules/dorks"
+	"github.com/sudosoc/argus/internal/modules/ens"
 	"github.com/sudosoc/argus/internal/modules/footprint"
 	"github.com/sudosoc/argus/internal/modules/iddecode"
 	"github.com/sudosoc/argus/internal/modules/idproofs"
@@ -87,11 +89,13 @@ type Options struct {
 	OnlySites  []string // check just these site names (re-run of the failed checks)
 
 	// dorks / footprint
-	NoWayback   bool // skip the Internet Archive query in the domain module
-	DorkEngines []string
-	DorkDelay   time.Duration
-	MaxDorks    int
-	Searcher    *dorks.Searcher // optional: share rate-limit state across engines
+	NoWayback bool // skip the Internet Archive query in the domain module
+	// NoFollowPosts stops copying the public posts of the accounts found for the best-matching person (on by default).
+	NoFollowPosts bool
+	DorkEngines   []string
+	DorkDelay     time.Duration
+	MaxDorks      int
+	Searcher      *dorks.Searcher // optional: share rate-limit state across engines
 
 	// syswrap
 	Tools       []string
@@ -134,7 +138,7 @@ func Build(o Options) (*Built, error) {
 
 	eng.Meta = map[string]string{
 		"aggressive": strconv.FormatBool(o.Aggressive), "verify_social": strconv.FormatBool(o.Verify),
-		"browser": strconv.FormatBool(o.Browser), "proxies": strconv.Itoa(len(o.Proxies)), "wayback": strconv.FormatBool(!o.NoWayback), "site_tier": social.LevelNames[min(max(o.SiteTier, social.LevelExtended), social.LevelAll)-1],
+		"browser": strconv.FormatBool(o.Browser), "proxies": strconv.Itoa(len(o.Proxies)), "wayback": strconv.FormatBool(!o.NoWayback), "follow_posts": strconv.FormatBool(!o.NoFollowPosts), "site_tier": social.LevelNames[min(max(o.SiteTier, social.LevelExtended), social.LevelAll)-1],
 	}
 
 	socialMod, err := social.New(social.Config{
@@ -193,12 +197,14 @@ func Build(o Options) (*Built, error) {
 	eng.Register(sitefiles.New())
 	eng.Register(bizreg.New())
 	eng.Register(mentions.New())
+	eng.Register(ahmia.New())
 	eng.Register(devtrace.New())
 	eng.Register(docmeta.New())
 	eng.Register(records.New())
 	eng.Register(activity.New())
 	eng.Register(phone.New())
 	eng.Register(crypto.New())
+	eng.Register(ens.New())
 	eng.Register(asn.New())
 	eng.Register(iddecode.New())
 	eng.Register(keys.New())
@@ -213,12 +219,17 @@ func Build(o Options) (*Built, error) {
 	eng.Register(codesearch.New())
 	eng.Register(profilecard.New())
 	eng.AddEnricher(profilecard.Enricher())
+	if !o.NoWayback {
+		eng.AddEnricher(profilecard.HistoryEnricher()) // after the people are resolved: archived copies of the best match's own profile pages
+	}
 	eng.AddEnricher(keys.KeyoxideEnricher()) // after profilecard's: Keyoxide profiles linked from the pages it read; only when keys ran
 	eng.Register(secretscan.New())           // opt-in: clones the typed GitHub user's public repositories to look for leaked credentials
 	for _, m := range posts.New() {          // opt-in: copies public posts only when named
 		eng.Register(m)
 	}
-	eng.AddEnricher(posts.CrossPostEnricher()) // when any posts collector ran: the same text or link published on two of the accounts
+	eng.AddEnricher(people.LinkedInEnricher(o.Browser))     // LinkedIn profiles linked from pages and bios read so far; only when people ran
+	eng.AddEnricher(posts.CrossPostEnricher())              // when any posts collector ran: the same text or link published on two of the accounts
+	eng.AddEnricher(posts.FollowEnricher(!o.NoFollowPosts)) // after the people are resolved: the public posts of the best match's found accounts
 
 	return &Built{Engine: eng, SocialSites: socialMod.SiteCount()}, nil
 }

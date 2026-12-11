@@ -59,7 +59,12 @@ window.UI = window.UI || {};
     const raw = await r.text();
     let data = {};
     try { data = JSON.parse(raw); } catch (e) { /* not JSON */ }
-    if (!r.ok) throw new Error(data.error || (raw && raw.length < 160 ? `HTTP ${r.status}: ${raw.trim()}` : `HTTP ${r.status}`));
+    if (!r.ok) {
+      const err = new Error(data.error || (raw && raw.length < 160 ? `HTTP ${r.status}: ${raw.trim()}` : `HTTP ${r.status}`));
+      err.status = r.status;
+      err.data = data; // the rest of the server's answer (for example tries_left on a refused password)
+      throw err;
+    }
     return data;
   };
 
@@ -233,13 +238,14 @@ window.UI = window.UI || {};
     social: "username", profiles: "username", profilecard: "username", domain: "domain", ip: "IP", asn: "ASN", company: "company", people: "full name", images: "name or username",
     activity: "username", breach: "e-mail", sitefiles: "domain", bizreg: "company", devtrace: "username or e-mail", mentions: "full name", docmeta: "domain",
     records: "name, domain or IP", footprint: "e-mail / phone", phone: "phone", crypto: "wallet", dorks: "anything", syswrap: "domain / username", syswrapopt: "username or e-mail",
-    iddecode: "username or ID", keys: "e-mail or username", idproofs: "e-mail or name@server", keyed: "IP, domain, e-mail or company (needs key)", lookalike: "domain", webhistory: "domain", sanctions: "name or company", bskygraph: "username", codesearch: "username, e-mail or domain",
+    iddecode: "username or ID", keys: "e-mail or username", idproofs: "e-mail or name@server", keyed: "IP, domain, e-mail or company (needs key)", lookalike: "domain", webhistory: "domain", sanctions: "name or company", bskygraph: "username", ahmia: "username, e-mail or domain", ens: "wallet or .eth name", codesearch: "username, e-mail or domain",
     uploads: "an uploaded file", context: "coordinates or a period",
     postsmastodon: "username", postsbluesky: "username", postsgithub: "username", postsreddit: "username", postsinstagram: "username", poststelegram: "channel name",
     secretscan: "GitHub username", postshackernews: "username", poststackoverflow: "numeric user id", postslemmy: "name@server", postswikipedia: "username", postsyoutube: "channel id (UC…)",
     postsmedium: "username", postssubstack: "newsletter name", postswordpress: "blog name", poststumblr: "blog name", postsdevto: "username",
+    postsgitlab: "username", postscodeberg: "username", postspinterest: "username", postsvimeo: "username", postsletterboxd: "username", postsblogger: "blog name",
   };
-  UI.MODULE_ORDER = ["social", "profiles", "profilecard", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "iddecode", "keys", "idproofs", "keyed", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "uploads", "context", "dorks", "syswrap", "syswrapopt", "secretscan", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram", "postshackernews", "poststackoverflow", "postslemmy", "postswikipedia", "postsyoutube", "postsmedium", "postssubstack", "postswordpress", "poststumblr", "postsdevto"];
+  UI.MODULE_ORDER = ["social", "profiles", "profilecard", "footprint", "phone", "domain", "ip", "asn", "company", "people", "images", "activity", "breach", "sitefiles", "bizreg", "mentions", "devtrace", "docmeta", "records", "crypto", "ens", "iddecode", "keys", "idproofs", "keyed", "lookalike", "webhistory", "sanctions", "bskygraph", "codesearch", "ahmia", "uploads", "context", "dorks", "syswrap", "syswrapopt", "secretscan", "postsmastodon", "postsbluesky", "postsgithub", "postsreddit", "postsinstagram", "poststelegram", "postshackernews", "poststackoverflow", "postslemmy", "postswikipedia", "postsyoutube", "postsmedium", "postssubstack", "postswordpress", "poststumblr", "postsdevto", "postsgitlab", "postscodeberg", "postspinterest", "postsvimeo", "postsletterboxd", "postsblogger"];
   UI.modRank = (m) => { const i = UI.MODULE_ORDER.indexOf(m); return i < 0 ? 999 : i; };
 
   // --------------------------------------------------------- hint buttons

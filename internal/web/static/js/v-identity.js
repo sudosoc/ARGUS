@@ -90,15 +90,19 @@
     const confirmedN = ALL_KEYS.reduce((n, k) => n + (id[k] || []).filter((f) => f.confirmed).length, 0);
     const stat = (n, l) => el("div", { class: "stat" }, el("span", { class: "n num", text: String(n) }), el("span", { class: "l", text: l }));
     const chips = el("div", { class: "chips" });
-    for (const m of id.matched || []) chips.append(el("span", { class: "chip strong" }, UI.icon("check"), el("span", { class: "k", text: "matches" }), el("span", { class: "chip-v", text: m })));
+    for (const m of id.matched || []) chips.append(UI.matchedChip(m));
+    const nm = UI.idName(id);
 
     const main = el("div", { class: "hero-main" },
       el("div", { class: "eyebrow", text: id.primary ? "Best match" : "Candidate" }),
-      el("h2", { class: "hero-name", text: ((id.names || [])[0] || {}).value || "Unnamed profile" }),
+      el("h2", { class: "hero-name" + (nm.noName ? " handle-only" : ""), translate: nm.noName ? "no" : null, text: nm.title, title: nm.noName ? UI.word("No display name is set on the account; this is its handle") : null }),
       el("div", { class: "hero-sub", text: [((id.headlines || [])[0] || {}).value, ((id.locations || [])[0] || {}).value].filter(Boolean).join(" · ") }),
       el("div", { class: "hero-stats" }, stat((id.records || []).length, "sources"), stat(confirmedN, "confirmed facts"), stat((id.usernames || []).length, "accounts"), stat((id.emails || []).length, "e-mails"), stat((id.photos || []).length, "pictures")),
       chips, (() => { const b = UI.btn("All details", { cls: "sm", icon: "list", title: "Everything the resolver holds about this person, in the side panel" }); b.addEventListener("click", () => UI.showIdentity(id)); return el("div", { class: "actions" }, b); })());
     card.append(el("div", { class: "hero" }, left, main, scoreFig(id)));
+    // ---- the accounts themselves: name, handle, bio, public numbers and links of each, as the platform shows them
+    const accts = UI.accountBlocks(id, 4);
+    if (accts) card.append(el("div", { class: "factblock fb-accounts" }, el("div", { class: "fb-h" }, UI.icon("at"), el("span", { text: UI.fmt("Accounts ({})", (id.accounts || []).length) })), accts));
 
     // ---- facts: confirmed / self-reported vs single-source, clearly apart
     const sureBlock = el("div", { class: "factblock fb-sure" });
@@ -194,7 +198,7 @@
     for (const r of list) {
       const other = UI.S.identities.find((x) => x.id === r.id);
       const b = el("button", { type: "button", class: "chip " + (r.verdict === "same" || r.verdict === "likely" ? "strong" : "weak"), title: (r.why || []).join(" · ") + ((r.missing || []).length ? " — missing: " + r.missing.join("; ") : "") },
-        UI.icon("link"), el("span", { class: "k", text: r.verdict + " " + Math.round((r.score || 0) * 100) + "%" }), el("span", { class: "chip-v", text: r.label }));
+        UI.icon("link"), el("span", { class: "k", text: UI.verdictText(r.verdict) + " " + Math.round((r.score || 0) * 100) + "%" }), el("span", { class: "chip-v", translate: "no", text: UI.relLabel(r) }));
       b.addEventListener("click", () => UI.showRelated(id, r));
       wrap.append(b);
     }
@@ -206,7 +210,7 @@
     const c = el("article", { class: "ccard" + (best ? " best" : "") });
     const p = Math.round(id.score * 100);
     c.append(el("div", { class: "ctop" }, photoButton(id, "md"),
-      el("div", { class: "cmain" }, (() => { const nb = el("button", { type: "button", class: "cn linkish", text: id.label, title: "Open all details" }); nb.addEventListener("click", () => UI.showIdentity(id)); return nb; })(), el("div", { class: "cscore" }, el("span", { class: "num", text: p + "%" }), UI.meter(p)))));
+      el("div", { class: "cmain" }, (() => { const nb = el("button", { type: "button", class: "cn linkish", translate: "no", text: UI.idLabel(id), title: "Open all details" }); nb.addEventListener("click", () => UI.showIdentity(id)); return nb; })(), el("div", { class: "cscore" }, el("span", { class: "num", text: p + "%" }), UI.meter(p)))));
     const have = new Set();
     if (topId) for (const k of ["employers", "locations", "education"]) for (const f of topId[k] || []) have.add(f.value.toLowerCase());
     const ul = el("ul", { class: "plain" });
@@ -408,8 +412,9 @@
     const ul = el("ul", { class: "plain merges" });
     const ms = id.merges || [];
     if (!ms.length) { for (const r of id.reasons || []) ul.append(el("li", { text: r })); return ul; }
+    for (const n of id.notes || []) { const t = UI.noteText(n); if (t) ul.append(el("li", { class: "muted" }, t)); }
     for (const m of ms) {
-      const li = el("li", {}, el("span", { class: "tag", text: KIND[m.kind] || m.kind }), document.createTextNode(" "), el("span", { text: m.reason }),
+      const li = el("li", {}, el("span", { class: "tag", text: KIND[m.kind] || m.kind }), document.createTextNode(" "), UI.mergeText(m),
         el("span", { class: "muted num", text: " · " + Math.round((m.strength || 0) * 100) + "%" }));
       const a = (id.records || [])[m.a], b = (id.records || [])[m.b];
       if (a && b && a.key && b.key && UI.S && UI.S.state !== "running") {
@@ -532,7 +537,7 @@
     const op = UI.btn("Open " + r.label, { cls: "sm" });
     op.addEventListener("click", () => other && UI.showIdentity(other));
     UI.showCard({
-      kicker: "May be the same person", title: id.label + "  ~  " + r.label, sub: "Similarity is a lead, never proof of identity.",
+      kicker: "May be the same person", title: UI.idLabel(id) + "  ~  " + UI.relLabel(r), sub: "Similarity is a lead, never proof of identity.",
       badges: [el("span", { class: "tag" + (r.verdict === "same" || r.verdict === "likely" ? " strong" : " weak"), text: r.verdict })],
       stats: [[pct(r.score) + "%", "score"], [(r.why || []).length, "reasons"], [(r.missing || []).length, "missing"]],
       actions: other ? [cmp, op] : [],
@@ -548,19 +553,23 @@
     for (const key of Object.keys(KIND)) {
       const list = id[key] || [];
       if (!list.length) continue;
-      secs.push([KIND[key] + (list.length > 1 ? "s" : "") + " (" + list.length + ")", el("div", { class: "chips" }, ...list.map((f) => chipBtn(f.confirmed ? "confirmed" : f.self ? "own" : "1 source", f.value, () => UI.showFact(key, f, id), f.confirmed ? "strong" : "weak")))]);
+      secs.push([UI.fmt(KIND[key] + (list.length > 1 ? "s" : "") + " ({})", list.length), el("div", { class: "chips" }, ...list.map((f) => chipBtn(f.confirmed ? "confirmed" : f.self ? "own" : "1 source", f.value, () => UI.showFact(key, f, id), f.confirmed ? "strong" : "weak")))]);
     }
+    const accts = UI.accountBlocks(id);
+    if (accts) secs.unshift([UI.fmt("Accounts ({})", (id.accounts || []).length), accts]);
+    const posted = UI.postsBlockFor ? UI.postsBlockFor(id) : null; // what their accounts published, each post a click away
+    if (posted) secs.splice(accts ? 1 : 0, 0, [UI.fmt("Posts ({})", posted.count), posted.node]);
     if (id.bio) secs.push(["About", el("p", { class: "post-t", text: id.bio })]);
     if (Object.keys(id.ids || {}).length) secs.push(["Identifiers", UI.kvTable(id.ids)]);
     if ((id.documents || []).length) secs.push(["CV / resume", el("ul", { class: "plain" }, ...id.documents.map((d) => el("li", {}, linkTo(d, d))))]);
     if ((id.photos || []).length) {
       const g = el("div", { class: "thumbs" });
       for (const u of id.photos) { const t = el("button", { type: "button", class: "thumb", "aria-label": "Open photo" }); const im = UI.queueImg(el("img", { alt: "" }), u); im.addEventListener("error", () => t.remove()); t.append(im); t.addEventListener("click", () => UI.viewPhoto({ url: u, sources: (id.records || []).map((r) => r.platform), group: 0 }, id.photos.map((x) => ({ url: x, sources: (id.records || []).map((r) => r.platform), group: 0 })))); g.append(t); }
-      secs.push(["Pictures (" + id.photos.length + ")", g]);
+      secs.push([UI.fmt("Pictures ({})", id.photos.length), g]);
     }
     if ((id.reasons || []).length || (id.merges || []).length) secs.push(["Why these records are one person", UI.mergeList(id)]);
     if ((id.conflicts || []).length) secs.push(["Where sources disagree", el("ul", { class: "plain" }, ...id.conflicts.map((c) => el("li", { text: c })))]);
-    if ((id.related || []).length) secs.push(["May be the same person as", el("div", { class: "chips" }, ...id.related.map((r) => chipBtn(r.verdict + " " + pct(r.score) + "%", r.label, () => UI.showRelated(id, r), r.verdict === "same" || r.verdict === "likely" ? "strong" : "weak")))]);
+    if ((id.related || []).length) secs.push(["May be the same person as", el("div", { class: "chips" }, ...id.related.map((r) => chipBtn(UI.verdictText(r.verdict) + " " + pct(r.score) + "%", UI.relLabel(r), () => UI.showRelated(id, r), r.verdict === "same" || r.verdict === "likely" ? "strong" : "weak")))]);
     const recs = el("ul", { class: "plain" });
     for (const r of id.records || []) {
       const li = el("li", {}, el("b", { text: r.platform }), r.self ? el("span", { class: "tag", text: "own profile" }) : null, " ", el("span", { class: "muted", text: r.source }));
@@ -568,15 +577,15 @@
       for (const a of acctFor(r.platform).slice(0, 1)) { const b = UI.btn("Account", { cls: "xs" }); b.addEventListener("click", () => UI.showAccount(a)); li.append(" ", b); }
       recs.append(li);
     }
-    secs.push(["Sources (" + (id.records || []).length + ")", recs]);
+    secs.push([UI.fmt("Sources ({})", (id.records || []).length), recs]);
     const d = (R.dossiers || []).find((x) => x.identity === id.id);
     if (d) { const b = UI.btn("Open the person dossier (" + (d.facts || []).length + " lines)", { cls: "sm" }); b.addEventListener("click", () => { UI.closeDrawer(); UI.go("pg-people", "identity.dossier"); }); secs.push(["Dossier", b]); }
     const n = (k) => (id[k] || []).length;
     const refine = UI.refine ? UI.btn("Use these details to search again", { cls: "sm", icon: "search" }) : null;
     if (refine) refine.addEventListener("click", () => UI.refine(id));
     UI.showCard({
-      kicker: id.primary ? "Best match" : id.weak ? "Handle-only match" : "Candidate", title: id.label || "Unnamed profile", sub: [((id.headlines || [])[0] || {}).value, ((id.locations || [])[0] || {}).value].filter(Boolean).join(" · "),
-      photo: (id.photos || [])[0], badges: [pct(id.score) + "% match to what you gave", id.weak ? "weak: shared handle only" : null, ...(id.matched || []).map((m) => "matches " + m)],
+      kicker: id.primary ? "Best match" : id.weak ? "Handle-only match" : "Candidate", title: UI.idName(id).title, sub: [((id.headlines || [])[0] || {}).value, ((id.locations || [])[0] || {}).value].filter(Boolean).join(" · "),
+      photo: (id.photos || [])[0], badges: [UI.fmt("{}% match to what you gave", pct(id.score)), id.weak ? "weak: shared handle only" : null, ...(id.matched || []).map((m) => UI.matchedText(m))],
       stats: [[(id.records || []).length, "sources"], [["names", "headlines", "employers", "locations", "education", "interests", "emails", "phones", "usernames", "websites"].reduce((s, k) => s + (id[k] || []).filter((f) => f.confirmed).length, 0), "confirmed facts"], [n("usernames"), "accounts"], [n("emails"), "e-mails"]],
       actions: refine ? [refine] : [], sections: secs, json: id, noteKey: "identity:" + id.id,
     });

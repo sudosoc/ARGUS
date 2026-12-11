@@ -88,6 +88,10 @@ UI.HINTS = {
     en: "When LinkedIn refuses SUDOSOC ARGUS's own HTTP client, open the same public profile page with the Chrome / Chromium / Edge installed on this machine (headless, logged out, default settings, no stealth). If LinkedIn shows a sign-in wall or CAPTCHA it stops. The public view has name, headline, location, roles, schools, about and photo, but NOT e-mail or CV; for those paste your own logged-in view into the Notes box.",
     ar: "لو LinkedIn رفض الـHTTP بتاع الأداة، بيفتح نفس صفحة البروفايل العامة بالـChrome/Chromium/Edge المثبت عندك (headless، من غير login، إعدادات عادية، من غير تخفّي). لو ظهر جدار تسجيل دخول أو CAPTCHA بيقف. الصفحة العامة فيها الاسم والعنوان والمكان والوظائف والتعليم والنبذة والصورة، لكن مفيهاش الإيميل ولا الـCV؛ دول الصقهم في خانة Notes من صفحتك وإنت عامل login.",
   },
+  follow_posts: {
+    en: "Once the people are resolved, copies the public posts of the accounts found for the best match (GitHub, Mastodon, Bluesky, Reddit, Telegram, Instagram, YouTube, Medium, DEV, GitLab, Pinterest and more), at most 16 accounts, spaced out, never signed in. Namesakes and weak matches are never read. Places that show posts only after a sign-in (X, TikTok, Facebook, LinkedIn, Threads) are listed as gaps.",
+    ar: "بعد ما الأشخاص يتحددوا، بيجيب البوستات العامة للحسابات اللي اتلاقت لأقرب شخص (GitHub وMastodon وBluesky وReddit وTelegram وInstagram وYouTube وMedium وDEV وGitLab وPinterest وغيرهم)، بحد أقصى 16 حساب، على مهل، ومن غير تسجيل دخول. الحسابات اللي بنفس الاسم بس والتطابق الضعيف مش بتتقري. المنصات اللي بتعرض البوستات بعد تسجيل الدخول بس (X وTikTok وFacebook وLinkedIn وThreads) بتتكتب كفجوات.",
+  },
   no_pivot: {
     en: "Stops after the first pass. Emails, domains, IPs and usernames that are discovered are listed but not investigated further.",
     ar: "بيوقف بعد الجولة الأولى. الإيميلات والدومينات والـIPs واليوزرنيمات اللي اتلاقت بتتعرض بس من غير ما تتحقق أكتر.",
@@ -125,6 +129,14 @@ UI.HINTS = {
   "mod:bskygraph": {
     en: "Needs a username. Reads the public Bluesky social graph (followers, follows, mutuals) to show who the account is connected to.",
     ar: "محتاج يوزرنيم. بيقرأ الشبكة الاجتماعية العامة على Bluesky (المتابعون والمتابَعون والمشتركون) ليوضح الحساب مرتبط بمين.",
+  },
+  "mod:ahmia": {
+    en: "Needs a username, e-mail or domain. Searches Ahmia, the public index of .onion sites, on the normal web. No Tor is used and no .onion page is opened. A hit is a mention to look at, not proof.",
+    ar: "محتاج يوزرنيم أو إيميل أو دومين. بيدوّر في Ahmia، الفهرس العام لمواقع .onion، من الإنترنت العادي. مفيش Tor ومفيش صفحة .onion بتتفتح. النتيجة إشارة تبص عليها، مش دليل.",
+  },
+  "mod:ens": {
+    en: "Needs an Ethereum wallet or a .eth name. Reads the ENS name and the text records its owner set (website, X, GitHub, e-mail), and the public Farcaster account tied to the same wallet.",
+    ar: "محتاج محفظة Ethereum أو اسم .eth. بيقرأ اسم ENS والسجلات اللي صاحبه حطها (موقع، X، GitHub، إيميل)، وحساب Farcaster العام المربوط بنفس المحفظة.",
   },
   "mod:codesearch": {
     en: "Needs a username, e-mail or domain. Searches public code repositories for the identifier (config files, commits, leaked references).",

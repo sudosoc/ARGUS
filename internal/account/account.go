@@ -147,6 +147,25 @@ func mergeFinding(a *models.Account, f models.Finding) {
 			}
 			a.IDs[k] = v
 		}
+		// the record's numbers under the names the account card already uses ("long videos", "public repos")
+		for _, k := range models.StatKeys {
+			v := r.Stats[k]
+			if v == "" {
+				continue
+			}
+			name := k
+			if ns := models.StatDetailNames(k); len(ns) > 0 {
+				name = ns[0]
+			}
+			if a.Numbers == nil {
+				a.Numbers = map[string]string{}
+			}
+			if a.Numbers[name] == "" {
+				a.Numbers[name] = v
+			}
+		}
+		a.Verified = a.Verified || r.Verified
+		a.Private = a.Private || r.Private
 	}
 	if f.PostSource != nil {
 		a.URL = first(a.URL, f.PostSource.URL)

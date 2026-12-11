@@ -119,6 +119,10 @@ type Enricher struct {
 	Parallel int
 	// EarlyLimit is the most reads started during the first pass (default 200); set it to the enricher's own limit.
 	EarlyLimit int
+	// Late runs the enricher after the people are resolved (Report.Identities is set) instead of after the first pass, so it can
+	// read the pages of the best-matching person only. Its findings come after identity resolution and must not carry a Record:
+	// they are dated facts about the person, never the person's current values. Only Run is used.
+	Late bool
 }
 
 // EnrichJob is one independent read of an enricher.
@@ -205,65 +209,98 @@ func (e *Engine) AddEnricher(en Enricher) { e.enrichers = append(e.enrichers, en
 func (e *Engine) enrichStage(ctx context.Context, rep *models.Report, early *earlyEnricher) {
 	defer early.close()
 	for _, en := range e.enrichers {
-		after := en.AnyOf
-		if len(after) == 0 {
-			after = []string{en.Module}
+		if !en.Late {
+			e.runEnricher(ctx, rep, en, early)
 		}
-		ran := false
-		for _, m := range rep.Modules {
-			if m.Via == "" && slices.Contains(after, m.Name) {
-				ran = true
+	}
+}
+
+// lateEnrichStage runs the Late enrichers once the people are resolved, then gives the pages they read evidence ids.
+func (e *Engine) lateEnrichStage(ctx context.Context, rep *models.Report) {
+	n := len(rep.Findings)
+	for _, en := range e.enrichers {
+		if en.Late {
+			e.runEnricher(ctx, rep, en, nil)
+		}
+	}
+	if len(rep.Findings) > n {
+		// Posts copied now (the found accounts' feeds) join the case like the first pass's: what was copied from each account,
+		// the items themselves once each, and the pictures and links they name.
+		for _, f := range rep.Findings[n:] {
+			if f.PostSource != nil {
+				rep.PostSources = append(rep.PostSources, *f.PostSource)
 			}
 		}
-		if !ran || ctx.Err() != nil {
-			continue
+		collectPosts(rep)
+		rep.Entities = collectEntities(rep)
+		e.evidenceStage(rep) // the earlier findings keep their ids: evidence is renumbered in the same order
+	}
+}
+
+// enricherRan reports whether the module an enricher belongs to ran in the first pass.
+func enricherRan(rep *models.Report, en Enricher) bool {
+	after := en.AnyOf
+	if len(after) == 0 {
+		after = []string{en.Module}
+	}
+	for _, m := range rep.Modules {
+		if m.Via == "" && slices.Contains(after, m.Name) {
+			return true
 		}
-		start := time.Now()
-		var mu sync.Mutex
-		run := models.ModuleRun{Name: en.Module + " (enrich)", StartedAt: start.UTC()}
-		var kept []models.Finding
-		if e.OnModule != nil {
-			e.OnModule(ModuleLive{Name: run.Name, State: "running", Started: start.UTC()})
+	}
+	return false
+}
+
+// runEnricher runs one enricher whose module ran and records it as a module run.
+func (e *Engine) runEnricher(ctx context.Context, rep *models.Report, en Enricher, early *earlyEnricher) {
+	if !enricherRan(rep, en) || ctx.Err() != nil {
+		return
+	}
+	start := time.Now()
+	var mu sync.Mutex
+	run := models.ModuleRun{Name: en.Module + " (enrich)", StartedAt: start.UTC()}
+	var kept []models.Finding
+	if e.OnModule != nil {
+		e.OnModule(ModuleLive{Name: run.Name, State: "running", Started: start.UTC()})
+	}
+	emit := func(f models.Finding) {
+		f.Module = en.Module
+		if f.Timestamp.IsZero() {
+			f.Timestamp = time.Now().UTC()
 		}
-		emit := func(f models.Finding) {
-			f.Module = en.Module
-			if f.Timestamp.IsZero() {
-				f.Timestamp = time.Now().UTC()
+		mu.Lock()
+		defer mu.Unlock()
+		run.Checked++
+		switch f.Status {
+		case models.StatusFound:
+			run.Found++
+		case models.StatusError:
+			run.Errors++
+		}
+		if f.Status == models.StatusFound || f.Status == models.StatusUncertain {
+			addImageEntities(&f)
+			for k := range f.Entities {
+				f.Entities[k].Source = en.Module + ": " + f.Source
 			}
-			mu.Lock()
-			defer mu.Unlock()
-			run.Checked++
-			switch f.Status {
-			case models.StatusFound:
-				run.Found++
-			case models.StatusError:
-				run.Errors++
-			}
-			if f.Status == models.StatusFound || f.Status == models.StatusUncertain {
-				addImageEntities(&f)
-				for k := range f.Entities {
-					f.Entities[k].Source = en.Module + ": " + f.Source
-				}
-				kept = append(kept, f)
-				if e.OnFinding != nil {
-					e.OnFinding(f)
-				}
+			kept = append(kept, f)
+			if e.OnFinding != nil {
+				e.OnFinding(f)
 			}
 		}
-		if en.split() {
-			run.Early = e.runJobs(ctx, en, rep, early, emit)
-			if run.Early > 0 {
-				noteEarlyEnrich(rep, en.Module, run.Early, run.Checked)
-			}
-		} else {
-			en.Run(ctx, e.http, rep, emit)
+	}
+	if en.split() && !en.Late {
+		run.Early = e.runJobs(ctx, en, rep, early, emit)
+		if run.Early > 0 {
+			noteEarlyEnrich(rep, en.Module, run.Early, run.Checked)
 		}
-		run.DurationMS = time.Since(start).Milliseconds()
-		rep.Modules = append(rep.Modules, run)
-		rep.Findings = append(rep.Findings, kept...)
-		if e.OnModule != nil {
-			e.OnModule(ModuleLive{Name: run.Name, State: "done", Started: start.UTC(), Ended: time.Now().UTC(), Checked: run.Checked, Found: run.Found, Errors: run.Errors})
-		}
+	} else {
+		en.Run(ctx, e.http, rep, emit)
+	}
+	run.DurationMS = time.Since(start).Milliseconds()
+	rep.Modules = append(rep.Modules, run)
+	rep.Findings = append(rep.Findings, kept...)
+	if e.OnModule != nil {
+		e.OnModule(ModuleLive{Name: run.Name, State: "done", Started: start.UTC(), Ended: time.Now().UTC(), Checked: run.Checked, Found: run.Found, Errors: run.Errors})
 	}
 }
 
@@ -582,6 +619,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.evidenceStage(rep)
 	e.photoStage(ctx, rep)
 	e.identityStage(rep)
+	e.lateEnrichStage(ctx, rep)
 	e.attributionStage(rep)
 	e.locationStage(ctx, rep)
 	if e.cfg.Pivot {
@@ -898,6 +936,9 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 // oldest information last, so the case file holds each item once.
 func collectPosts(rep *models.Report) {
 	seen := map[string]bool{}
+	for _, p := range rep.Posts { // a second call (after the late enrichers) adds only what is new
+		seen[p.Platform+"|"+p.Handle+"|"+p.Kind+"|"+p.ID+"|"+p.URL+"|"+p.Time] = true
+	}
 	for i := range rep.Findings {
 		f := &rep.Findings[i]
 		for _, p := range f.Posts {

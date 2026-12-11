@@ -137,6 +137,12 @@ if [[ "$MODE" == system ]]; then GO_ROOT=/usr/local/go; else GO_ROOT="$HOME/.loc
 TOOLS_DIR="$DATA_DIR/tools"
 # Package installs need root regardless of the install mode.
 if [[ $EUID -ne 0 ]]; then if have sudo; then PSUDO="sudo"; else CAN_PKG=0; fi; fi
+# Opt-in, set by update.sh when the web interface checked the password typed on its settings page: sudo asks the helper
+# named in SUDO_ASKPASS instead of a terminal (there is none).
+if [[ "${ARGUS_SUDO_ASKPASS:-}" == 1 && -n "${SUDO_ASKPASS:-}" ]]; then
+  if [[ "$SUDO" == sudo ]]; then SUDO="sudo -A"; fi
+  if [[ "$PSUDO" == sudo ]]; then PSUDO="sudo -A"; fi
+fi
 # Privileged commands only when the target is system-owned.
 PRIV="$SUDO"; [[ "$MODE" == user && -z "$PREFIX" ]] && PRIV=""
 

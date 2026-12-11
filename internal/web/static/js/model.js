@@ -233,7 +233,7 @@
       profiles: ["Medium", "profile data the account owner published"], people: ["Medium", "third-party person records"], devtrace: ["Medium", "public developer traces"], social: ["Medium", "an account with this handle exists, not necessarily the same person"],
       activity: ["Medium", "inferred from public timestamps"], webhistory: ["Medium", "archived copies"], footprint: ["Medium", "mixed public sources"], breach: ["Medium", "third-party breach index (names only)"],
       mentions: ["Low", "press mentions of a name that may be shared"], dorks: ["Low", "search-engine results: leads, not evidence"], images: ["Low", "pictures matched by handle or name"], codesearch: ["Low", "text matches in public code"],
-      lookalike: ["Medium", "DNS answers; intent is not known"], bskygraph: ["Medium", "public follow lists"], sitefiles: ["Medium", "what a site publishes about itself"], docmeta: ["Medium", "metadata inside public documents"],
+      lookalike: ["Medium", "DNS answers; intent is not known"], bskygraph: ["Medium", "public follow lists"], ens: ["High", "owner-set records on a public ledger"], ahmia: ["Low", "pages in an onion-site index that contain the term"], sitefiles: ["Medium", "what a site publishes about itself"], docmeta: ["Medium", "metadata inside public documents"],
       records: ["Medium", "public filings that match a name"], company: ["Medium", "public company data"], syswrap: ["Medium", "output of external tools"],
     };
     return M;
