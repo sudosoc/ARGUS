@@ -502,7 +502,13 @@ func CompareWithAccounts(a, b models.Identity, photos []models.Photo, corrs []mo
 		if len(best.Signals) > 0 {
 			reason += ": " + best.Signals[0].Reason
 		}
-		c.Signals = append([]models.Signal{{Name: "Their accounts are linked", Effect: "for", Weight: w, Detail: reason}}, c.Signals...)
+		// Only a pair the correlation stage itself found likely or the same rests on something the owner stated; a pair that is only
+		// alike (a handle, a picture, a name, the same posts) adds its weight but is not a strong signal.
+		name := "Their accounts are linked"
+		if best.Verdict != "same" && best.Verdict != "likely" {
+			name = "Their accounts look alike"
+		}
+		c.Signals = append([]models.Signal{{Name: name, Effect: "for", Weight: w, Detail: reason}}, c.Signals...)
 		c.Score = float64(int((1-(1-c.Score)*(1-w))*100+0.5)) / 100
 		c.Verdict = verdictOf(c.Score, hasStrong(c.Signals))
 	}

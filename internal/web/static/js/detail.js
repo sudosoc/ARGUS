@@ -73,7 +73,8 @@
     // the picture itself, large, then what it is
     const img = UI.queueImg(el("img", { class: "bigimg", alt: "picture" }), p.url, true);
     img.addEventListener("error", () => img.replaceWith(el("div", { class: "empty-line", text: "The image could not be loaded (the host may have removed it or blocked the download)." })));
-    body.append(img);
+    img.title = "Open full screen";
+    body.append(UI.viewable(img, p, list && at >= 0 ? list : null));
     if (list && list.length > 1 && at >= 0) {
       const prev = UI.btn("Previous", { icon: "chevron-l", cls: "sm" }), next = UI.btn("Next", { icon: "chevron", cls: "sm" });
       prev.addEventListener("click", () => UI.showPhoto(list[(at - 1 + list.length) % list.length], list));
@@ -165,12 +166,12 @@
       items.forEach((it) => {
         const im = UI.queueImg(el("img", { class: "post-img clickable", alt: "picture in the post", tabindex: "0", role: "button" }), it.url);
         im.addEventListener("error", () => im.remove());
-        const open = () => UI.showPhoto(it, items);
+        const open = () => UI.viewPhoto(it, items);
         im.addEventListener("click", open);
         im.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
         row.append(im);
       });
-      body.append(UI.section("Pictures in this post (click one for its details)", row));
+      body.append(UI.section("Pictures in this post (click one to view it full screen)", row));
     }
 
     const react = [["Likes", p.likes], ["Shares", p.reposts], ["Replies", p.replies], ["Views", p.views]].filter((x) => x[1]);

@@ -13,6 +13,7 @@
   function applyTheme(t) {
     root.setAttribute("data-theme", t);
     UI.store.set("theme", t);
+    if (UI.applyThemeSlot) UI.applyThemeSlot(t); // the theme chosen for this mode in Settings > Appearance
     const b = $("themeBtn");
     b.replaceChildren(UI.icon(t === "dark" ? "moon" : "sun"));
     b.title = `Theme: ${t} (t). Switch to ${t === "dark" ? "light" : "dark"}`;
@@ -38,7 +39,12 @@
     c.replaceChildren(UI.icon(ok ? "check" : "alert"), el("span", { text: ok ? "Connected" : "Server unreachable" }));
     if (ok === connOK) return;
     connOK = ok;
-    if (ok) { UI.clearBanner("net"); UI.toast("Connection restored.", "ok"); if (UI.S && UI.S.state === "running" && UI.S.es && UI.S.es.readyState === 2) UI.openScan(UI.S.id); }
+    // the notification centre records both changes (and shows the toast for "restored" when System pop-ups are on)
+    const minute = Math.floor(Date.now() / 60000);
+    if (UI.notify) UI.notify(ok ? { kind: "system", severity: "ok", key: "conn:up:" + minute, ifNew: true, title: "Connection to the server restored." }
+      : { kind: "system", severity: "error", key: "conn:down:" + minute, ifNew: true, quiet: true, title: "The server cannot be reached.", body: "Results already on screen were kept; the page kept trying every few seconds." });
+    else if (ok) UI.toast("Connection restored.", "ok");
+    if (ok) { UI.clearBanner("net"); if (UI.S && UI.S.state === "running" && UI.S.es && UI.S.es.readyState === 2) UI.openScan(UI.S.id); }
     else UI.banner("net", "The server cannot be reached. Results already on screen are kept; the page keeps trying every few seconds.", { label: "Retry now", run: retryConn });
   };
   async function retryConn() {
@@ -86,6 +92,7 @@
     ["General", "Home", "Back to the top of the page (when no field has focus)"],
     ["General", "t", "Switch between dark and light theme"],
     ["General", "d", "Switch between compact and comfortable density"],
+    ["General", "b", "Open or close the notifications"],
     ["Navigate", "1–5", "Jump to a page: 1 Summary, 2 People & accounts, 3 Infrastructure, 4 Media & places, 5 Evidence & report; the rail on the left holds the sections of the page"],
     ["Navigate", "← | →", "Move between pages when a page tab has focus"],
     ["Navigate", "Alt+← | Alt+→", "Browser back / forward: pages and sections are kept in the address, so a reload or a bookmark returns to the same place (the drawer uses these keys while it is open)"],
@@ -99,6 +106,19 @@
     ["Findings table", "x", "Select the focused row"],
     ["Relationship graph", "+ | -", "Zoom in / out (graph focused)"],
     ["Relationship graph", "0", "Fit the graph to the screen (graph focused)"],
+    ["Values", "Shift+F10 | Menu", "Actions for the focused value: copy, search, new investigation from it (right-click or a long press does the same)"],
+    ["Picture viewer", "← | →", "Previous / next picture"],
+    ["Picture viewer", "0", "Fit the picture to the screen (wheel, double-click or pinch to zoom)"],
+    ["Picture viewer", "i", "Show or hide what the case knows about the picture"],
+    ["Notifications", "← | →", "Move between the sections (a section tab focused)"],
+    ["Notifications", "↑ | ↓", "Move between notifications"],
+    ["Notifications", "Enter", "Open where the notification points (the case, the finding, the coverage page, Settings)"],
+    ["Notifications", "r", "Mark the focused notification read or unread"],
+    ["Notifications", "p", "Pin the focused notification to the top, or unpin it"],
+    ["Notifications", "Delete", "Delete the focused notification (Undo in the message that follows)"],
+    ["Notifications", "Esc", "Clear the filter, then close the notifications"],
+    ["Run timeline", "+ | - | 0", "Zoom in / out / show the whole run (timeline focused)"],
+    ["Run timeline", "← | →", "Move along the time axis when zoomed in (timeline focused)"],
   ];
 
   function showHelp() {
@@ -113,7 +133,8 @@
       });
       wrap.append(el("div", { class: "sc-row" }, k, el("div", { class: "sc-desc", text: desc })));
     }
-    overlay("Keyboard shortcuts", el("div", { class: "modal-body" }, wrap), { id: "helpOverlay" });
+    const tour = UI.startTour ? UI.btn("Show the tour again", { icon: "eye", cls: "sm", on: () => UI.startTour() }) : null;
+    overlay("Keyboard shortcuts", el("div", { class: "modal-body" }, tour ? el("div", { class: "help-tour" }, tour) : null, wrap), { id: "helpOverlay" });
   }
 
   // --------------------------------------------------------- overlay helper
@@ -186,11 +207,14 @@
     add("Saved cases", "folder", () => UI.showCases(), "", "Commands", "open compare history");
     add("Source status", "pulse", () => UI.showHealth(), "", "Commands", "health reachable services");
     add("Capabilities", "list", () => UI.showCapabilities(), "", "Commands", "collectors needs returns cost tools keys");
-    add("Settings", "key", () => UI.showSettings(), "", "Commands", "language arabic english keys model openai claude gemini local api");
+    if (UI.toggleNotify) add("Notifications", "bell", () => UI.toggleNotify(true), "b", "Commands", "alerts messages unread runs leads errors blocked updates system");
+    add("Settings", "sliders", () => UI.showSettings(), "", "Commands", "language arabic english keys model openai claude gemini local api theme appearance update");
+    if (UI.settingsCommands) UI.settingsCommands(add);
     add("Toggle case panel", "panel", () => UI.showPanel(!UI.panelOpen()), "[", "Commands", "sidebar left");
     add("Switch theme (dark / light)", "moon", () => UI.toggleTheme(), "t", "Commands", "dark light colour");
     add("Switch density (compact / comfortable)", "rows", () => UI.toggleDensity(), "d", "Commands", "rows spacing");
     add("Keyboard shortcuts", "help", showHelp, "?", "Commands", "help keys");
+    if (UI.startTour) add("Show the tour again", "eye", () => UI.startTour(), "", "Commands", "tour guide introduction welcome help first run");
     if (S && S.state === "running") add("Stop the running investigation", "stop", () => $("cancelBtn").click(), "", "Commands", "cancel");
     if (S && S.state !== "running" && S.state !== "failed") for (const [fmt, label] of UI.EXPORTS) {
       add("Export " + label, "download", () => { const a = el("a", { href: `/api/scans/${S.id}/export?format=${fmt}`, download: "" }); document.body.append(a); a.click(); a.remove(); }, "", "Export", "download report " + fmt);
@@ -333,6 +357,7 @@
     else if (k === "Home" && $("workspace")) { e.preventDefault(); UI.scrollTop(); }
     else if (k === "t") UI.toggleTheme();
     else if (k === "d") UI.toggleDensity();
+    else if (k === "b" && UI.toggleNotify) { e.preventDefault(); UI.toggleNotify(); }
     else if (/^[1-5]$/.test(k) && UI.S && UI.GROUPS[Number(k) - 1]) UI.goGroup(UI.GROUPS[Number(k) - 1].id);
   });
 
@@ -355,7 +380,7 @@
     const go = UI.btn("I understand, continue", { cls: "primary" });
     go.disabled = true;
     cb.addEventListener("change", () => { go.disabled = !cb.checked; });
-    go.addEventListener("click", () => { UI.store.set("consent_v1", "yes"); bg.remove(); });
+    go.addEventListener("click", () => { UI.store.set("consent_v1", "yes"); bg.remove(); document.dispatchEvent(new Event("argus:consent")); });
     bg.append(el("div", { class: "modal consent" },
       el("div", { class: "consent-hero", "aria-hidden": "true" },
         el("img", { class: "consent-eyes", src: "/img/hero-eyes.webp", alt: "" }),
@@ -385,7 +410,7 @@
   const { $, el } = UI;
   const ws = $("workspace");
   if (!ws) return;
-  const reduce = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = () => (UI.reducedMotion ? UI.reducedMotion() : window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   UI.scrollTop = () => { const h = $("subhost"); [ws, h, document.scrollingElement].forEach((x) => x && x.scrollTo && x.scrollTo({ top: 0, behavior: reduce() ? "auto" : "smooth" })); ws.focus({ preventScroll: true }); };
   const b = UI.btn("Top", { icon: "chevron", cls: "to-top", title: "Back to the top (Home)" });
   b.hidden = true;

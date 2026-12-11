@@ -126,6 +126,7 @@ type Summary struct {
 	Created  time.Time         `json:"created"`
 	Hits     int               `json:"hits"`
 	Progress map[string][2]int `json:"progress"`
+	Case     string            `json:"case,omitempty"` // the saved case file of a finished scan (reopened after a restart)
 }
 
 func (sc *scan) summary() Summary {
@@ -136,7 +137,7 @@ func (sc *scan) summary() Summary {
 		p[k] = v
 	}
 	return Summary{ID: sc.ID, State: sc.state, Error: sc.errMsg, Target: sc.Target,
-		Created: sc.Created, Hits: sc.hits, Progress: p}
+		Created: sc.Created, Hits: sc.hits, Progress: p, Case: sc.caseID}
 }
 
 func (sc *scan) finished() bool {
@@ -193,13 +194,55 @@ type manager struct {
 	reportDir  string
 	cases      *caseStore
 
-	mu    sync.Mutex
-	scans map[string]*scan
-	order []string // creation order
-	root  context.Context
+	mu       sync.Mutex
+	scans    map[string]*scan
+	order    []string // creation order
+	root     context.Context
+	updating bool // an update of ARGUS runs: no investigation may start (update.go)
 
 	imgMu  sync.Mutex
 	images map[string]bool // picture URLs discovered by scans: the only ones the image proxy will fetch
+}
+
+// runningCount is the number of investigations that have not finished.
+func (m *manager) runningCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.runningLocked()
+}
+
+func (m *manager) runningLocked() int {
+	n := 0
+	for _, s := range m.scans {
+		if !s.finished() {
+			n++
+		}
+	}
+	return n
+}
+
+// blockForUpdate stops new investigations from starting, unless one is running (then it returns how many and false).
+// The check and the block happen under one lock, so no investigation can slip in between.
+func (m *manager) blockForUpdate() (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if n := m.runningLocked(); n > 0 {
+		return n, false
+	}
+	m.updating = true
+	return 0, true
+}
+
+func (m *manager) isUpdating() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.updating
+}
+
+func (m *manager) unblockForUpdate() {
+	m.mu.Lock()
+	m.updating = false
+	m.mu.Unlock()
 }
 
 // addImage records a discovered picture URL so the proxy may serve it.
@@ -315,6 +358,10 @@ func (m *manager) start(req ScanRequest) (*scan, error) {
 		if !s.finished() {
 			running++
 		}
+	}
+	if m.updating {
+		m.mu.Unlock()
+		return nil, errUpdating
 	}
 	if running >= m.maxRunning {
 		m.mu.Unlock()

@@ -1,0 +1,81 @@
+/* Copyright (C) 2026 Seif, SUDOSOC. SPDX-License-Identifier: AGPL-3.0-only */
+/* The value menu (entmenu.js), the picture viewer (lightbox.js), the first-run tour (tour.js) and long tables (vlist.js).
+   Colours come only from the palette tokens, so a theme recolours these too. */
+
+/* ------------------------------------------------------------ value menu */
+[data-ent] { -webkit-touch-callout: none; }
+.emenu { z-index: calc(var(--z-overlay) + 2); max-width: min(360px, 94vw); max-height: min(80vh, 560px); overflow: auto; }
+.em-head { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.em-head .ic { color: var(--accent); flex: none; }
+.em-kind { flex: none; color: var(--text-3); font: 650 var(--fs-xs) var(--sans); text-transform: uppercase; letter-spacing: .06em; }
+.em-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--fs-sm) var(--mono); color: var(--text); }
+.em-group { padding: 8px 10px 4px; color: var(--text-3); font: 650 var(--fs-xs) var(--sans); text-transform: uppercase; letter-spacing: .06em; }
+.em-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.emenu .menu-item { text-align: start; }
+.emenu .menu-item:focus { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--surface-3); }
+.emenu .menu-item[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.emenu .em-l { min-width: 0; }
+.emenu .menu-sub { margin-left: 0; margin-inline-start: auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.em-more { margin-inline-start: auto; }
+:root[dir="rtl"] .em-more { transform: scaleX(-1); }
+
+/* --------------------------------------------------------- picture viewer */
+.lb { position: fixed; inset: 0; z-index: var(--z-overlay); display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.lb:focus { outline: none; }
+.lb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--line); background: var(--surface-1); }
+.lb-count { min-width: 4.5em; color: var(--text-2); font-size: var(--fs-sm); }
+.lb-pct { min-width: 4.2em; justify-content: center; }
+.lb-sep { width: 1px; height: 22px; margin: 0 var(--sp-1); background: var(--line); }
+.lb-infobtn[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.lb-main { flex: 1; display: flex; min-height: 0; }
+.lb-view { position: relative; flex: 1; min-width: 0; background: var(--well); }
+.lb-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; user-select: none; cursor: zoom-in; }
+.lb-stage.zoomed { cursor: grab; }
+.lb-stage.zoomed.dragging { cursor: grabbing; }
+.lb-img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; transition: transform .12s ease-out; will-change: transform; }
+.lb-stage.dragging .lb-img { transition: none; }
+.lb-status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); padding: var(--sp-5); color: var(--text-3); text-align: center; pointer-events: none; }
+.lb-status:empty { display: none; }
+.lb-status.failed img { width: min(180px, 40vw); border-radius: var(--r-md); opacity: .75; }
+.lb-status .spin { width: 28px; height: 28px; border: 3px solid var(--line-strong); border-top-color: var(--accent); border-radius: 50%; animation: lb-spin .8s linear infinite; }
+@keyframes lb-spin { to { transform: rotate(360deg); } }
+.lb-nav { position: absolute; top: 50%; transform: translateY(-50%); background: var(--surface-1); border-color: var(--line-strong); box-shadow: var(--shadow); }
+.lb-prev { inset-inline-start: var(--sp-2); }
+.lb-next { inset-inline-end: var(--sp-2); }
+.lb-info { flex: none; width: 330px; overflow: auto; padding: var(--sp-3) var(--sp-4); border-inline-start: 1px solid var(--line); background: var(--surface-1); }
+.lb.noinfo .lb-info { display: none; }
+.lb-title { margin: 0 0 var(--sp-3); font-size: var(--fs-md); overflow-wrap: anywhere; }
+.lb-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px var(--sp-3); margin: 0 0 var(--sp-3); font-size: var(--fs-sm); }
+.lb-facts dt { color: var(--text-3); }
+.lb-facts dd { margin: 0; overflow-wrap: anywhere; color: var(--text); }
+.lb-facts dd.mono { font-family: var(--mono); font-size: var(--fs-xs); }
+.lb-facts .block { display: block; }
+.lb-hash { display: inline-flex; align-items: flex-start; gap: 4px; }
+.lb-hash > span { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .lb-main { flex-direction: column; }
+  .lb-info { width: auto; max-height: 38vh; border-inline-start: 0; border-top: 1px solid var(--line); }
+  .lb-bar .btn.sm > span { display: none; }
+  .lb-sep { display: none; }
+}
+
+/* ------------------------------------------------------------- first-run tour */
+.tour { position: fixed; inset: 0; z-index: var(--z-overlay); }
+.tour-spot { position: fixed; border-radius: var(--r-md); outline: 2px solid var(--accent); box-shadow: 0 0 0 200vmax var(--scrim); pointer-events: none; transition: left .2s ease, top .2s ease, width .2s ease, height .2s ease; }
+.tour-bubble { position: fixed; width: min(340px, calc(100vw - 16px)); padding: var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface-1); color: var(--text); box-shadow: var(--shadow); }
+.tour-count { color: var(--text-3); font-size: var(--fs-xs); }
+.tour-title { margin: 2px 0 6px; font-size: var(--fs-md); }
+.tour-text { margin: 0 0 var(--sp-3); color: var(--text-2); line-height: 1.55; }
+.tour-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.help-tour { margin-bottom: var(--sp-3); }
+
+/* ---------------------------------------------------------- long tables */
+.ctable.vt { table-layout: fixed; width: 100%; }
+.ctable.vt td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctable .vt-spacer, .ctable .vt-spacer td { padding: 0; border: 0; background: transparent; }
+.vt-note { margin-inline-start: var(--sp-2); }
+
+@media print {
+  .lb, .emenu, .tour, .vt-note { display: none !important; }
+  .ctable.vt td { white-space: normal; overflow: visible; }
+}

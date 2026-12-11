@@ -118,3 +118,16 @@ func TestCompareWithAccounts(t *testing.T) {
 		t.Error("no correlations: unchanged")
 	}
 }
+
+// A pair of accounts that is only alike (here, the same posts on both) adds its weight to the comparison but never counts as
+// strong evidence, so it cannot make two people "likely" the same on its own.
+func TestAccountsThatOnlyLookAlikeAreNotStrong(t *testing.T) {
+	a := models.Identity{ID: 1, Usernames: []models.Fact{fact("bluesky:quietfox")}}
+	b := models.Identity{ID: 2, Usernames: []models.Fact{fact("mastodon:fox")}}
+	key := func(f models.Fact) string { p, h, _ := strings.Cut(f.Value, ":"); return p + ":" + h }
+	corr := models.Correlation{A: "bluesky:quietfox", B: "mastodon:fox", Score: 0.7, Verdict: "possible", Signals: []models.CorrSignal{{Kind: "cross-post", Weight: 0.45, Reason: "2 posts with the same text"}}}
+	c := CompareWithAccounts(a, b, nil, []models.Correlation{corr}, key)
+	if c.Signals[0].Name != "Their accounts look alike" || hasStrong(c.Signals) || c.Verdict == "likely" || c.Verdict == "same" {
+		t.Fatalf("an alike pair is not a link the owner stated: %+v", c)
+	}
+}

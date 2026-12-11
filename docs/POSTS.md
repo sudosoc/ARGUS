@@ -15,6 +15,7 @@ On the command line name them: `argus -u someone -modules postsgithub,postsblues
 * **Only the username and nickname you typed.** Never a guessed or derived name, never an account found along the way.
   `name@server` (for example `ann@infosec.exchange`) names a Mastodon server; without it the largest servers are tried.
 * **Mastodon:** up to about 150 public and unlisted posts: text, time, tags, mentions, links, picture addresses, counts.
+* **Other fediverse servers (through the Mastodon collector):** when a typed `name@server` does not answer the Mastodon API (Pixelfed, PeerTube, Misskey and its forks, Akkoma, or a Mastodon server that keeps its API for signed-in users), the account is looked up with WebFinger (or at `/@name` and `/users/name`, asking for ActivityPub JSON) and the first four pages of its public ActivityPub **outbox** are read, up to about 150 items: notes, articles, videos, pictures and pages it created and addressed to the public, replies marked as replies, and reshares the server includes whole marked as shares. An item the outbox names only by address is fetched from the same server, at most 20 per account. The server's NodeInfo names the platform (Pixelfed, PeerTube, Misskey…; "Fediverse" when it does not say). Only plain, unsigned requests are made: a server that answers only requests signed by another server (HTTP 401 or 403, "authorized fetch") is skipped and **Posts → Sources** says so.
 * **Bluesky:** up to 200 posts and replies from the public feed, shares marked as shares.
 * **GitHub:** public activity (commit messages, issues, pull requests, comments, stars) and the public repositories with their topics.
 * **Instagram (through Instaloader):** the public profile (name, bio, picture, link, followers, verified, business category) and up to 24 recent posts
@@ -33,6 +34,7 @@ On the command line name them: `argus -u someone -modules postsgithub,postsblues
 
 * An account that **asked not to be shown to people without an account** (Bluesky's logged-out opt-out) is skipped.
 * A Mastodon account that **asked not to be indexed** (`noindex`) is skipped.
+* A fediverse actor that says `noindex` is skipped the same way; items not addressed to the public are never copied.
 * Private, followers-only and direct posts are never requested; the first refusal or rate limit **stops that place** and is
   recorded as a coverage gap, not retried around.
 * Each place is asked a handful of times, at most one request a second.
@@ -49,6 +51,12 @@ Each place's result, including why it is partial or empty, is in **Posts → Sou
 * The Insights brief mentions how much was copied and what was written about most; languages written feed the persona.
 
 The Markdown report lists the sources and the 40 most recent items; the JSON report has everything (`posts`, `post_sources`).
+
+## The same post on two accounts (cross-posting)
+
+When two of the accounts whose posts were copied, on different platforms, published the same text (compared without case, extra spaces, links, hashtags and mentions; texts shorter than 40 characters are not compared) or the same outbound link (tracking tags removed; links to a bare site or to the platform itself do not count) within 48 hours of each other, the case gets one *cross-posting* finding for that pair of accounts. It names both accounts and up to three matching pairs of posts with their addresses and times. Only the account's own items count (shares, stars and commits do not).
+
+It is **a supporting signal, never proof on its own**: a quote, a headline, a link that is going round or a post someone copied match too. The correlation stage adds it to the other signals of that pair as `cross-post` (see [ACCOUNTS.md](ACCOUNTS.md#possible-links-correlations)); alone it never makes a pair "likely" or "the same". It runs after the posts collectors (an enricher of the posts collectors, `internal/modules/posts/crosspost.go`) and only when at least one of them ran.
 
 ## What it never analyses
 

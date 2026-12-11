@@ -75,6 +75,8 @@ Everything a run produces is one `models.Report`: the target, the findings, the 
 
 Everything that can fail is recorded: a check that could not run is a *failure* in the report (shown as a coverage gap), never silence. The complete output of every external tool is kept whole in `tool_runs`.
 
+The run also records when things happened, for the run timeline: each collector run's start (`modules[].started_at`) next to its duration, the stages of the run (`phases`: the first pass, each round of following leads, the enrichers, the analysis) and when each lead was followed (`discovery.steps[].at`). A collector that checks many sites one by one (social) reports each check's start, duration and outcome (`ok`, `slow`, `blocked`, `error`, `timeout`) through `scanner.Deps.Timing` into `modules[].sites`; this is measured while checking and costs no extra request. Cases saved before these fields existed simply lack them.
+
 ## Modules
 
 A module is a Go package with a type implementing `scanner.Scanner` (see [WRITING-A-MODULE.md](WRITING-A-MODULE.md)). Modules never call each other; they only read the `Target` and emit `Finding`s. The engine decides when they run. The list lives in one place, `app.Build`, and is the same for the CLI and the web UI.
@@ -90,6 +92,7 @@ Two modules wrap other programs. `syswrap` runs external tools (`maigret`, `sher
 - **Cases.** A finished scan is saved as `<started>_<random>.json` under the user's config directory (`~/.config/argus/cases`, or `ARGUS_CASES`), mode 0600. `GET /api/cases` lists them; `GET /api/cases/{id}` returns a report; `POST /api/cases/{id}/open` re-opens one.
 - **Uploads.** `POST /api/uploads` reads the file body, analyses it locally (`internal/files`) and returns the analysis; a scan then refers to the upload by id.
 - **Settings.** `GET/PUT /api/settings…` reads and writes the encrypted settings; keys are never returned.
+- **About and updates.** `GET /api/about` reports the version, build and where data is kept. `POST /api/update/check` runs `update.sh --check` in the source checkout recorded at install time; `POST /api/update` runs `update.sh --fast` there and `GET /api/update/events` streams its output (Server-Sent Events). Both writes pass the same token, host and CSRF checks as every other write, refuse while a scan or another update runs, and are disabled with a reason when no checkout or `update.sh` is recorded. The server does not restart itself; the page shows the command to run.
 - **Image proxy.** `GET /api/img` serves only pictures a scan discovered (or you uploaded), fetched by the server, so the browser never contacts a third-party host.
 
 ## The front end
@@ -102,7 +105,14 @@ Plain JavaScript and CSS under `internal/web/static`, no framework and no build 
 - `kit.js`: building blocks (panels, tables, KPI strips, finding lists).
 - `nav.js`: the two-level navigation. A main view is registered with `UI.defineTab({id, label, sections:[…]})`; a section is either a legacy full-page view or a `render(page, M)` function.
 - `sec-*.js`: one file per main view. `v-*.js`: the original full-page views (identity, graph, photos…).
-- `i18n.js`, `i18n-ar.js`: the language layer (below). `settings.js`, `uploads.js`: the settings drawer and file inputs.
+- `i18n.js`, `i18n-ar.js`: the language layer (below). `uploads.js`: file inputs.
+- `settings.js`: the Settings page (sections registered with `UI.settingsSection`, a search box, its own hash `#settings/<section>`). `prefs.js`: browser preferences (`argus_prefs`) and the notification preferences (`argus_notify_prefs`, `UI.notifyPrefs()`). `settings-appearance.js`: the theme editor; templates in `static/themes.json`, the dark and light slots in `argus_themes_v1`, applied before first paint by `theme.js`. `settings-about.js`: version and the update panel. Styles: `css/settings.css`.
+- `entmenu.js`: the menu of a value. A renderer marks the element that shows a value with `UI.tagEntity(node, type, value)` (or `K.table`'s `entity(row)` option); right-click, a long press or `Shift+F10` opens actions fitted to the kind of value, each one an action the interface already has.
+- `lightbox.js`: `UI.viewPhoto(p, siblings)`, the full-screen picture viewer (zoom, pan, previous/next, what the case knows about the picture). `UI.showPhoto` in `detail.js` stays the drawer view.
+- `vlist.js`: `UI.windowRows` draws only the visible rows of a table above `UI.BIG` (300) rows, with spacer rows keeping the scroll height; `UI.inSlices` draws a long list over a few frames. Both draw everything before printing. Smaller tables never use them.
+- `tour.js`: the first-run tour (`UI.startTour`), remembered in `localStorage` as `argus_tour_v1`. Styles for these four: `css/interactions.css`.
+- `notify.js`: the notification centre. Every part of the interface reports through `UI.notify({kind, title, body, severity, action, key, group, …})`; the bell in the top bar (key `b`) opens a panel with one section per kind (Runs, Leads, Errors and blocks, Updates, System) plus All, each with its unread count. Items are kept in this browser's `localStorage` (`argus_notify_v1`, at most 500, removed after the days chosen in Settings > Notifications unless pinned) and every open tab follows changes. The run watcher reads the list of investigations the page already polls and the finished report, so nothing is invented and no extra polling is added. Styles: `css/notify.css`.
+- `sec-runtime.js`: the run timeline on the Evidence page (after Collection coverage): collectors and the social collector's site checks on one time axis, drawn only while in view, with stage markers, zoom and pan, and a table view. Styles: `css/runtime.css`.
 
 **Security rule for the whole front end:** scraped text (titles, URLs, bios, snippets) is only ever inserted with `textContent` or `setAttribute`, never `innerHTML`, and links are limited to `http(s)` with `rel="noopener noreferrer"`.
 

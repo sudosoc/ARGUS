@@ -41,6 +41,7 @@ Default avatars, logos and generated placeholders are filtered. Always open the 
 - **Dead definitions.** A DNS failure is called a dead definition only when the resolver says "no such host" twice, a moment apart, while a control lookup works. A definition found gone in two runs at least an hour apart is switched off (`dead-sites.json` next to the disabled list; `-all-sites` ignores it).
 - **Certificate errors** are shown with their reason (expired, another name, chain not trusted, old TLS). Go does not fetch missing intermediate certificates the way browsers do, so many are server misconfigurations. Certificate checking is never turned off to get past them.
 - **Every gap has a cause** (`timeout`, `dns`, `tls`, `connection`, `rate_limited`, `forbidden`, `server_error`, `bot_check`, `sign_in`, `other`). The Coverage view shows the counts per cause, marks the passing ones, hints that sites whose name does not resolve may be dead definitions, and offers **Retry failed checks only**: a new search that asks just those sites again for the same username (it is a separate case; the first one is not changed).
+- **Slow and blocked sites go last.** The username scan keeps a small history of how each site answered its last ten checks (fine, slow at 6 s or more, error, timeout, blocked) in `site-history.json` next to the disabled list, and starts with the sites that usually answer well, then sites it has not seen, then the usually slow, failing and blocked ones, so results arrive sooner. The order is all it changes: no site is skipped because of its history (only dead definitions are switched off), and each answer is judged as before. Only the first look at each site is noted (the retry pass says little about a site). The file keeps at most 5,000 sites (the least recently checked go first), is replaced atomically, and a missing or damaged file is an empty history. `-no-site-history` checks the sites in the list's order and writes nothing.
 - **Stale site signatures.** Run `argus -selftest-sites` periodically.
 - **Services that were offline** during the run (the Internet Archive and crt.sh are intermittently down).
 - **Search engines.** Google and DuckDuckGo usually block scrapers; Brave works best. Engines that block are skipped for the run.
@@ -66,6 +67,17 @@ Each finding carries a confidence. Rules of thumb: ≥ 80 % is official/cross-ch
 ## Source status
 
 *Source status* asks each public service once (no retry, 8 seconds each, 16 at a time) and lists the answers as they arrive (`GET /api/health?stream=1`, one JSON line per service), so a slow service no longer holds back the page. The badge with the number of coverage gaps in the run strip opens *Collection coverage*. A saved or stopped case counts a collector as finished when its report lists it as run.
+
+## Run timeline
+
+Evidence > Run timeline shows when each collector ran and how long it took, on one time axis. How a bar is coloured:
+
+- **Error** / **Timed out**: the collector stopped with an error (timed out when the error says a deadline or time-out passed).
+- **Blocked**: at least half of its checks (and at least one) ended at a bot check, a sign-in wall or a refusal (403), the walls ARGUS never works around.
+- **Slow**: it took at least 30 seconds and at least three times the median collector.
+- **OK**: everything else.
+
+The social collector's site checks carry their own outcome, measured while checking (no extra request): *slow* is an answered check that took 6 seconds or more, *blocked* a bot check, a refusal or a rate limit, *timeout* a check that timed out or was cut off by the second pass's time limit, *error* any other failure (a site error included); a dashed outline marks a check of the second pass. The markers show the end of the first pass, the start of each round of following leads, of the enrichers and of the analysis, and each lead followed early. Cases saved before start times were recorded are drawn from the durations with estimated starts, and the chart says so; during a run only the collectors are drawn, and the site-by-site times appear when it finishes.
 
 ## Certificate errors by host
 
@@ -122,6 +134,22 @@ Fixture-tested; on real sites the effect is not measured yet.
 - **Names**: two independent platforms stating the same first and family name (one longer than the other) corroborate it; the longer form is shown with "stated by N platforms".
 - **Search results**: a result's address and title come from the same result node; the search engine's own pages are dropped.
 
+## Keyoxide identity claims
+
+A Keyoxide claim is a statement inside a person's public OpenPGP key: a notation named `proof@ariadne.id` (or the older `proof@metacode.biz`) whose value is an account or a domain, such as `https://github.com/name`, `https://fosstodon.org/@name` or `dns:example.com?type=TXT`. `keys` reads the notations of every key it obtains (only from the key owner's own self-signatures: a notation in a third-party signature, a superseded or revoked one, or outside the signed part is ignored), and `devtrace` does the same for the keys a GitHub account publishes. Each claim becomes a finding, and is checked the other way with plain public requests: the claimed account must show the key's fingerprint (or `openpgp4fpr:FINGERPRINT`) in a field only its owner writes.
+
+| Claim | Checked with | Result |
+|---|---|---|
+| GitHub gist, GitHub profile bio | `api.github.com` (the gist's owner must match) | two-way proof when shown |
+| GitLab, Codeberg / Forgejo / Gitea | the `gitlab_proof` / `gitea_proof` / `forgejo_proof` project's description through the public API (owner checked) | two-way proof when shown |
+| Hacker News, Lobsters, DEV | the profile's "about" or the article's text through the public API | two-way proof when shown |
+| Fediverse account (Mastodon and others) | the actor's ActivityPub JSON (bio and profile fields; the actor must be on the claimed server) | two-way proof when shown; a server that answers only signed requests is "not checked" |
+| `dns:` domain | the domain's TXT records | two-way proof when one holds the proof |
+| any other web page | the page itself | at most "shown on the page", because anyone may be able to write there |
+| X, Telegram, Discord, Reddit, Instagram, Facebook, LinkedIn, Keybase, Matrix, XMPP, IRC | not checked | they need an account or a client to read; kept as an unchecked claim |
+
+A two-way proof from a key the person's own address or account publishes (WKD, keys.openpgp.org by verified address, Proton, the GitHub account's own key list) is owner-stated evidence: the claimed account, domain and handle become strong entities with a `Basis`, so they are followed like other confirmed leads. A key from a keyserver that does not verify who uploaded it, or one only linked from a page, still records the proof, but its findings make no strong entities. In both cases the proved account carries the key's fingerprint as an `openpgp key` identifier, which links the accounts one key proves. A claim that is not shown stays an unverified claim. Proofs written as hashes (argon2, bcrypt) are not checked. Keyoxide profile links (`keyoxide.org/FINGERPRINT`, `aspe:` addresses) found in the case are read by an enricher of `keys` (up to three): a fingerprint through `keys.openpgp.org`, an Ariadne Signature Profile through `/.well-known/aspe/id/` on its own domain (its claims are read; its signature is not verified, so its findings are leads only). Nothing was checked against the live services in the development sandbox; the shapes were checked on mock data.
+
 ## Collectors listed after the audit
 
 One line per collector that this document did not yet name. Each line says only what the code reads; costs are the limits written in the code. None of these collectors was run against the live service in the development sandbox; the shapes were checked on mock data.
@@ -141,4 +169,4 @@ One line per collector that this document did not yet name. Each line says only 
 | `secretscan` (**opt-in**, needs `git` and `gitleaks` installed): secrets in own repositories | a GitHub username | lists the repositories through the GitHub API, then shallow-clones (depth 100, no checkout) at most 5 of the user's own non-fork repositories, 90 s each for the clone and for the scan | Only runs when named. Secrets are redacted by gitleaks (`--redact`); only rule name, file, short commit and line are kept; nothing is tried or used and every clone is deleted. |
 | `sitefiles`: files a site publishes about itself | a domain | `/humans.txt`, `/ads.txt`, `/wp-json/wp/v2/users` (50 users) and the home page with the feed it declares, a handful of requests | Names in humans.txt, advertising account owners in ads.txt, WordPress author names, feed authors. The site is the operator's typed domain; no path is guessed beyond these. |
 | `uploads`: files the operator adds | files uploaded in the web UI | none (analysed locally when uploaded) | Turns the local analysis of a picture, document or video (hashes, size, dimensions, camera, capture time, embedded properties) into a finding. Nothing is fetched. |
-| `posts*` (**opt-in**, copy content): public posts | a username or alias (some need a numeric id, a channel id or `name@server`) | per source about 1 request a second, up to about 150 items, stops at the first refusal | Mastodon, Bluesky, GitHub, Reddit, the public Telegram channel preview, Instagram through Instaloader (never logged in), Hacker News, Stack Overflow, Lemmy, Wikipedia, YouTube, Medium, Substack, WordPress, Tumblr and DEV feeds. An account that asked not to be shown without sign-in (Mastodon `noindex`, Bluesky `!no-unauthenticated`) is skipped, and so is a Reddit account marked adult. Protected topics are excluded from analysis (the raw items stay as evidence). |
+| `posts*` (**opt-in**, copy content): public posts | a username or alias (some need a numeric id, a channel id or `name@server`) | per source about 1 request a second, up to about 150 items, stops at the first refusal | Mastodon, Bluesky, GitHub, Reddit, the public Telegram channel preview, Instagram through Instaloader (never logged in), Hacker News, Stack Overflow, Lemmy, Wikipedia, YouTube, Medium, Substack, WordPress, Tumblr and DEV feeds; other fediverse servers (Pixelfed, PeerTube, Misskey…) through their public ActivityPub outbox, unsigned requests only (see POSTS.md). An account that asked not to be shown without sign-in (Mastodon `noindex`, Bluesky `!no-unauthenticated`) is skipped, and so is a Reddit account marked adult. Protected topics are excluded from analysis (the raw items stay as evidence). |

@@ -24,6 +24,9 @@ type Deps struct {
 	// Phase may be nil. A module that works in stages names the one it is in ("scan", "retry", "finish"), how many units it holds and,
 	// for a stage with a time limit, when that limit ends (zero otherwise), so the interface can say what a long-running collector is doing.
 	Phase func(phase string, n int, until time.Time)
+	// Timing may be nil. A collector that checks many sites one by one reports each check's start, duration and outcome
+	// (StartMS counted from when its Scan began), so the run timeline can draw them. It must be safe for concurrent use.
+	Timing func(models.SiteTime)
 }
 
 // Scanner is a pluggable reconnaissance module.

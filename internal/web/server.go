@@ -83,6 +83,7 @@ type Server struct {
 	settings    *settings.Store
 	selftestRun selftest.Runner // replaced in tests; the real runner builds one engine per collector
 	selftestOn  atomic.Bool     // one self-test at a time: it sends requests to many public services
+	upd         *updater        // runs update.sh for Settings > About and updates (update.go)
 }
 
 type moduleInfo struct {
@@ -103,7 +104,7 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid listen address %q: %w", cfg.Addr, err)
 	}
-	s := &Server{cfg: cfg, token: cfg.Token, imgSlots: make(chan struct{}, 6)}
+	s := &Server{cfg: cfg, token: cfg.Token, imgSlots: make(chan struct{}, 6), upd: newUpdater()}
 	if s.token == "" {
 		b := make([]byte, 16)
 		if _, err := rand.Read(b); err != nil {
@@ -187,6 +188,10 @@ func New(ctx context.Context, cfg Config) (*Server, error) {
 	mux.HandleFunc("GET /api/cases/{id}", s.handleCaseGet)
 	mux.HandleFunc("POST /api/cases/{id}/open", s.handleCaseOpen)
 	mux.HandleFunc("DELETE /api/cases/{id}", s.handleCaseDelete)
+	mux.HandleFunc("GET /api/about", s.handleAbout)
+	mux.HandleFunc("POST /api/update/check", s.handleUpdateCheck)
+	mux.HandleFunc("POST /api/update", s.handleUpdate)
+	mux.HandleFunc("GET /api/update/events", s.handleUpdateEvents)
 	mux.HandleFunc("GET /api/img", s.handleImage)
 	mux.HandleFunc("GET /api/tile/{z}/{x}/{y}", newTileProxy(s.img).handle)
 	sub, _ := fs.Sub(staticFS, "static")
@@ -401,6 +406,8 @@ func (s *Server) handleStart(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errBusy):
 		writeErr(w, http.StatusTooManyRequests, err.Error())
+	case errors.Is(err, errUpdating):
+		writeErr(w, http.StatusConflict, err.Error())
 	case err != nil:
 		writeErr(w, http.StatusBadRequest, err.Error())
 	default:

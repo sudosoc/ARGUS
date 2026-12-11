@@ -13,6 +13,10 @@
 <link rel="stylesheet" href="/css/layout.css">
 <link rel="stylesheet" href="/css/components.css">
 <link rel="stylesheet" href="/css/views.css">
+<link rel="stylesheet" href="/css/interactions.css">
+<link rel="stylesheet" href="/css/settings.css">
+<link rel="stylesheet" href="/css/notify.css">
+<link rel="stylesheet" href="/css/runtime.css">
 <link rel="stylesheet" href="/css/print.css" media="print">
 </head>
 <body>
@@ -73,6 +77,8 @@
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 10.5 13.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
     <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-pushpin" viewBox="0 0 24 24"><path d="M9 3.5h6l-1 5.5 3.5 3.5h-11L10 9z"/><path d="M12 12.5V21"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   </defs>
@@ -97,8 +103,9 @@
       <svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg><span id="pillText"></span>
       <span class="pill-track"><span id="pillFill" class="pill-fill"></span></span>
     </button>
+    <button id="notifyBtn" class="btn icon-btn nt-bell" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="notifyPanel" aria-label="Notifications ( b )" title="Notifications ( b )"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span id="notifyBadge" class="nt-badge num" aria-hidden="true" hidden></span></button>
     <button id="casesBtn" class="btn" type="button" title="Saved cases: re-open or compare"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span class="lbl">Saved cases</span></button>
-    <button id="settingsBtn" class="btn" type="button" title="Settings: language, keys and model"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><span class="lbl">Settings</span></button>
+    <button id="settingsBtn" class="btn" type="button" title="Settings: general, appearance and themes, keys, updates"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span class="lbl">Settings</span></button>
     <button id="healthBtn" class="btn" type="button" title="Check which public services are reachable right now"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg><span class="lbl">Source status</span></button>
     <button id="densityBtn" class="btn icon-btn" type="button" aria-label="Density"><svg class="ic" aria-hidden="true"><use href="#i-rows"/></svg></button>
     <button id="themeBtn" class="btn icon-btn" type="button" aria-label="Theme"></button>
@@ -272,6 +279,10 @@
 <script src="/js/i18n-ar.js"></script>
 <script src="/js/i18n.js"></script>
 <script src="/js/core.js"></script>
+<script src="/js/prefs.js"></script>
+<script src="/js/notify.js"></script>
+<script src="/js/vlist.js"></script>
+<script src="/js/entmenu.js"></script>
 <script src="/js/state.js"></script>
 <script src="/js/uploads.js"></script>
 <script src="/js/plan.js"></script>
@@ -308,10 +319,15 @@
 <script src="/js/sec-exposure.js"></script>
 <script src="/js/sec-findings.js"></script>
 <script src="/js/sec-evidence.js"></script>
+<script src="/js/sec-runtime.js"></script>
 <script src="/js/sec-reports.js"></script>
 <script src="/js/settings.js"></script>
+<script src="/js/settings-appearance.js"></script>
+<script src="/js/settings-about.js"></script>
 <script src="/js/cases.js"></script>
 <script src="/js/shell.js"></script>
+<script src="/js/lightbox.js"></script>
+<script src="/js/tour.js"></script>
 <script src="/js/boot.js"></script>
 </body>
 </html>

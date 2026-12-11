@@ -39,10 +39,17 @@
   UI.GROUPS = PAGE_DEFS.map((p) => ({ id: p.id, label: p.label, icon: p.icon, tabs: [p.id] }));
   const PAGE_OF = {};
   for (const p of PAGE_DEFS) for (const part of p.parts) PAGE_OF[part.tab] = p.id;
-  /** Append sections to a page that was defined by an earlier script (a section belongs where a person looks for it, not where it was written). */
-  UI.extendTab = function extendTab(id, sections) {
+  /** Append sections to a page that was defined by an earlier script (a section belongs where a person looks for it, not where it was written).
+   * after: the id of the section they follow (appended at the end when it is not there). */
+  UI.extendTab = function extendTab(id, sections, after) {
     const t = TABS.find((x) => x.id === id);
-    if (t) for (const s of sections) if (!t.sections.some((x) => x.id === s.id)) t.sections.push(s);
+    if (t) {
+      let at = after ? t.sections.findIndex((x) => x.id === after) : -1;
+      for (const s of sections) {
+        if (t.sections.some((x) => x.id === s.id)) continue;
+        if (at >= 0) t.sections.splice(++at, 0, s); else t.sections.push(s);
+      }
+    }
     PAGES = null;
   };
   UI.TAB_ORDER = PAGE_DEFS.map((p) => p.id);

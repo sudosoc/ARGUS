@@ -189,7 +189,7 @@ func (f *earlyFollower) merge(rep *models.Report, disc *models.Discovery, seen m
 			addOffer(rep, models.Offer{Type: typ, Value: val, Collector: strings.Join(p.modules, ", "), Source: p.source, Why: "several people plausibly match, or it belongs to another candidate"})
 			disc.Retracted++
 			disc.Held++
-			disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: 0, Early: true, Action: "retracted", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: why})
+			disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: 0, Early: true, Action: "retracted", Type: typ, Value: val, Source: p.source, Trust: p.trust, Reason: why, At: sp.r.started.UTC()})
 			continue
 		}
 		found := 0
@@ -213,7 +213,7 @@ func (f *earlyFollower) merge(rep *models.Report, disc *models.Discovery, seen m
 		disc.Followed++
 		disc.NewEntity += fresh
 		disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: 0, Early: true, Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust,
-			Reason: "followed during the first pass: " + p.why, Findings: found, Entities: fresh})
+			Reason: "followed during the first pass: " + p.why, Findings: found, Entities: fresh, At: sp.r.started.UTC()})
 	}
 	return len(f.runs)
 }

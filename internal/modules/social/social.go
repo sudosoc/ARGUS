@@ -44,6 +44,11 @@ type Config struct {
 	Tier int
 	// OnlySites restricts the scan to these site names (the "retry the failed checks" run); empty = all.
 	OnlySites []string
+	// HistoryFile keeps how each site's checks went in earlier runs (see history.go), so the scan starts with the sites that usually
+	// answer well. Empty keeps no history and checks the sites in the site list's order.
+	HistoryFile string
+	// Now is the clock the history is stamped with (nil = time.Now); tests set it.
+	Now func() time.Time
 	// RetryBudget is the wall-clock limit of the second pass over transient failures (0 = DefaultRetryBudget). Checks it did not get to
 	// are reported as gaps with the reason "retry budget exhausted"; they can be repeated with "Retry failed checks only".
 	RetryBudget time.Duration
@@ -137,6 +142,13 @@ func New(cfg Config) (*Scanner, error) {
 	return &Scanner{cfg: cfg, sites: sites}, nil
 }
 
+func (s *Scanner) now() time.Time {
+	if s.cfg.Now != nil {
+		return s.cfg.Now()
+	}
+	return time.Now()
+}
+
 // SiteCount returns how many platforms are loaded.
 func (s *Scanner) SiteCount() int { return len(s.sites) }
 
@@ -188,15 +200,49 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	}
 	phase("scan", total, time.Time{})
 
+	// Each check's start, duration and outcome go to the run timeline (measured here, no extra request).
+	scanStart := time.Now()
+	timing := func(site *Site, user string, start time.Time, o byte, outcome string, retry bool) {
+		if d.Timing == nil {
+			return
+		}
+		st := models.SiteTime{Site: site.Name, StartMS: start.Sub(scanStart).Milliseconds(), MS: time.Since(start).Milliseconds(),
+			Outcome: outcomeName(o), Hit: strings.HasPrefix(outcome, "found"), Retry: retry}
+		if len(users) > 1 {
+			st.User = user
+		}
+		d.Timing(st)
+	}
+
+	// The sites that usually answer well first, the usually blocked or slow ones last (history.go); every site is still checked.
+	var order []*Site
+	if s.cfg.HistoryFile != "" {
+		historyMu.Lock()
+		order = orderSites(s.sites, loadHistory(s.cfg.HistoryFile))
+		historyMu.Unlock()
+	} else {
+		order = orderSites(s.sites, nil)
+	}
+	notes := &siteNotes{}
+
 submit:
 	for _, user := range users {
-		for i := range s.sites {
-			site := &s.sites[i]
+		for _, site := range order {
 			wg.Add(1)
 			err := d.Pool.Submit(ctx, func() {
 				defer wg.Done()
 				defer report()
-				if s.check(ctx, d.HTTP, site, user, emit, false, rec, claim) {
+				start, outcome := time.Now(), ""
+				first := func(st *Site, u, o string, c int, l string) {
+					outcome = o
+					rec(st, u, o, c, l)
+				}
+				cause := s.check(ctx, d.HTTP, site, user, emit, false, first, claim)
+				if o, ok := outcomeOf(outcome, cause, time.Since(start)); ok && ctx.Err() == nil {
+					notes.add(site.Name, o)
+					timing(site, user, start, o, outcome, false)
+				}
+				if cause != "" {
 					retryMu.Lock()
 					retry = append(retry, retryJob{site, user})
 					retryMu.Unlock()
@@ -252,12 +298,17 @@ submit:
 			go func() {
 				defer func() { <-sem; wg.Done() }()
 				answered := false // the check reached an outcome (found, absent or failed) and recorded it
+				start, outcome := time.Now(), ""
 				s.check(rctx, d.HTTP, j.site, j.user, emit, true, func(st *Site, u, o string, c int, l string) {
 					answered = true
+					outcome = o
 					rec(st, u, o, c, l)
 				}, claim)
 				if !answered && rctx.Err() != nil && ctx.Err() == nil {
 					exhausted(j) // cut off by the budget while waiting for the site
+					timing(j.site, j.user, start, outTimeout, "", true)
+				} else if o, ok := outcomeOf(outcome, "", time.Since(start)); ok && ctx.Err() == nil {
+					timing(j.site, j.user, start, o, outcome, true)
 				}
 			}()
 		}
@@ -265,6 +316,7 @@ submit:
 		cancel()
 	}
 	phase("finish", 0, time.Time{})
+	_ = saveHistory(s.cfg.HistoryFile, notes, s.now())
 
 	// Definitions whose site is gone: remembered, and switched off once two runs have confirmed it.
 	if names := s.deadSites(); len(names) > 0 {
@@ -316,21 +368,25 @@ const (
 )
 
 // check probes one site for one username and emits the outcome. When final is
-// false, a connection-level failure is not reported: check returns true so the
-// caller can retry it later.
-func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string), claim func(*Site, string) string) (retry bool) {
+// false, a connection-level failure is not reported: check returns what went wrong
+// so the caller can retry it later (and note it in the site's history); it returns
+// "" when the check reached an outcome or was not made.
+func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string), claim func(*Site, string) string) (retry string) {
 	if ctx.Err() != nil || !site.applicable(user) {
-		return false
+		return ""
 	}
 	base := models.Finding{Source: site.Name, Category: site.Cat, URL: site.prettyURL(user)}
 
 	v, resp, err := probe(ctx, c, site, user)
 	if err != nil {
 		if ctx.Err() != nil {
-			return false
+			return ""
 		}
 		if !final {
-			return true
+			if msg := err.Error(); msg != "" {
+				return msg
+			}
+			return "failed"
 		}
 		f := base
 		f.Status = models.StatusError
@@ -343,7 +399,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		f.Details = map[string]string{"error": msg}
 		rec(site, user, "failed: "+msg, 0, base.URL)
 		emit(f)
-		return false
+		return ""
 	}
 
 	switch v {
@@ -362,7 +418,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 			cv, _, cerr := probe(ctx, c, site, canary)
 			switch {
 			case ctx.Err() != nil:
-				return false
+				return ""
 			case cerr == nil && cv == vPresent:
 				// The site says a random string exists too: signature is useless here.
 				f := base
@@ -370,7 +426,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 				f.Details = map[string]string{"reason": "canary username also matched (false positive)"}
 				rec(site, user, "rejected: a random username also matched", resp.StatusCode, base.URL)
 				emit(f)
-				return false
+				return ""
 			case cerr == nil && cv == vAbsent:
 				conf = minF(conf+0.05, 0.95)
 				state = "confirmed: a random username is absent on this site"
@@ -390,11 +446,11 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 			f.Details = map[string]string{"reason": "the page is a " + string(r) + ", not a profile"}
 			rec(site, user, "rejected: "+string(r), resp.StatusCode, base.URL)
 			emit(f)
-			return false
+			return ""
 		}
 		if first := claim(site, user); first != "" {
 			rec(site, user, "found (the same profile as "+first+", reported once)", resp.StatusCode, base.URL)
-			return false
+			return ""
 		}
 		f := base
 		f.Status = models.StatusFound
@@ -427,7 +483,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		// Rate limits and server trouble pass; a bot check or login wall does not (and is never worked around).
 		why := blockedWhy(resp)
 		if !final && models.Transient(models.CauseOf(why)) {
-			return true
+			return why
 		}
 		f := base
 		f.Status = models.StatusError
@@ -441,7 +497,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		control := ""
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			if cv, cresp, cerr := probe(ctx, c, site, randomCanary()); ctx.Err() != nil {
-				return false
+				return ""
 			} else if cerr == nil && cresp != nil && cv != vBlocked {
 				if sameShape(resp, cresp) {
 					f := base
@@ -449,7 +505,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 					f.Details = map[string]string{"reason": "the site answers a random username the same way: its page says nothing about this name"}
 					rec(site, user, "rejected: a random username gets the same page", resp.StatusCode, base.URL)
 					emit(f)
-					return false
+					return ""
 				}
 				control = "a random username gets a different page"
 			}
@@ -475,7 +531,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		rec(site, user, "not found", resp.StatusCode, base.URL)
 		emit(f)
 	}
-	return false
+	return ""
 }
 
 // probe sends the request for one (site, username) and classifies the reply.

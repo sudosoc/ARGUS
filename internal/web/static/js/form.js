@@ -320,6 +320,7 @@
         if (UI.rememberSearch) UI.rememberSearch();
         body.modules = ok.modules; // always explicit: following leads stays inside what was chosen, and opt-in collectors run only when ticked
         const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify(body) });
+        if (UI.notifyMarkRunning) UI.notifyMarkRunning(s.id, true);
         UI.openScan(s.id);
         if (window.innerWidth < 1100) UI.showPanel(false);
       } catch (e) {
@@ -358,6 +359,7 @@
     ul.replaceChildren();
     if (list.length === 0) ul.append(el("li", { class: "empty-line", text: "Nothing run in this session yet." }));
     for (const s of list) {
+      if (s.case && UI.S && UI.S.id === s.id) UI.store.set("last_case_file", s.case); // reopened on start after a restart
       const label = UI.targetLabel(s.target) || s.id;
       ul.append(caseItem(label, `${s.state} · ${UI.n(s.hits)} findings`, s.state, UI.S && UI.S.id === s.id, () => { UI.openScan(s.id); if (window.innerWidth < 1100) UI.showPanel(false); }));
     }
@@ -366,6 +368,7 @@
     $("cnt-cases").hidden = list.length === 0;
     UI.runningCount = running;
     UI.updatePill();
+    if (UI.notifyRuns) UI.notifyRuns(list); // runs that started, ended or were saved feed the notification centre
   };
 
   UI.refreshSaved = async function refreshSaved() {

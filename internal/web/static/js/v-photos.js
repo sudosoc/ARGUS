@@ -30,7 +30,7 @@
     const meta = [p.width ? p.width + "×" + p.height : "", p.camera || ""].filter(Boolean).join(" · ");
     if (meta) cap.append(el("div", { class: "m num", text: meta }));
     const t = el("button", { type: "button", class: "tile" + (p.group ? " grouped" : "") + (isCand(p) ? " candidate" : "") }, ph, badges.children.length ? badges : null, cap);
-    t.addEventListener("click", () => UI.showPhoto(p, siblings));
+    t.addEventListener("click", () => UI.viewPhoto(p, siblings));
     return t;
   }
 

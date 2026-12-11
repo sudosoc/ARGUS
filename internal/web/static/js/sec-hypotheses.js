@@ -62,5 +62,25 @@
     return K.panel(h.title || "New hypothesis", "layers", el("div", { class: "sel-row" }, title, st, del), el("div", { class: "hyp-cols" }, side("for", "Supports it"), side("against", "Speaks against it")));
   }
 
+  // Used by the value menu (entmenu.js): add a value to a hypothesis from wherever it is shown.
+  UI.hypotheses = {
+    list,
+    create(title) {
+      if (!UI.notes.ready() || list().length >= 30) { UI.toast("At most 30 hypotheses"); return null; }
+      const h = { id: newId(), title: String(title || "").slice(0, 200), status: "open", evidence: [] };
+      list().push(h);
+      save();
+      return h;
+    },
+    add(h, side, text, ref) {
+      if (!UI.notes.ready()) return false;
+      if (h.evidence.length >= 40) { UI.toast("At most 40 items per hypothesis"); return false; }
+      h.evidence.push({ side, text: String(text).slice(0, 500), ref: String(ref || "").slice(0, 300) });
+      save();
+      if (UI.currentSection && UI.currentSection() === "insights.hypotheses") UI.scheduleRender(true);
+      return true;
+    },
+  };
+
   UI.extendTab("insights", [board]);
 })();

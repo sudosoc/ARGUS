@@ -29,10 +29,17 @@
     return el("span", { class: "tbadge t-single", title: "One third-party source: " + srcs + trustTxt(f) }, UI.icon("uncertain"), "1 source");
   }
 
+  // the kind of value each fact row holds, for the right-click menu (entmenu.js)
+  const FACT_ENT = { names: "name", employers: "organisation", locations: "location", emails: "email", phones: "phone", usernames: "username", websites: "url" };
   function factItem(f, mono, key, id) {
     const href = /^https?:\/\//.test(f.value) ? UI.safeHref(f.value) : null;
     const v = el("button", { type: "button", class: "v fitem-v" + (mono ? " mono" : ""), title: "Open the details of this fact", text: f.value });
     v.addEventListener("click", () => UI.showFact(key, f, id));
+    const kind = FACT_ENT[key];
+    if (kind && UI.tagEntity) {
+      const acct = key === "usernames" && /^[^:\s]+:[^:\s]+$/.test(f.value);
+      UI.tagEntity(v, key === "websites" ? UI.guessType(f.value) : acct ? "account" : kind, f.value, acct ? { handle: f.value.split(":")[1] } : null);
+    }
     const out = href ? el("a", { class: "btn icon-btn xs", href, target: "_blank", rel: "noopener noreferrer", title: "Open the address", "aria-label": "Open the address" }, UI.icon("external")) : null;
     return el("div", { class: "fitem " + (f.confirmed ? "f-confirmed" : f.self ? "f-self" : "f-single") }, v, factBadge(f), out, UI.copyBtn(f.value, "value"));
   }
@@ -51,13 +58,15 @@
       el("div", { class: "sf-l", text: "match score" }), UI.meter(p));
   }
 
+  // a person's pictures as one set, so the viewer can step through them
+  const idPhotos = (id) => (id.photos || []).map((u) => ({ url: u, sources: (id.records || []).map((r) => r.platform), group: 0 }));
   function photoButton(id, size) {
     const photo = (id.photos || [])[0];
     const ph = el("button", { type: "button", class: "avatar " + size, title: photo ? "Open photo" : "No photo found", "aria-label": photo ? "Open photo" : "No photo found" }, UI.icon("user"));
     if (photo) {
       const img = UI.queueImg(el("img", { alt: "profile picture" }), photo);
       img.addEventListener("load", () => ph.replaceChildren(img));
-      ph.addEventListener("click", () => UI.showPhoto({ url: photo, sources: id.records.map((r) => r.platform), group: 0 }));
+      ph.addEventListener("click", () => UI.viewPhoto({ url: photo, sources: id.records.map((r) => r.platform), group: 0 }, idPhotos(id)));
     } else ph.disabled = true;
     return ph;
   }
@@ -71,7 +80,7 @@
       const im = UI.queueImg(el("img", { alt: "" }), u);
       im.addEventListener("error", () => t.remove());
       t.append(im);
-      t.addEventListener("click", () => UI.showPhoto({ url: u, sources: id.records.map((r) => r.platform), group: 0 }));
+      t.addEventListener("click", () => UI.viewPhoto({ url: u, sources: id.records.map((r) => r.platform), group: 0 }, idPhotos(id)));
       extra.append(t);
     }
     if (extra.children.length) left.append(extra);
@@ -444,8 +453,8 @@
     const body = UI.openDrawer(o.title, o.kicker || "");
     const head = el("div", { class: "cardhead" });
     if (o.photo) {
-      const img = UI.queueImg(el("img", { class: "cardhead-photo", alt: "picture", tabindex: "0", role: "button", title: "Open this picture's details" }), o.photo, true);
-      const open = () => UI.showPhoto({ url: o.photo, sources: [o.title] });
+      const img = UI.queueImg(el("img", { class: "cardhead-photo", alt: "picture", tabindex: "0", role: "button", title: "Open full screen" }), o.photo, true);
+      const open = () => UI.viewPhoto({ url: o.photo, sources: [o.title] });
       img.addEventListener("click", open);
       img.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
       img.addEventListener("error", () => img.remove());
@@ -546,7 +555,7 @@
     if ((id.documents || []).length) secs.push(["CV / resume", el("ul", { class: "plain" }, ...id.documents.map((d) => el("li", {}, linkTo(d, d))))]);
     if ((id.photos || []).length) {
       const g = el("div", { class: "thumbs" });
-      for (const u of id.photos) { const t = el("button", { type: "button", class: "thumb", "aria-label": "Open photo" }); const im = UI.queueImg(el("img", { alt: "" }), u); im.addEventListener("error", () => t.remove()); t.append(im); t.addEventListener("click", () => UI.showPhoto({ url: u, sources: (id.records || []).map((r) => r.platform), group: 0 })); g.append(t); }
+      for (const u of id.photos) { const t = el("button", { type: "button", class: "thumb", "aria-label": "Open photo" }); const im = UI.queueImg(el("img", { alt: "" }), u); im.addEventListener("error", () => t.remove()); t.append(im); t.addEventListener("click", () => UI.viewPhoto({ url: u, sources: (id.records || []).map((r) => r.platform), group: 0 }, id.photos.map((x) => ({ url: x, sources: (id.records || []).map((r) => r.platform), group: 0 })))); g.append(t); }
       secs.push(["Pictures (" + id.photos.length + ")", g]);
     }
     if ((id.reasons || []).length || (id.merges || []).length) secs.push(["Why these records are one person", UI.mergeList(id)]);

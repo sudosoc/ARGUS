@@ -210,7 +210,7 @@
       page.append(K.hint("One row per asset. Open one to read everything learned about it: registration, DNS, certificate, ports, history and the pages it was read from."));
       page.append(K.panel("Domains, addresses and networks", "server", K.opts({ count: ents.length }), K.table([
         { label: "Type", get: (e) => e.type }, { label: "Value", get: (e) => e.value }, { label: "Lead", get: (e) => (e.strong ? "strong" : "weak") },
-        { label: "Findings", cls: "r", get: (e) => (e.findings || []).length }, { label: "What was read", get: cats }, { label: "First seen in", get: (e) => e.source || "" }], ents, { onRow: UI.showHost, name: "assets" })));
+        { label: "Findings", cls: "r", get: (e) => (e.findings || []).length }, { label: "What was read", get: cats }, { label: "First seen in", get: (e) => e.source || "" }], ents, { onRow: UI.showHost, name: "assets", entity: (e) => e })));
     } };
   // findings of the infrastructure collectors that no other section above picked up
   const INFRA_MODS = new Set(["domain", "ip", "asn", "webhistory", "lookalike", "sitefiles"]);

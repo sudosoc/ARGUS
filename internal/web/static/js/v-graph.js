@@ -38,7 +38,7 @@
   let T = {}; // design tokens resolved for canvas drawing
 
   const collectorOf = (n) => (n.source || "input").split(/[:/]/)[0].trim() || "input";
-  const grays = () => [T.text, T.text2, T.text3, T.text4];
+  const grays = () => [T.node1, T.node2, T.node3, T.node4];
   const levelOf = (n) => {
     if (shadeBy === "collector" && n.type !== "subject") { let h = 0; for (const ch of collectorOf(n)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 4; }
     return glyph(n.type)[1];
@@ -46,8 +46,9 @@
   const key = (type, value) => type + ":" + String(value).toLowerCase();
 
   function readTokens() {
-    T = { text: UI.token("--text"), text2: UI.token("--text-2"), text3: UI.token("--text-3"), text4: UI.token("--text-4"), line: UI.token("--line-strong"),
-      accent: UI.token("--accent"), strong: UI.token("--emph-strong"), emph: UI.token("--emph"), bg: UI.token("--surface-1") };
+    T = { text: UI.token("--text"), text2: UI.token("--text-2"), text3: UI.token("--text-3"), text4: UI.token("--text-4"), line: UI.token("--graph-edge"),
+      accent: UI.token("--graph-subject"), strong: UI.token("--graph-mark"), emph: UI.token("--emph"), bg: UI.token("--graph-bg"),
+      node1: UI.token("--graph-node-1"), node2: UI.token("--graph-node-2"), node3: UI.token("--graph-node-3"), node4: UI.token("--graph-node-4") };
   }
 
   // ------------------------------------------------------------------ model
@@ -592,6 +593,7 @@
     for (const [m, via] of list) {
       const b = el("button", { type: "button", class: "chip", title: "via " + via }, UI.icon(UI.type(m.type).icon), el("span", { class: "k", text: m.type }), el("span", { class: "chip-v", text: (m.type === "subject" ? m.label : m.value).slice(0, 48) }));
       b.addEventListener("click", () => { selected = m; draw(); if (m.type !== "subject") UI.showEntity({ type: m.type, value: m.value, strong: m.strong, source: m.source }); });
+      if (m.type !== "subject" && UI.tagEntity) UI.tagEntity(b, m.type, m.value);
       chips.append(b);
     }
     body.append(UI.section(`Connected to (${list.length})`, chips));
@@ -613,6 +615,7 @@
   function bindCanvas() {
     const pinchMid = () => { const [a, b] = [...ptrs.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(a[0] - b[0], a[1] - b[1]) || 1]; };
     canvas.addEventListener("pointerdown", (ev) => {
+      if (ev.button === 2) return; // right button: the value menu below, not a drag or a selection
       const [px, py] = local(ev);
       ptrs.set(ev.pointerId, [px, py]);
       canvas.setPointerCapture(ev.pointerId);
@@ -665,6 +668,12 @@
     };
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("contextmenu", (ev) => {
+      const n = pick(...local(ev));
+      if (!n || n.type === "subject" || ev.shiftKey || !UI.entityMenu) return;
+      ev.preventDefault();
+      UI.entityMenu({ type: n.type, value: n.value }, { x: ev.clientX, y: ev.clientY }, canvas);
+    });
     canvas.addEventListener("pointerleave", () => { tip.hidden = true; if (hover) { hover = null; draw(); } });
     canvas.addEventListener("dblclick", (ev) => { const n = pick(...local(ev)); if (n && n.type !== "subject") { n.fixed = false; if (layoutMode === "force") kick(0.5); } else if (!n) zoomAt(...local(ev), 1.6); });
     canvas.addEventListener("wheel", (ev) => {

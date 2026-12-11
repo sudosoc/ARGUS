@@ -8,7 +8,7 @@
 }
 .brand { display: flex; align-items: center; gap: 9px; flex: none; }
 .brand-emblem { display: grid; place-items: center; height: 50px; }
-.brand-emblem img { height: 50px; width: auto; display: block; filter: drop-shadow(0 0 6px rgba(160,20,30,.35)); }
+.brand-emblem img { height: 50px; width: auto; display: block; filter: drop-shadow(0 0 6px var(--glow)); }
 .wm { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; line-height: 1; }
 .wm-a { font-size: var(--fs-sm); font-weight: 500; letter-spacing: .2em; color: var(--text-2); }
 .wm-b { font-size: var(--fs-lg); font-weight: 800; letter-spacing: .16em; color: var(--text); }
@@ -30,7 +30,7 @@
 }
 .scan-pill .ic { color: var(--emph); }
 .pill-track { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: transparent; }
-.pill-fill { display: block; height: 100%; width: 0; background: var(--emph-strong); transition: width .4s; }
+.pill-fill { display: block; height: 100%; width: 0; background: var(--chart-mark); transition: width .4s; }
 
 /* -------------------------------------------------------------------- shell */
 .shell { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--panel-w) minmax(0, 1fr); position: relative; }
@@ -70,7 +70,7 @@
 .rs-text { color: var(--text-2); font-size: var(--fs-sm); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rs-elapsed { color: var(--text-3); font-size: var(--fs-sm); display: inline-flex; align-items: center; gap: 4px; }
 button.gap-pill { background: none; cursor: pointer; }
-button.gap-pill:hover { background: var(--emph-bg, rgba(255,160,0,.12)); }
+button.gap-pill:hover { background: var(--sel); }
 .gap-pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 9px; border: 1px solid var(--emph); border-radius: 99px; color: var(--emph); font: 600 var(--fs-sm) var(--sans); white-space: nowrap; }
 
 .livepanel { margin-top: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-1); max-height: 224px; overflow: auto; }
@@ -117,7 +117,7 @@ button.gap-pill:hover { background: var(--emph-bg, rgba(255,160,0,.12)); }
 .page.active { color: var(--text); background: var(--surface-1); border-color: var(--accent); }
 .page.active .ic { color: var(--emph); }
 .page .count { margin-left: 2px; }
-.page .count.warn { color: var(--emph); }
+.page .count.warn { color: var(--warn); }
 .tabpanel { padding: var(--sp-4) var(--sp-5) var(--sp-6); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-content: start; }
 .tabpanel[hidden] { display: none; }
 
@@ -137,7 +137,7 @@ button.gap-pill:hover { background: var(--emph-bg, rgba(255,160,0,.12)); }
 /* The logo is dark artwork on transparency: it sits on a dark plate so it reads in both themes. */
 .logo-plate { background: none; border: 0; }
 .welcome-logo { padding: var(--sp-3); position: sticky; top: var(--sp-4); }
-.welcome-logo img { width: 100%; height: auto; display: block; filter: drop-shadow(0 6px 28px rgba(150,20,30,.35)); }
+.welcome-logo img { width: 100%; height: auto; display: block; filter: drop-shadow(0 6px 28px var(--glow)); }
 @media (max-width: 900px) { .welcome-cols { grid-template-columns: 1fr; } .welcome-logo { max-width: 300px; position: static; } }
 .steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: var(--sp-2); border-top: 1px solid var(--line); }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 28px 90px 1fr; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); align-items: baseline; }
@@ -152,7 +152,7 @@ button.gap-pill:hover { background: var(--emph-bg, rgba(255,160,0,.12)); }
 .sb-brand { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .sb-note { overflow: hidden; text-overflow: ellipsis; }
 .conn { display: inline-flex; align-items: center; gap: 5px; }
-.conn.bad { color: var(--emph); font-weight: 600; }
+.conn.bad { color: var(--bad); font-weight: 600; }
 
 /* ------------------------------------------------------------------- drawer */
 .drawer {

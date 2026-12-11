@@ -17,6 +17,10 @@
     forbidden: "refused (403)", server_error: "site error (5xx)", bot_check: "bot check", sign_in: "sign-in wall", dead_definition: "dead definition", retry_budget: "retry budget exhausted", other: "other error" };
   const BY_DESIGN = new Set(["bot_check", "sign_in", "forbidden"]); // the site refuses automated readers: not a failure, and never worked around
   const TRANSIENT = new Set(["timeout", "dns", "connection", "rate_limited", "server_error", "retry_budget"]);
+  // shared with the notification centre and the run timeline, so a cause reads the same everywhere
+  UI.CAUSE = CAUSE;
+  UI.BY_DESIGN = BY_DESIGN;
+  UI.causeOf = (f) => causeOf(f);
   function causeOf(f) {
     if (f.cause) return f.cause;
     const k = kindOf(f.error);

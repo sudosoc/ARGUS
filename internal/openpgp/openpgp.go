@@ -10,6 +10,7 @@ package openpgp
 import (
 	"bytes"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
@@ -21,11 +22,22 @@ import (
 
 // Key is the primary public key and its user IDs.
 type Key struct {
-	Fingerprint string // upper-case hex, v4 keys only
+	Fingerprint string // upper-case hex (SHA-1 for v4 keys, SHA-256 for v5 and v6 keys)
 	Algorithm   string // "RSA 3072", "Ed25519", …
 	Created     time.Time
 	UserIDs     []string
 	Version     int
+	// Notations are the human-readable notations of the key's own certifications of its user IDs (and of a direct-key
+	// signature), as stated by the key holder: the newest self-certification of each user ID that is not revoked.
+	// Keyoxide identity claims are stored this way (see Proofs).
+	Notations []Notation
+}
+
+// Notation is one name=value notation from the hashed area of a self-signature.
+type Notation struct {
+	Name   string
+	Value  string
+	UserID string // the user ID the certification is about ("" for a direct-key signature)
 }
 
 // Identity is a parsed user ID.
@@ -72,7 +84,9 @@ var algoNames = map[byte]string{1: "RSA", 2: "RSA", 3: "RSA", 16: "ElGamal", 17:
 func Parse(data []byte) (*Key, error) {
 	k := &Key{}
 	r := data
-	seenKey := false
+	seenKey, inSubkeys := false, false
+	sigs := &selfSigs{}
+	uid := -1 // index of the user ID the following signatures certify; -1 before any (direct-key signatures)
 	for len(r) > 0 {
 		tag, body, rest, err := nextPacket(r)
 		if err != nil {
@@ -89,12 +103,24 @@ func Parse(data []byte) (*Key, error) {
 				return nil, err
 			}
 		case 13: // user id
+			uid = -2 // a user ID past the limit: its signatures are not read
 			if seenKey && len(k.UserIDs) < 20 {
 				k.UserIDs = append(k.UserIDs, string(body))
+				if !inSubkeys {
+					uid = len(k.UserIDs) - 1
+				}
+			}
+		case 17: // user attribute (a photo): its certifications are not about a user ID
+			uid = -2
+		case 2: // signature
+			if seenKey && !inSubkeys && uid >= -1 {
+				sigs.add(uid, body)
 			}
 		case 14: // first subkey: user ids come before it for the primary key
+			inSubkeys = true
 		}
 	}
+	k.Notations = sigs.notations(k)
 	return finish(k)
 }
 
@@ -131,6 +157,15 @@ func parseKey(k *Key, body []byte) error {
 		if k.Algorithm == "" {
 			k.Algorithm = fmt.Sprintf("algorithm %d", body[5])
 		}
+		// RFC 9580 (v6) and the v5 draft: SHA-256 over a prefix octet, a four-octet length and the packet body.
+		prefix := byte(0x9B)
+		if body[0] == 5 {
+			prefix = 0x9A
+		}
+		h := sha256.New()
+		h.Write([]byte{prefix, byte(len(body) >> 24), byte(len(body) >> 16), byte(len(body) >> 8), byte(len(body))})
+		h.Write(body)
+		k.Fingerprint = strings.ToUpper(hex.EncodeToString(h.Sum(nil)))
 	default:
 		return fmt.Errorf("unsupported key version %d", body[0])
 	}

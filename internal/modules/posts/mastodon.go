@@ -49,7 +49,43 @@ type mStatus struct {
 	} `json:"tags"`
 }
 
+// mastodon copies a Mastodon account's public posts (items, profile address, note).
 func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Post, string, string) {
+	r := fediverse(ctx, c, handle)
+	return r.Items, r.URL, r.Note
+}
+
+// fediverse copies the public posts of a fediverse account: through the Mastodon API, which Mastodon and the servers compatible
+// with it answer, and for a typed name@server that does not answer it, through the account's ActivityPub outbox
+// (activitypub.go), which Pixelfed, PeerTube, Misskey and others publish too.
+func fediverse(ctx context.Context, c *httpx.Client, handle string) result {
+	items, profile, note, fallback := mastodonAPI(ctx, c, handle)
+	if !fallback {
+		return result{Items: items, URL: profile, Note: note}
+	}
+	name, host, _ := strings.Cut(handle, "@")
+	ap := activityPub(ctx, c, &spacer{}, name, strings.ToLower(host))
+	switch {
+	case ap.signed != 0 && len(ap.items) == 0:
+		// "no account with this name" from the API is not the last word: the account may exist behind the signed requests
+		why := strings.Replace(note, "no account with this name", "no account found through the Mastodon API", 1)
+		return result{URL: ap.profile, Note: why + "; its ActivityPub outbox answers only requests signed by another server (HTTP " + itoa(ap.signed) + "), which ARGUS does not make: not collected"}
+	case !ap.found:
+		return result{Items: items, URL: profile, Note: note}
+	}
+	r := result{Items: ap.items, URL: ap.profile, Note: ap.note, Platform: ap.platform}
+	if r.Note == "" && len(ap.items) > 0 {
+		r.Note = "read from the account's public ActivityPub outbox (" + itoa(len(ap.items)) + " items, the newest pages only)"
+		if ap.signed != 0 {
+			r.Note += "; the server stopped answering unsigned requests (HTTP " + itoa(ap.signed) + "): partial"
+		}
+	}
+	return r
+}
+
+// mastodonAPI reads the account through the Mastodon API. fallback is true when a typed name@server did not answer it in a way
+// that the ActivityPub outbox may still answer (no such account through the API, an API closed to visitors, not JSON).
+func mastodonAPI(ctx context.Context, c *httpx.Client, handle string) (items []models.Post, profile, note string, fallback bool) {
 	name, host := handle, ""
 	if i := strings.Index(handle, "@"); i > 0 {
 		name, host = handle[:i], strings.ToLower(handle[i+1:])
@@ -57,7 +93,7 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 	hosts := mastodonHosts
 	if host != "" {
 		if !strings.Contains(host, ".") || media.CheckURL(ctx, "https://"+host) != nil {
-			return nil, "", "that instance name could not be used"
+			return nil, "", "that instance name could not be used", false
 		}
 		hosts = []string{host}
 	}
@@ -66,7 +102,7 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 	var lastCode int
 	for _, h := range hosts {
 		if !sp.wait(ctx) {
-			return nil, "", ""
+			return nil, "", "", false
 		}
 		var acct struct {
 			ID      string `json:"id"`
@@ -74,15 +110,15 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 			Noindex bool   `json:"noindex"`
 		}
 		status, ok := util.GetJSONStatus(ctx, c, mastodonBase(h)+"/api/v1/accounts/lookup?acct="+url.QueryEscape(name), &acct)
-		if status == 429 || status == 403 {
-			return nil, "", h + " refused the request (HTTP " + itoa(status) + "): not collected"
+		if status == 429 || (status == 403 && host == "") {
+			return nil, "", h + " refused the request (HTTP " + itoa(status) + "): not collected", false
 		}
 		if !ok || acct.ID == "" {
 			lastHost, lastCode = h, status
 			continue
 		}
 		if acct.Noindex {
-			return nil, acct.URL, "the account asked not to be indexed (noindex): not collected"
+			return nil, acct.URL, "the account asked not to be indexed (noindex): not collected", false
 		}
 		var out []models.Post
 		seen := map[string]bool{}
@@ -99,7 +135,7 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 			code, ok := util.GetJSONStatus(ctx, c, u, &st)
 			if !ok {
 				if code == 429 || code == 403 || code == 401 {
-					return out, acct.URL, h + " stopped showing the account's posts without signing in (HTTP " + itoa(code) + "); partial"
+					return out, acct.URL, h + " stopped showing the account's posts without signing in (HTTP " + itoa(code) + "); partial", false
 				}
 				break
 			}
@@ -123,7 +159,7 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 				break
 			}
 		}
-		return out, acct.URL, ""
+		return out, acct.URL, "", false
 	}
 	if len(hosts) == 1 {
 		why := "no account with this name"
@@ -135,9 +171,9 @@ func mastodon(ctx context.Context, c *httpx.Client, handle string) ([]models.Pos
 		case lastCode != 404:
 			why = "the server answered HTTP " + itoa(lastCode)
 		}
-		return nil, "", lastHost + ": " + why + " (Mastodon names are written name@server)"
+		return nil, "", lastHost + ": " + why + " (Mastodon names are written name@server)", host != "" && lastCode != 429
 	}
-	return nil, "", "no account with this name on the largest Mastodon servers (name@server finds one elsewhere)"
+	return nil, "", "no account with this name on the largest Mastodon servers (name@server finds one elsewhere)", false
 }
 
 func mastodonPost(s mStatus, handle string) models.Post {

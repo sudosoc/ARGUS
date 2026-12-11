@@ -76,6 +76,42 @@ type ModuleRun struct {
 	Found      int    `json:"found"`
 	Errors     int    `json:"errors"`
 	Error      string `json:"error,omitempty"`
+	// Early counts the reads of an enricher that started while the first pass was still running (early enrichment).
+	Early int `json:"early,omitempty"`
+	// StartedAt is when the collector started, so a run can be drawn on a time axis (cases saved before it was recorded leave it empty).
+	StartedAt time.Time `json:"started_at,omitzero"`
+	// Sites lists, for a collector that checks many sites one by one (social), when each check started and how it ended. It is
+	// measured while checking, so it costs no extra request; it is empty for every other collector.
+	Sites []SiteTime `json:"sites,omitempty"`
+}
+
+// SiteTime is one site check of a collector: when it started, how long it took and how it ended. The keys are short because a
+// username scan has thousands of them.
+type SiteTime struct {
+	Site    string `json:"s"`           // the site's name
+	User    string `json:"u,omitempty"` // the username asked for, when the collector checked more than one
+	StartMS int64  `json:"t"`           // milliseconds after the collector's StartedAt
+	MS      int64  `json:"d"`           // how long the check took, in milliseconds
+	Outcome string `json:"o"`           // ok | slow | blocked | error | timeout
+	Hit     bool   `json:"h,omitempty"` // the account was found
+	Retry   bool   `json:"r,omitempty"` // a check of the second pass (a transient failure asked again)
+}
+
+// Outcomes of a timed site check.
+const (
+	OutcomeOK      = "ok"
+	OutcomeSlow    = "slow"
+	OutcomeBlocked = "blocked"
+	OutcomeError   = "error"
+	OutcomeTimeout = "timeout"
+)
+
+// Phase is one stage of a run on the time axis: the first pass, a round of following leads, the enrichers, the analysis.
+type Phase struct {
+	Name  string    `json:"name"`            // first pass | round | enrich | analysis
+	Round int       `json:"round,omitempty"` // for a round: its number (1, 2…)
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
 }
 
 // Report is the complete result of one engine run.
@@ -121,6 +157,7 @@ type Report struct {
 	Wrapped      *WrappedSummary   `json:"wrapped,omitempty"`    // how many username hits reported by outside tools ARGUS checked itself
 	Inferences   []Inference       `json:"inferences,omitempty"` // conclusions drawn from the evidence, each with its evidence ids and confidence
 	Discovery    *Discovery        `json:"discovery,omitempty"`  // the log of the automatic discovery rounds: what was followed, held back, and why the run stopped
+	Phases       []Phase           `json:"phases,omitempty"`     // when each stage of the run started and ended (the run timeline)
 }
 
 // Discovery is the complete record of the automatic following of leads. Every decision is a step with its reason, so the way from
@@ -142,17 +179,18 @@ type Discovery struct {
 
 // DiscoveryStep is one decision of the discovery engine.
 type DiscoveryStep struct {
-	Round    int      `json:"round"`
-	Action   string   `json:"action"`          // followed | held | skipped | stopped | retracted (followed early, then kept apart)
-	Early    bool     `json:"early,omitempty"` // decided while the first pass still ran
-	Type     string   `json:"type,omitempty"`  // entity type
-	Value    string   `json:"value,omitempty"`
-	Source   string   `json:"source,omitempty"` // where the lead came from
-	Trust    string   `json:"trust,omitempty"`  // confirmed (a strong identifier) | lead (plausible, not confirmed)
-	Reason   string   `json:"reason"`
-	Findings int      `json:"findings,omitempty"` // results this step produced (followed steps)
-	Entities int      `json:"entities,omitempty"` // entities this step added that were not known before
-	Context  []string `json:"context,omitempty"`  // for a name followed as a lead: what was sent along to tell people of that name apart
+	Round    int       `json:"round"`
+	Action   string    `json:"action"`          // followed | held | skipped | stopped | retracted (followed early, then kept apart) | enriched (accounts read early)
+	Early    bool      `json:"early,omitempty"` // decided while the first pass still ran
+	Type     string    `json:"type,omitempty"`  // entity type
+	Value    string    `json:"value,omitempty"`
+	Source   string    `json:"source,omitempty"` // where the lead came from
+	Trust    string    `json:"trust,omitempty"`  // confirmed (a strong identifier) | lead (plausible, not confirmed)
+	Reason   string    `json:"reason"`
+	Findings int       `json:"findings,omitempty"` // results this step produced (followed steps)
+	Entities int       `json:"entities,omitempty"` // entities this step added that were not known before
+	Context  []string  `json:"context,omitempty"`  // for a name followed as a lead: what was sent along to tell people of that name apart
+	At       time.Time `json:"at,omitzero"`        // when the step was taken (for a followed lead: when its collectors started)
 }
 
 // Inference is a conclusion the engine draws from what the run collected, with the evidence behind it. It is a reading of the
