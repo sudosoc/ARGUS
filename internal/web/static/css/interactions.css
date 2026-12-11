@@ -79,3 +79,12 @@
   .lb, .emenu, .tour, .vt-note { display: none !important; }
   .ctable.vt td { white-space: normal; overflow: visible; }
 }
+/* picture viewer: the side panel, in sections (lightbox.js caption) */
+.lb-about { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lb-sec { border-top: 1px solid var(--line); padding-top: var(--sp-2); }
+.lb-sec:first-child { border-top: 0; padding-top: 0; }
+.lb-h { display: flex; align-items: center; gap: 6px; margin: 0 0 var(--sp-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+.lb-h .ic { width: 13px; height: 13px; }
+.lb-sec .lb-facts { margin-bottom: 0; }
+.lb-ocr { margin: 0; white-space: pre-line; font-size: var(--fs-sm); color: var(--text-2); overflow-wrap: anywhere; }
+.lb-info .linkish { font-weight: 600; }

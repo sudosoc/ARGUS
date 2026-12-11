@@ -2974,7 +2974,22 @@
   "the request could not be read": "تعذّرت قراءة الطلب",
   "the request is not valid JSON": "الطلب ليس JSON صالحًا",
   "the password must be a JSON string": "يجب أن تكون كلمة المرور نصًا بصيغة JSON",
-  "could not prepare the password helper for sudo, so nothing was updated": "تعذّر تجهيز مساعد كلمة المرور لـ sudo، لذا لم يُحدَّث شيء"
+  "could not prepare the password helper for sudo, so nothing was updated": "تعذّر تجهيز مساعد كلمة المرور لـ sudo، لذا لم يُحدَّث شيء",
+"Where it was found": "أين وُجدت",
+"Used by": "يستخدمها",
+"Open this person": "افتح هذا الشخص",
+"Picture address": "عنوان الصورة",
+"group {}: used by more than one source": "المجموعة {}: تستخدمها أكثر من جهة",
+"The file": "الملف",
+"Reading": "جارٍ القراءة",
+"Reading what the file says…": "جارٍ قراءة بيانات الملف…",
+"Camera, time and place": "الكاميرا والوقت والمكان",
+"Other details in the file": "تفاصيل أخرى في الملف",
+"The file could not be read just now: {}": "تعذّرت قراءة الملف الآن: {}",
+"No camera, time or place is in this file. Most sites strip them when a picture is uploaded, so this usually means removed by the site, not that none existed.": "لا يحمل هذا الملف كاميرا أو وقتًا أو مكانًا. معظم المواقع تحذفها عند رفع الصورة، فهذا يعني غالبًا أن الموقع حذفها، لا أنها لم تكن موجودة.",
+"Notes and more": "الملاحظات والمزيد",
+"Your notes, reverse image search and the map, in the side drawer": "ملاحظاتك والبحث العكسي عن الصورة والخريطة، في اللوحة الجانبية",
+"Show or hide what is known about this picture (i)": "أظهر أو أخفِ ما هو معروف عن هذه الصورة (i)"
 };
   // Short labels on chips (the type of an input or of a value).
   UI.AR_K = { name: "الاسم", user: "المستخدم", alias: "اللقب", email: "البريد", phone: "الهاتف", domain: "الدومين", ip: "IP", asn: "ASN", wallet: "المحفظة", company: "الشركة", place: "المكان", coords: "الإحداثيات", period: "الفترة", files: "الملفات", matches: "يطابق", username: "المستخدم", location: "الموقع", url: "الرابط", organisation: "المؤسسة", image: "الصورة" };

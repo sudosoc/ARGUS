@@ -398,3 +398,44 @@ func TestCapabilitiesShowKeyStateNeverTheKey(t *testing.T) {
 		t.Errorf("keyed services listed: %d", n)
 	}
 }
+
+func TestImageInfoDescribesOnlyDiscoveredPictures(t *testing.T) {
+	media.AllowPrivateHostsForTests(true)
+	defer media.AllowPrivateHostsForTests(false)
+
+	pic := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		img := image.NewRGBA(image.Rect(0, 0, 20, 10))
+		for i := range img.Pix {
+			img.Pix[i] = uint8(i * 7)
+		}
+		_ = png.Encode(w, img)
+	}))
+	defer pic.Close()
+
+	ts, srv := newTestServerWith(t)
+	target := pic.URL + "/info.png"
+	if r := do(t, "GET", ts.URL+"/api/img/info?u="+url.QueryEscape(target), "", authed()); r.StatusCode != 403 {
+		t.Fatalf("undiscovered image: %d", r.StatusCode)
+	}
+	if r := do(t, "GET", ts.URL+"/api/img/info?u="+url.QueryEscape(target), "", nil); r.StatusCode != 401 {
+		t.Fatalf("unauthenticated: %d", r.StatusCode)
+	}
+	srv.mgr.addImage(target)
+	r := do(t, "GET", ts.URL+"/api/img/info?u="+url.QueryEscape(target), "", authed())
+	var p struct {
+		URL         string `json:"url"`
+		ContentType string `json:"content_type"`
+		Width       int    `json:"width"`
+		Height      int    `json:"height"`
+		Bytes       int    `json:"bytes"`
+		SHA256      string `json:"sha256"`
+		DHash       string `json:"dhash"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil || r.StatusCode != 200 {
+		t.Fatalf("info: %d %v", r.StatusCode, err)
+	}
+	if p.URL != target || p.ContentType != "image/png" || p.Width != 20 || p.Height != 10 || p.Bytes == 0 || len(p.SHA256) != 64 || p.DHash == "" {
+		t.Fatalf("unexpected info: %+v", p)
+	}
+}
