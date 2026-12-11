@@ -70,6 +70,20 @@
         K.hint("Give more to narrow it down (a full name plus a place or an e-mail domain), or open the candidates."), link("See candidates", "identity", "profile")));
     }
 
+    // ---- the case at a glance: every page with what it holds, one click away
+    if (UI.pageInfo) {
+      const grid = el("div", { class: "pm-grid" });
+      for (const p of UI.pageInfo(M).filter((x) => x.id !== "pg-summary")) {
+        const b = el("button", { type: "button", class: "pm-tile" + (!p.full ? " muted" : ""), title: p.title || p.label },
+          el("span", { class: "pm-ic" }, UI.icon(p.icon)),
+          el("span", { class: "pm-l" }, el("span", { text: p.label }), el("small", { class: "muted pm-sub", text: UI.fmt("{} of {} sections", p.full, p.total) })),
+          p.count ? el("span", { class: "pm-n num" + (p.warn ? " warn" : ""), text: UI.n(p.count) }) : null);
+        b.addEventListener("click", () => UI.go(p.id));
+        grid.append(b);
+      }
+      page.append(K.panel("The case at a glance", "layers", grid));
+    }
+
     // ---- everyone the resolver found
     const people = (M.ids || []).filter((i) => i !== best);
     if (people.length) {
