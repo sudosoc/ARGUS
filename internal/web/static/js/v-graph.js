@@ -38,7 +38,7 @@
   let T = {}; // design tokens resolved for canvas drawing
 
   const collectorOf = (n) => (n.source || "input").split(/[:/]/)[0].trim() || "input";
-  const grays = () => [T.text, T.text2, T.text3, T.text4];
+  const grays = () => [T.node1, T.node2, T.node3, T.node4];
   const levelOf = (n) => {
     if (shadeBy === "collector" && n.type !== "subject") { let h = 0; for (const ch of collectorOf(n)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 4; }
     return glyph(n.type)[1];
@@ -46,8 +46,9 @@
   const key = (type, value) => type + ":" + String(value).toLowerCase();
 
   function readTokens() {
-    T = { text: UI.token("--text"), text2: UI.token("--text-2"), text3: UI.token("--text-3"), text4: UI.token("--text-4"), line: UI.token("--line-strong"),
-      accent: UI.token("--accent"), strong: UI.token("--emph-strong"), emph: UI.token("--emph"), bg: UI.token("--surface-1") };
+    T = { text: UI.token("--text"), text2: UI.token("--text-2"), text3: UI.token("--text-3"), text4: UI.token("--text-4"), line: UI.token("--graph-edge"),
+      accent: UI.token("--graph-subject"), strong: UI.token("--graph-mark"), emph: UI.token("--emph"), bg: UI.token("--graph-bg"),
+      node1: UI.token("--graph-node-1"), node2: UI.token("--graph-node-2"), node3: UI.token("--graph-node-3"), node4: UI.token("--graph-node-4") };
   }
 
   // ------------------------------------------------------------------ model

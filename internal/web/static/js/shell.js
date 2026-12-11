@@ -13,6 +13,7 @@
   function applyTheme(t) {
     root.setAttribute("data-theme", t);
     UI.store.set("theme", t);
+    if (UI.applyThemeSlot) UI.applyThemeSlot(t); // the theme chosen for this mode in Settings > Appearance
     const b = $("themeBtn");
     b.replaceChildren(UI.icon(t === "dark" ? "moon" : "sun"));
     b.title = `Theme: ${t} (t). Switch to ${t === "dark" ? "light" : "dark"}`;
@@ -191,7 +192,8 @@
     add("Saved cases", "folder", () => UI.showCases(), "", "Commands", "open compare history");
     add("Source status", "pulse", () => UI.showHealth(), "", "Commands", "health reachable services");
     add("Capabilities", "list", () => UI.showCapabilities(), "", "Commands", "collectors needs returns cost tools keys");
-    add("Settings", "key", () => UI.showSettings(), "", "Commands", "language arabic english keys model openai claude gemini local api");
+    add("Settings", "sliders", () => UI.showSettings(), "", "Commands", "language arabic english keys model openai claude gemini local api theme appearance update");
+    if (UI.settingsCommands) UI.settingsCommands(add);
     add("Toggle case panel", "panel", () => UI.showPanel(!UI.panelOpen()), "[", "Commands", "sidebar left");
     add("Switch theme (dark / light)", "moon", () => UI.toggleTheme(), "t", "Commands", "dark light colour");
     add("Switch density (compact / comfortable)", "rows", () => UI.toggleDensity(), "d", "Commands", "rows spacing");
@@ -391,7 +393,7 @@
   const { $, el } = UI;
   const ws = $("workspace");
   if (!ws) return;
-  const reduce = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduce = () => (UI.reducedMotion ? UI.reducedMotion() : window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   UI.scrollTop = () => { const h = $("subhost"); [ws, h, document.scrollingElement].forEach((x) => x && x.scrollTo && x.scrollTo({ top: 0, behavior: reduce() ? "auto" : "smooth" })); ws.focus({ preventScroll: true }); };
   const b = UI.btn("Top", { icon: "chevron", cls: "to-top", title: "Back to the top (Home)" });
   b.hidden = true;

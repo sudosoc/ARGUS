@@ -24,8 +24,22 @@
   setInterval(UI.refreshHistory, 4000);
   const tab = UI.session.get("tab");
   if (tab && UI.TABS.some((t) => t.id === tab)) UI.tab = tab;
-  const last = UI.session.get("last");
+  // What opens on start (Settings > General): the case open last time, the new-investigation form, or the saved cases.
+  const start = UI.prefs ? UI.prefs.get("start") : "last";
+  const settingsLink = /^#settings(\/|$)/.test(location.hash || "");
+  const last = UI.session.get("last") || (start === "last" && !settingsLink ? UI.store.get("last_case", "") : "");
+  let opened = false;
   if (last) {
-    try { await UI.api("/api/scans/" + last); UI.openScan(last); } catch (e) { /* the server was restarted: that scan no longer exists */ }
+    try { await UI.api("/api/scans/" + last); UI.openScan(last); opened = true; } catch (e) { /* the server was restarted: that scan no longer exists */ }
   }
+  // After a restart the scan is gone, but a finished one was saved as a case: open that instead.
+  const file = !opened && start === "last" && !settingsLink && !UI.session.get("started") ? UI.store.get("last_case_file", "") : "";
+  if (file && /^[0-9_a-f]+$/.test(file)) {
+    try { const r = await UI.api("/api/cases/" + file + "/open", { method: "POST" }); UI.openScan(r.id); opened = true; } catch (e) { /* the case was deleted */ }
+  }
+  if (!opened && !settingsLink && !UI.session.get("started")) {
+    if (start === "new") { UI.showPanel(true); UI.panelTab("new"); const f = $("f_full_name"); if (f) f.focus(); }
+    else if (start === "cases" && UI.showCases) UI.showCases();
+  }
+  UI.session.set("started", "1"); // a reload of this tab keeps where the person was instead of starting over
 })();

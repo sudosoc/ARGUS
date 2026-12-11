@@ -18,7 +18,7 @@
     { at: ["#tabs"], title: "Result pages", text: "Results are grouped into pages, and each page lists its sections beside them. Keys 1 to 5 jump between the pages." },
     { at: ["#subhost", "#workspace"], title: "Results", text: "Click a row, a chip or a picture to see all of its evidence. Right-click a value (or press Shift+F10) for quick actions: copy it, search for it, or start a new investigation from it." },
     { at: ["#casesBtn"], title: "Saved cases", text: "Finished investigations are kept on this machine. Re-open one, search across all of them, or compare two." },
-    { at: ["#settingsBtn"], title: "Settings", text: "Language (English or Arabic), API keys and the model used for written summaries." },
+    { at: ["#settingsBtn"], title: "Settings", text: "Language, start-up and date choices, themes and colours for dark and light mode, API keys, the model used for written summaries, and updates." },
     { at: ["#helpBtn"], title: "Help", text: "Every keyboard shortcut is listed here, and you can replay this tour from there or from the command palette." },
   ];
 

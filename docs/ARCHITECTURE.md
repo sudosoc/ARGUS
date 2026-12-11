@@ -90,6 +90,7 @@ Two modules wrap other programs. `syswrap` runs external tools (`maigret`, `sher
 - **Cases.** A finished scan is saved as `<started>_<random>.json` under the user's config directory (`~/.config/argus/cases`, or `ARGUS_CASES`), mode 0600. `GET /api/cases` lists them; `GET /api/cases/{id}` returns a report; `POST /api/cases/{id}/open` re-opens one.
 - **Uploads.** `POST /api/uploads` reads the file body, analyses it locally (`internal/files`) and returns the analysis; a scan then refers to the upload by id.
 - **Settings.** `GET/PUT /api/settings…` reads and writes the encrypted settings; keys are never returned.
+- **About and updates.** `GET /api/about` reports the version, build and where data is kept. `POST /api/update/check` runs `update.sh --check` in the source checkout recorded at install time; `POST /api/update` runs `update.sh --fast` there and `GET /api/update/events` streams its output (Server-Sent Events). Both writes pass the same token, host and CSRF checks as every other write, refuse while a scan or another update runs, and are disabled with a reason when no checkout or `update.sh` is recorded. The server does not restart itself; the page shows the command to run.
 - **Image proxy.** `GET /api/img` serves only pictures a scan discovered (or you uploaded), fetched by the server, so the browser never contacts a third-party host.
 
 ## The front end
@@ -102,7 +103,8 @@ Plain JavaScript and CSS under `internal/web/static`, no framework and no build 
 - `kit.js`: building blocks (panels, tables, KPI strips, finding lists).
 - `nav.js`: the two-level navigation. A main view is registered with `UI.defineTab({id, label, sections:[…]})`; a section is either a legacy full-page view or a `render(page, M)` function.
 - `sec-*.js`: one file per main view. `v-*.js`: the original full-page views (identity, graph, photos…).
-- `i18n.js`, `i18n-ar.js`: the language layer (below). `settings.js`, `uploads.js`: the settings drawer and file inputs.
+- `i18n.js`, `i18n-ar.js`: the language layer (below). `uploads.js`: file inputs.
+- `settings.js`: the Settings page (sections registered with `UI.settingsSection`, a search box, its own hash `#settings/<section>`). `prefs.js`: browser preferences (`argus_prefs`) and the notification preferences (`argus_notify_prefs`, `UI.notifyPrefs()`). `settings-appearance.js`: the theme editor; templates in `static/themes.json`, the dark and light slots in `argus_themes_v1`, applied before first paint by `theme.js`. `settings-about.js`: version and the update panel. Styles: `css/settings.css`.
 - `entmenu.js`: the menu of a value. A renderer marks the element that shows a value with `UI.tagEntity(node, type, value)` (or `K.table`'s `entity(row)` option); right-click, a long press or `Shift+F10` opens actions fitted to the kind of value, each one an action the interface already has.
 - `lightbox.js`: `UI.viewPhoto(p, siblings)`, the full-screen picture viewer (zoom, pan, previous/next, what the case knows about the picture). `UI.showPhoto` in `detail.js` stays the drawer view.
 - `vlist.js`: `UI.windowRows` draws only the visible rows of a table above `UI.BIG` (300) rows, with spacer rows keeping the scroll height; `UI.inSlices` draws a long list over a few frames. Both draw everything before printing. Smaller tables never use them.

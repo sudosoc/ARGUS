@@ -358,6 +358,7 @@
     ul.replaceChildren();
     if (list.length === 0) ul.append(el("li", { class: "empty-line", text: "Nothing run in this session yet." }));
     for (const s of list) {
+      if (s.case && UI.S && UI.S.id === s.id) UI.store.set("last_case_file", s.case); // reopened on start after a restart
       const label = UI.targetLabel(s.target) || s.id;
       ul.append(caseItem(label, `${s.state} · ${UI.n(s.hits)} findings`, s.state, UI.S && UI.S.id === s.id, () => { UI.openScan(s.id); if (window.innerWidth < 1100) UI.showPanel(false); }));
     }

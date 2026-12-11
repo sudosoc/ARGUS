@@ -106,13 +106,13 @@
   };
 
   /**
-   * Table. cols: [{label, get(row) -> string|Node, cell(row) -> Node (optional display, get stays the text used to sort, filter and copy), cls, sort(row), sortable:false}]. Rows paginate by 100.
+   * Table. cols: [{label, get(row) -> string|Node, cell(row) -> Node (optional display, get stays the text used to sort, filter and copy), cls, sort(row), sortable:false}]. Rows paginate by 100 (or the number chosen in Settings).
    * onRow(row) makes rows clickable. Headers sort (the choice is remembered per table), a filter box and
    * copy-as-CSV / Markdown buttons appear above tables with more than a couple of rows.
    * name: stable id for the remembered sort; defaults to the column labels. entity(row) -> {type, value} marks the row as that
    * value for the right-click menu. Above UI.BIG rows only the rows in view are drawn (vlist.js) instead of "Show more" pages.
    */
-  K.table = (cols, rows, { onRow, page = 100, empty = "Nothing to show.", cls = "", name, tools = true, entity } = {}) => {
+  K.table = (cols, rows, { onRow, page = UI.rowsPerPage ? UI.rowsPerPage(100) : 100, empty = "Nothing to show.", cls = "", name, tools = true, entity } = {}) => {
     if (!rows.length) return el("p", { class: "empty-line", text: empty });
     const skey = "argus_tsort:" + (name || cols.map((c) => c.label).join("|"));
     let shown = page, needle = "", sortCol = -1, dir = 1;
@@ -231,7 +231,7 @@
   };
 
   /** Panel with a paginated list of findings. Long lists get a filter box with highlighted matches and a result count. */
-  K.findings = (title, icon, list, { empty = "No findings in this group.", page = 50, showModule = true, sub } = {}) => {
+  K.findings = (title, icon, list, { empty = "No findings in this group.", page = UI.rowsPerPage ? UI.rowsPerPage(50) : 50, showModule = true, sub } = {}) => {
     const p = K.panel(title, icon, K.opts({ count: list.length, sub }));
     if (!list.length) { p.append(el("p", { class: "empty-line", text: empty })); return p; }
     const box = el("div", { class: "flist" });

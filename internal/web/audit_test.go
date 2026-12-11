@@ -218,3 +218,23 @@ func TestOnlyOneSelfTestAtATime(t *testing.T) {
 		t.Errorf("after the first finished: %d", r.StatusCode)
 	}
 }
+
+// A finished scan names its saved case, so the page can reopen the case after the server restarts (Settings > General > On start).
+func TestScanSummaryNamesItsSavedCase(t *testing.T) {
+	ts, srv := newTestServerWith(t)
+	srv.cases.dir = t.TempDir()
+	rep := &models.Report{Target: models.Target{Username: "x"}, StartedAt: time.Now().UTC()}
+	id := srv.cases.save(rep)
+	sc := srv.mgr.restore(rep, id)
+	r := do(t, "GET", ts.URL+"/api/scans/"+sc.ID, "", authed())
+	defer r.Body.Close()
+	var got Summary
+	if err := json.NewDecoder(r.Body).Decode(&got); err != nil || got.Case != id {
+		t.Fatalf("summary case = %q (%v), want %q", got.Case, err, id)
+	}
+	r2 := do(t, "POST", ts.URL+"/api/cases/"+got.Case+"/open", "", authed())
+	r2.Body.Close()
+	if r2.StatusCode != 200 {
+		t.Fatalf("reopen by case: %d", r2.StatusCode)
+	}
+}

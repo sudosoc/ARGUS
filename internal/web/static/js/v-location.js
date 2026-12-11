@@ -60,7 +60,7 @@
 
   function drawMap(canvas, geo) {
     const { g, W, H } = sizeCanvas(canvas, 0.5);
-    const line = UI.token("--line"), well = UI.token("--well"), strong = UI.token("--emph-strong"), text = UI.token("--text"), land = UI.token("--surface-3");
+    const line = UI.token("--line"), well = UI.token("--map-sea"), strong = UI.token("--emph-strong"), text = UI.token("--text"), land = UI.token("--map-land");
     const X = (lon) => ((lon + 180) / 360) * W, Y = (lat) => ((90 - lat) / 180) * H;
     g.fillStyle = well; g.fillRect(0, 0, W, H);
     g.strokeStyle = line; g.lineWidth = 0.5;

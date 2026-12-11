@@ -7,6 +7,10 @@
  * is carried by luminance steps, red intensity, shape, weight and words, never
  * by an extra hue. Components use the semantic tokens at the bottom of each
  * block; the raw palette is only defined here.
+ *
+ * Settings > Appearance can replace every semantic colour token (other
+ * templates may use more hues, for instance for status words). Its list of
+ * tokens is THEME_VARS in js/theme.js; the templates are in /themes.json.
  */
 :root {
   /* ---- raw palette ---- */
@@ -50,6 +54,28 @@
   --focus: var(--red-light);
   --shadow: 0 10px 30px rgba(0, 0, 0, .55);
   --scrim: rgba(5, 5, 6, .7);
+  --glow: rgba(160, 20, 30, .35); /* soft halo around the emblem and logo */
+
+  /* ---- derived semantic tokens: they follow the ones above unless a theme sets them (Settings > Appearance) ---- */
+  --ok: var(--text);             /* status words: success, warning, error, information */
+  --warn: var(--emph);
+  --bad: var(--emph);
+  --info: var(--text-3);
+  --chart-bar: var(--text-2);    /* bars and dots of charts */
+  --chart-mark: var(--emph-strong); /* progress fills and highlighted marks */
+  --chart-hi: var(--text);       /* confidence meters: high, medium, low */
+  --chart-mid: var(--text-3);
+  --chart-lo: var(--text-4);
+  --graph-bg: var(--surface-1);  /* relationship graph canvas */
+  --graph-edge: var(--line-strong);
+  --graph-subject: var(--accent);
+  --graph-mark: var(--emph-strong);
+  --graph-node-1: var(--text);   /* node shades, strongest to faintest */
+  --graph-node-2: var(--text-2);
+  --graph-node-3: var(--text-3);
+  --graph-node-4: var(--text-4);
+  --map-land: var(--surface-3);  /* drawn world map */
+  --map-sea: var(--well);
 
   /* ---- scales ---- */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;

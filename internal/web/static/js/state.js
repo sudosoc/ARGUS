@@ -44,6 +44,8 @@
     UI.clearBanner("stream");
     const S = (UI.S = UI.newState(id));
     UI.session.set("last", id);
+    UI.store.set("last_case", id); // Settings > General > On start: "the case open last time"
+    try { localStorage.removeItem("argus_last_case_file"); } catch (e) { /* ignore */ }
     UI.closeDrawer();
     $("empty").hidden = true;
     $("run").hidden = false;
@@ -57,6 +59,7 @@
     UI.paintRun();
 
     UI.api("/api/scans/" + id).then((s) => {
+      if (s.case) UI.store.set("last_case_file", s.case); // the saved case reopens it after the server restarts
       S.target = s.target;
       S.created = Date.parse(s.created) || S.created;
       renderTargetChips();
