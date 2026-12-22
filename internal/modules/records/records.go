@@ -44,6 +44,12 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	var jobs []func()
 	if len(strings.Fields(t.FullName)) >= 2 {
 		jobs = append(jobs, func() { edgar(ctx, d.HTTP, t.FullName, emit) })
+		if strings.Contains(os.Getenv("ARGUS_CONTACT"), "@") { // without a contact address edgar only reports that it was skipped, once
+			for _, v := range identity.SearchVariants(t.FullName, 2) {
+				v := v
+				jobs = append(jobs, func() { edgar(ctx, d.HTTP, v, emit) })
+			}
+		}
 	}
 	if t.Domain != "" {
 		jobs = append(jobs, func() { urlscan(ctx, d.HTTP, "page.domain:"+t.Domain, "domain "+t.Domain, emit) })
