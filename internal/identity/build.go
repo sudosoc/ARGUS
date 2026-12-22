@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sudosoc/argus/internal/models"
 )
@@ -103,7 +104,7 @@ func (l *accList) facts() []models.Fact {
 }
 
 func longer(a, b string) string {
-	if len(b) > len(a) {
+	if utf8.RuneCountInString(b) > utf8.RuneCountInString(a) { // letters, not bytes: an Arabic name is not longer than a Latin one for it
 		return b
 	}
 	return a

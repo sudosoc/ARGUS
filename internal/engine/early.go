@@ -80,7 +80,7 @@ func (f *earlyFollower) watch(_ string, running map[string]bool, soFar []models.
 	for k := range f.seen {
 		trial[k] = true
 	}
-	ps, _, _, _ := f.e.pivots(snap, trial, f.budget, f.e.pivotFilter(snap))
+	ps, _, _, _ := f.e.pivots(snap, trial, f.e.pivotFilter(snap))
 	idx := leadIndex(snap)
 	for _, p := range ps {
 		if f.budget <= 0 {
@@ -97,6 +97,9 @@ func (f *earlyFollower) watch(_ string, running map[string]bool, soFar []models.
 		allowed := p.modules
 		if len(f.e.cfg.Modules) > 0 {
 			allowed = intersect(p.modules, f.e.cfg.Modules)
+		}
+		if len(allowed) == 0 {
+			continue // its collector was not chosen: an empty list would mean "all of them", and the rounds offer the lead instead
 		}
 		pm, _, err := f.e.plan(p.target, allowed)
 		if err != nil || len(pm) == 0 {
@@ -174,6 +177,9 @@ func (f *earlyFollower) merge(rep *models.Report, disc *models.Discovery, seen m
 	}
 	var spans []span
 	for _, r := range f.runs {
+		if r.started.IsZero() {
+			continue // cancelled before it began: nothing was sent, so it is not logged as followed
+		}
 		from := len(rep.Findings)
 		mergeRun(rep, r.rep)
 		spans = append(spans, span{r, from})
@@ -183,9 +189,11 @@ func (f *earlyFollower) merge(rep *models.Report, disc *models.Discovery, seen m
 		typ, val, _ := strings.Cut(p.via, ":")
 		seen[typ+":"+strings.ToLower(val)] = true
 		disc.Early++
-		if !allow(models.Entity{Type: typ, Value: val}) {
+		refused := !allow(models.Entity{Type: typ, Value: val})
+		if refused && !(typ == models.EntDomain && handleDomain(val, f.t)) { // the rounds follow a domain named after the handle as a lead, whoever owns it
 			why := "followed during the first pass; the full results tie it to another candidate (several people plausibly match), so what it found is kept apart and not merged into the person"
 			quarantine(rep, sp.from, p.via, why, 0)
+			keepApart(rep, sp.from, p.via)
 			addOffer(rep, models.Offer{Type: typ, Value: val, Collector: strings.Join(p.modules, ", "), Source: p.source, Why: "several people plausibly match, or it belongs to another candidate"})
 			disc.Retracted++
 			disc.Held++
@@ -210,12 +218,17 @@ func (f *earlyFollower) merge(rep *models.Report, disc *models.Discovery, seen m
 				}
 			}
 		}
+		trust, reason := p.trust, p.why
+		if refused {
+			trust, reason = trustLead, handleDomainWhy
+			markLead(rep, sp.from, p.via, reason)
+		}
 		disc.Followed++
 		disc.NewEntity += fresh
-		disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: 0, Early: true, Action: "followed", Type: typ, Value: val, Source: p.source, Trust: p.trust,
-			Reason: "followed during the first pass: " + p.why, Findings: found, Entities: fresh, At: sp.r.started.UTC()})
+		disc.Steps = append(disc.Steps, models.DiscoveryStep{Round: 0, Early: true, Action: "followed", Type: typ, Value: val, Source: p.source, Trust: trust,
+			Reason: "followed during the first pass: " + reason, Findings: found, Entities: fresh, At: sp.r.started.UTC()})
 	}
-	return len(f.runs)
+	return len(spans)
 }
 
 // mergeRun appends what one runTarget collected into the case, in the same fields runTarget fills.
@@ -226,4 +239,18 @@ func mergeRun(dst, src *models.Report) {
 	dst.ToolRuns = append(dst.ToolRuns, src.ToolRuns...)
 	dst.PostSources = append(dst.PostSources, src.PostSources...)
 	dst.Evidence = append(dst.Evidence, src.Evidence...)
+}
+
+// keepApart marks what a retracted lead found so the resolver does not build or extend a person from it.
+func keepApart(rep *models.Report, from int, via string) {
+	for i := from; i < len(rep.Findings); i++ {
+		f := &rep.Findings[i]
+		if f.Via != via {
+			continue
+		}
+		if f.Details == nil {
+			f.Details = map[string]string{}
+		}
+		f.Details[models.DetailKeptApart] = "yes"
+	}
 }

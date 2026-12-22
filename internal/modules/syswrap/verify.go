@@ -118,7 +118,7 @@ func vetWrapped(ctx context.Context, hc *httpx.Client, in Inputs, fs []models.Fi
 			for k, v := range f.Details {
 				d[k] = v
 			}
-			kind := sensitive.SiteKind(f.Source, f.URL, d["tags"])
+			kind := sensitive.SiteKind(f.Source, hostOnly(f.URL), d["tags"])
 			if ok {
 				d[VerificationKey] = "verified by ARGUS: " + why
 			} else {
@@ -144,4 +144,12 @@ func vetWrapped(ctx context.Context, hc *httpx.Client, in Inputs, fs []models.Fi
 	}
 	wg.Wait()
 	return out
+}
+
+// hostOnly is the host of a URL: the typed handle inside the path must not decide what kind of site it is.
+func hostOnly(u string) string {
+	if p, err := url.Parse(u); err == nil && p.Host != "" {
+		return p.Host
+	}
+	return u
 }

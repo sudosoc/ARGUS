@@ -16,8 +16,14 @@ import (
 	"github.com/sudosoc/argus/internal/util"
 )
 
+// BaseURL is the RDAP bootstrap redirector (a variable so tests can point it at a local server).
+var BaseURL = "https://rdap.org"
+
 // Contact is a registrant / admin / tech / abuse entity.
 type Contact struct {
+	// Under is the role of the entity this contact was nested in ("registrar"
+	// for the registrar's own staff); empty for a top-level entity.
+	Under string
 	Roles []string
 	Name  string
 	Org   string
@@ -119,10 +125,12 @@ func get(ctx context.Context, c *httpx.Client, url string, out any) (int, error)
 func LookupDomain(ctx context.Context, c *httpx.Client, name string) (*Domain, error) {
 	labels := strings.Split(name, ".")
 	var lastStatus int
-	for i := 0; i < len(labels)-1 && i < 3; i++ {
+	// never ask for a public suffix itself ("co.uk", "or.jp"): that is the registry's record
+	suffix := PublicSuffixLen(labels)
+	for i := 0; i < len(labels)-suffix && i < 3; i++ {
 		q := strings.Join(labels[i:], ".")
 		var r rDomain
-		st, err := get(ctx, c, "https://rdap.org/domain/"+q, &r)
+		st, err := get(ctx, c, BaseURL+"/domain/"+q, &r)
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +170,7 @@ func LookupDomain(ctx context.Context, c *httpx.Client, name string) (*Domain, e
 // LookupIP fetches the registration record of the network containing ip.
 func LookupIP(ctx context.Context, c *httpx.Client, ip string) (*IPNet, error) {
 	var r rIP
-	st, err := get(ctx, c, "https://rdap.org/ip/"+ip, &r)
+	st, err := get(ctx, c, BaseURL+"/ip/"+ip, &r)
 	if err != nil {
 		return nil, err
 	}
@@ -233,9 +241,43 @@ func flatten(e rEntity) []Contact {
 		out = append(out, c)
 	}
 	for _, sub := range e.Entities {
-		out = append(out, flatten(sub)...)
+		for _, x := range flatten(sub) {
+			if x.Under == "" {
+				x.Under = strings.Join(e.Roles, "/")
+			}
+			out = append(out, x)
+		}
 	}
 	return out
+}
+
+// proxyMarks are fragments of names and addresses of privacy / proxy
+// registration services.
+var proxyMarks = []string{
+	"domainsbyproxy", "domains by proxy", "withheldforprivacy", "withheld for privacy", "whoisguard", "contactprivacy",
+	"contact privacy", "privacyprotect", "privacy protect", "whoisprivacy", "whois privacy", "identity-protect",
+	"identity protect", "by proxy", "privacy service", "proxy service", "private registration", "perfect privacy",
+	"privacyguardian", "domainprivacy", "domain privacy", "privateregistration", "registrant of record", "anonymize",
+	"whoisproxy", "redacted", "gdpr masked", "data protected",
+}
+
+// IsProxy reports whether a contact belongs to a privacy / proxy service, not
+// to the domain's owner.
+func IsProxy(c Contact) bool {
+	l := strings.ToLower(strings.Join([]string{c.Name, c.Org, c.Email}, " "))
+	for _, m := range proxyMarks {
+		if strings.Contains(l, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsRegistrarSide reports whether a contact is the registrar's or a
+// reseller's own (role, or nested inside one).
+func IsRegistrarSide(c Contact) bool {
+	l := strings.ToLower(strings.Join(c.Roles, "/") + "/" + c.Under)
+	return strings.Contains(l, "registrar") || strings.Contains(l, "reseller")
 }
 
 func redacted(v string) bool {
@@ -250,7 +292,7 @@ func redacted(v string) bool {
 func LookupASN(ctx context.Context, c *httpx.Client, asn string) (*IPNet, error) {
 	asn = strings.TrimPrefix(strings.ToUpper(strings.TrimSpace(asn)), "AS")
 	var r rIP
-	st, err := get(ctx, c, "https://rdap.org/autnum/"+asn, &r)
+	st, err := get(ctx, c, BaseURL+"/autnum/"+asn, &r)
 	if err != nil {
 		return nil, err
 	}

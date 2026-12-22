@@ -69,13 +69,28 @@ var platformOfWord = map[string]string{"ig": "instagram", "insta": "instagram", 
 	"snap": "snapchat", "snapchat": "snapchat", "telegram": "telegram", "tg": "telegram", "github": "github", "gh": "github", "youtube": "youtube", "yt": "youtube",
 	"fb": "facebook", "facebook": "facebook", "threads": "threads", "twitch": "twitch", "reddit": "reddit"}
 
+// plainURL finds addresses written as text (bios are not HTML): with a scheme, or bare on a well-known social site.
+var plainURL = regexp.MustCompile(`(?i)(?:https?://)?(?:www\.|m\.)?(?:instagram\.com|github\.com|gitlab\.com|twitter\.com|x\.com|tiktok\.com|youtube\.com|facebook\.com|t\.me|linkedin\.com|threads\.net|twitch\.tv|reddit\.com|bsky\.app|snapchat\.com)/[^\s<>"'),;|]+|https?://[^\s<>"'),;|]+`)
+
 // ClaimedFromText returns the accounts a bio names, by address or by "ig: name".
 func ClaimedFromText(bio string) []models.Claimed {
 	var out []models.Claimed
-	for _, p := range extract.Social(extract.Links(bio, "")) {
+	links := extract.Links(bio, "")
+	for _, u := range plainURL.FindAllString(bio, -1) {
+		u = strings.TrimRight(u, ".!?:")
+		if !strings.Contains(u, "://") {
+			u = "https://" + u
+		}
+		links = append(links, u)
+	}
+	for _, p := range extract.Social(links) {
 		out = append(out, models.Claimed{Platform: p.Platform, Handle: strings.ToLower(p.Handle), URL: p.URL, Via: "an address in the bio"})
 	}
-	for _, m := range bioHandle.FindAllStringSubmatch(bio, -1) {
+	for _, loc := range bioHandle.FindAllStringSubmatchIndex(bio, -1) {
+		m := []string{bio[loc[0]:loc[1]], bio[loc[2]:loc[3]], bio[loc[4]:loc[5]]}
+		if strings.EqualFold(m[1], "x") && !atListStart(bio[:loc[0]]) {
+			continue // "x" is an ordinary word: a platform only at the start of the bio or after a separator
+		}
 		plat := platformOfWord[strings.ToLower(m[1])]
 		h := strings.ToLower(strings.TrimRight(m[2], "._-"))
 		if plat == "" || len(h) < 3 || strings.Contains(h, ".com") {
@@ -89,4 +104,18 @@ func ClaimedFromText(bio string) []models.Claimed {
 		out = append(out, models.Claimed{Platform: plat, Handle: h, Via: "text in the bio"})
 	}
 	return out
+}
+
+// atListStart reports whether the text before a word is empty or ends with a list separator.
+func atListStart(before string) bool {
+	b := strings.TrimRight(before, " \t")
+	if b == "" {
+		return true
+	}
+	r := []rune(b)
+	switch r[len(r)-1] {
+	case '|', ',', '\n', ';', '•', '·':
+		return true
+	}
+	return false
 }

@@ -42,3 +42,12 @@ func TestEnrichNeverCutsNotesInsideACharacter(t *testing.T) {
 		t.Errorf("notes broken: %d bytes, valid=%v", len(tg.Notes), utf8.ValidString(tg.Notes))
 	}
 }
+
+func TestNormalisePhoneKeepsPlus(t *testing.T) {
+	for in, want := range map[string]string{"(+20) 10 1234 5678": "+201012345678", "tel:+20 10 1234 5678": "+201012345678", "\u202a+20 10 1234 5678\u202c": "+201012345678",
+		"+1 202-456-1111 ext. 45": "+12024561111", "+": "", "٠١٠١٢٣٤٥٦٧٨": "0101234567" + "8"} {
+		if got := normalisePhone(in); got != want {
+			t.Errorf("normalisePhone(%q) = %q want %q", in, got, want)
+		}
+	}
+}

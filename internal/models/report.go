@@ -550,3 +550,6 @@ type WrappedSummary struct {
 	Unverified int `json:"unverified"`
 	Sensitive  int `json:"sensitive"` // hits on adult, dating, medical or political sites; hidden from account lists unless verified
 }
+
+// DetailKeptApart marks a finding of a lead that turned out to belong to another candidate: it stays listed, and no person is built from it.
+const DetailKeptApart = "kept apart"

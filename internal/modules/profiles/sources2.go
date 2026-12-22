@@ -51,7 +51,7 @@ func gravatarUser(ctx context.Context, c *httpx.Client, user string, emit func(m
 			} `json:"accounts"`
 		} `json:"entry"`
 	}
-	if !util.GetJSON(ctx, c, "https://gravatar.com/"+esc(user)+".json", &r) || len(r.Entry) == 0 {
+	if !getJSON(ctx, c, "https://gravatar.com/"+esc(user)+".json", &r) || len(r.Entry) == 0 {
 		return
 	}
 	e := r.Entry[0]
@@ -100,7 +100,7 @@ func bluesky(ctx context.Context, c *httpx.Client, user string, emit func(models
 		Posts       int    `json:"postsCount"`
 		CreatedAt   string `json:"createdAt"`
 	}
-	if !util.GetJSON(ctx, c, "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor="+esc(handle), &r) || r.Handle == "" {
+	if !getJSON(ctx, c, "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor="+esc(handle), &r) || r.Handle == "" {
 		return
 	}
 	d := map[string]string{"followers": strconv.Itoa(r.Followers), "following": strconv.Itoa(r.Follows), "posts": strconv.Itoa(r.Posts)}
@@ -128,7 +128,7 @@ func wikipediaUser(ctx context.Context, c *httpx.Client, user string, emit func(
 			} `json:"users"`
 		} `json:"query"`
 	}
-	if !util.GetJSON(ctx, c, "https://en.wikipedia.org/w/api.php?action=query&list=users&format=json&usprop=registration%7Ceditcount%7Cgroups&ususers="+esc(user), &r) ||
+	if !getJSON(ctx, c, "https://en.wikipedia.org/w/api.php?action=query&list=users&format=json&usprop=registration%7Ceditcount%7Cgroups&ususers="+esc(user), &r) ||
 		len(r.Query.Users) == 0 || r.Query.Users[0].Missing != nil || r.Query.Users[0].Invalid != nil {
 		return
 	}
@@ -140,7 +140,7 @@ func wikipediaUser(ctx context.Context, c *httpx.Client, user string, emit func(
 
 func steam(ctx context.Context, c *httpx.Client, user string, emit func(models.Finding)) {
 	resp, err := c.Do(ctx, httpx.Request{URL: "https://steamcommunity.com/id/" + esc(user) + "/?xml=1", Timeout: 15 * time.Second})
-	if err != nil || resp.StatusCode != 200 {
+	if fetchFailed(ctx, "https://steamcommunity.com", resp, err) {
 		return
 	}
 	var r struct {
@@ -189,7 +189,7 @@ func codeforces(ctx context.Context, c *httpx.Client, user string, emit func(mod
 			TitlePhoto   string `json:"titlePhoto"`
 		} `json:"result"`
 	}
-	if !util.GetJSON(ctx, c, "https://codeforces.com/api/user.info?handles="+esc(user), &r) || r.Status != "OK" || len(r.Result) == 0 {
+	if !getJSON(ctx, c, "https://codeforces.com/api/user.info?handles="+esc(user), &r) || r.Status != "OK" || len(r.Result) == 0 {
 		return
 	}
 	u := r.Result[0]
@@ -222,7 +222,7 @@ func codeberg(ctx context.Context, c *httpx.Client, user string, emit func(model
 		HTMLURL     string `json:"html_url"`
 		AvatarURL   string `json:"avatar_url"`
 	}
-	if !util.GetJSON(ctx, c, "https://codeberg.org/api/v1/users/"+esc(user), &r) || r.Login == "" {
+	if !getJSON(ctx, c, "https://codeberg.org/api/v1/users/"+esc(user), &r) || r.Login == "" {
 		return
 	}
 	d := map[string]string{"followers": strconv.Itoa(r.Followers)}
@@ -257,7 +257,7 @@ func huggingFace(ctx context.Context, c *httpx.Client, user string, emit func(mo
 		Datasets  int    `json:"numDatasets"`
 		Spaces    int    `json:"numSpaces"`
 	}
-	if !util.GetJSON(ctx, c, "https://huggingface.co/api/users/"+esc(user)+"/overview", &r) || r.Name == "" {
+	if !getJSON(ctx, c, "https://huggingface.co/api/users/"+esc(user)+"/overview", &r) || r.Name == "" {
 		return
 	}
 	d := map[string]string{"models": strconv.Itoa(r.Models), "datasets": strconv.Itoa(r.Datasets), "spaces": strconv.Itoa(r.Spaces)}
@@ -279,7 +279,7 @@ func cratesIO(ctx context.Context, c *httpx.Client, user string, emit func(model
 			URL   string `json:"url"`
 		} `json:"user"`
 	}
-	if !util.GetJSON(ctx, c, "https://crates.io/api/v1/users/"+esc(user), &r) || r.User.Login == "" {
+	if !getJSON(ctx, c, "https://crates.io/api/v1/users/"+esc(user), &r) || r.User.Login == "" {
 		return
 	}
 	d := map[string]string{}
@@ -295,7 +295,7 @@ func cratesIO(ctx context.Context, c *httpx.Client, user string, emit func(model
 // telegram reads the public preview page of a handle (t.me/<name>).
 func telegram(ctx context.Context, c *httpx.Client, user string, emit func(models.Finding)) {
 	resp, err := c.Do(ctx, httpx.Request{URL: "https://t.me/" + esc(user), Timeout: 15 * time.Second})
-	if err != nil || resp.StatusCode != 200 {
+	if fetchFailed(ctx, "https://t.me", resp, err) {
 		return
 	}
 	m := extract.ParseMeta(string(resp.Body))

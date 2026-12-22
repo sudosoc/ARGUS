@@ -4,48 +4,20 @@
 package identity
 
 import (
-	"sort"
+	"slices"
 	"strings"
 	"unicode"
 )
 
 // Spelling variants of a typed name, for searching.
 //
-// Matching already treats Elsayed / Alsayed / El-Sayed as one name (nameTokens,
-// the consonant skeleton). Searching did not: the collectors looked up exactly
-// what was typed, so a person written "Alsayed" in the sources was never found
-// by "Elsayed". WordVariants and SearchVariants produce the other usual
-// spellings, so every name search can also ask for them. They are guesses to
-// search with, never evidence: a result found through a variant is checked
-// against the typed name exactly like any other (MatchNames).
-
-// letter alternations common in Latin writings of Arabic (and other) names.
-// Each pair applies in both directions, one substitution at a time.
-var spellPairs = [][2]string{
-	{"e", "a"}, {"ei", "ai"}, {"ei", "ay"}, {"ei", "ey"}, {"ai", "ay"}, {"o", "u"}, {"ou", "u"}, {"oo", "u"},
-	{"ee", "i"}, {"y", "i"}, {"ph", "f"}, {"q", "k"}, {"j", "g"}, {"dh", "z"}, {"th", "s"}, {"kh", "k"},
-	{"gh", "g"}, {"aa", "a"}, {"ss", "s"}, {"mm", "m"}, {"dd", "d"}, {"ll", "l"}, {"nn", "n"}, {"tt", "t"},
-	{"ow", "ou"}, {"w", "u"}, {"c", "k"}, {"sh", "ch"},
-}
-
-// articlePrefix reports the glued article ("el", "al") a word starts with and the rest.
-// A word that is itself a dictionary name (Elias, Alexander…) is left alone.
-func articlePrefix(w string) (art, rest string, ok bool) {
-	lw := fold(strings.ToLower(w))
-	for _, a := range []string{"el", "al"} {
-		if strings.HasPrefix(lw, a) && len(lw) >= len(a)+4 && groupID(lw) == 0 {
-			return a, lw[len(a):], true
-		}
-	}
-	return "", "", false
-}
+// Matching treats Elsayed / Alsayed / El-Sayed as one name (nameTokens, the dictionary). A search service does not, so every name
+// search also asks for the other usual spellings. They are only something to search with, never evidence: a result found through a
+// variant is checked against the name that was typed (MatchNames, NameInText) exactly like any other.
 
 func matchCase(model, s string) string {
-	if s == "" {
-		return s
-	}
 	r := []rune(model)
-	if len(r) > 0 && unicode.IsUpper(r[0]) {
+	if s != "" && len(r) > 0 && unicode.IsUpper(r[0]) {
 		sr := []rune(s)
 		sr[0] = unicode.ToUpper(sr[0])
 		return string(sr)
@@ -53,117 +25,203 @@ func matchCase(model, s string) string {
 	return s
 }
 
-// WordVariants lists other usual Latin spellings of one name word, most likely
-// first and without the word itself. Arabic words and words shorter than three
-// letters have none (the dictionary variants of LatinVariants cover names).
-func WordVariants(w string) []string {
-	w = strings.TrimSpace(w)
-	if len([]rune(w)) < 3 || isArabic(w) {
-		return nil
-	}
-	lw := fold(strings.ToLower(w))
-	seen := map[string]bool{lw: true}
+// joined writes a name with its separate articles and compound prefixes glued: "Omar El-Sayed" -> "Omar Elsayed",
+// "Abdel Rahman Ali" -> "Abdelrahman Ali", "عبد الرحمن" -> "عبدالرحمن".
+func joined(name string) []string {
+	ws := strings.Fields(strings.ReplaceAll(name, "-", " "))
 	var out []string
-	add := func(s string) {
-		s = strings.TrimSpace(s)
-		if s == "" || seen[fold(strings.ToLower(s))] || len(s) < 3 {
-			return
-		}
-		seen[fold(strings.ToLower(s))] = true
-		out = append(out, matchCase(w, s))
-	}
-	// the article: Elsayed <-> Alsayed <-> El Sayed <-> Sayed
-	if art, rest, ok := articlePrefix(w); ok {
-		other := "al"
-		if art == "al" {
-			other = "el"
-		}
-		add(other + rest)
-		add(art + " " + rest)
-		add(other + " " + rest)
-		add(rest)
-	} else if groupID(lw) == 0 && len(lw) >= 4 {
-		// a bare family name that often carries the article (Sayed, Masry…): offer it only for
-		// names the dictionary knows to take one
-		if lw == "sayed" || lw == "sayyid" || lw == "masry" || lw == "sherif" || lw == "gendy" {
-			add("el" + lw)
-			add("al" + lw)
-		}
-	}
-	// single letter-group substitutions, both directions
-	type cand struct {
-		s     string
-		score int
-	}
-	var cands []cand
-	for i, p := range spellPairs {
-		dirs := [][2]string{{p[0], p[1]}, {p[1], p[0]}}
-		if len(p[0]) > len(p[1]) && len(p[1]) == 1 && p[0] != "ph" && p[0] != "ou" { // only collapse: "aa"->"a", "ss"->"s"
-			dirs = dirs[:1]
-		}
-		for _, dir := range dirs {
-			from, to := dir[0], dir[1]
-			idx := 0
-			for {
-				j := strings.Index(lw[idx:], from)
-				if j < 0 {
-					break
-				}
-				j += idx
-				c := lw[:j] + to + lw[j+len(from):]
-				cands = append(cands, cand{c, i})
-				idx = j + 1
+	for i := 0; i < len(ws); i++ {
+		w := ws[i]
+		for i+1 < len(ws) {
+			lw := foldWord(w)
+			if !articles[lw] && compoundPrefix[lw] == "" && !articles[strings.TrimPrefix(lw, "abd")] {
+				break
 			}
+			if lw == "al" && len(ws) == 2 && !arabicName(ws[1]) {
+				break // "Al Gore"
+			}
+			i++
+			w = matchCase(w, strings.ToLower(w)+strings.ToLower(ws[i]))
 		}
-	}
-	sort.SliceStable(cands, func(a, b int) bool { return cands[a].score < cands[b].score })
-	for _, c := range cands {
-		add(c.s)
+		out = append(out, w)
 	}
 	return out
 }
 
-// SearchVariants returns up to n other spellings of the whole name to search
-// for, most useful first: the dictionary forms of the given names (Mohamed /
-// Muhammad, Arabic / Latin) and the rule-based spellings of every word, the
-// last word (the family name, the part people most often spell differently)
-// first. The typed name itself is never included.
+// SearchVariants returns up to n other spellings of a whole name to search for, most useful first: the name with its article or
+// compound glued (Elsayed), the other article (Alsayed), then one word at a time in the dictionary's spellings (Mohamed / Mohammed),
+// the article written apart or left out, and the usual y / i ending. An Arabic name gives Latin spellings only when every word has
+// one, and a Latin name its Arabic form on the same condition, so a spelling never mixes two scripts. The typed name is not included.
 func SearchVariants(name string, n int) []string {
-	words := strings.Fields(name)
+	name = StripTitle(name)
+	words := joined(name)
 	if len(words) == 0 || n <= 0 {
 		return nil
 	}
-	seen := map[string]bool{strings.ToLower(strings.Join(words, " ")): true}
+	seen := map[string]bool{strings.ToLower(strings.Join(strings.Fields(name), " ")): true}
 	var out []string
-	add := func(s string) {
-		k := strings.ToLower(strings.Join(strings.Fields(s), " "))
-		if k == "" || seen[k] {
+	add := func(parts []string) {
+		s := strings.Join(parts, " ")
+		k := strings.ToLower(s)
+		if len(out) >= n || seen[k] || MatchNames(name, s) == NameNone && len(words) > 1 {
 			return
 		}
 		seen[k] = true
-		out = append(out, strings.Join(strings.Fields(s), " "))
+		out = append(out, s)
 	}
-	for _, v := range LatinVariants(name, 2) {
-		add(v)
+	with := func(i int, w string) []string {
+		p := slices.Clone(words)
+		p[i] = matchCase(words[i], w)
+		return p
 	}
-	per := make([][]string, len(words))
-	maxLen := 0
-	for i, w := range words {
-		per[i] = WordVariants(w)
-		maxLen = max(maxLen, len(per[i]))
-	}
-	for k := 0; k < maxLen && len(out) < n; k++ {
-		for i := len(words) - 1; i >= 0 && len(out) < n; i-- { // family name first
-			if k >= len(per[i]) {
-				continue
+	if isArabic(name) {
+		add(words)
+		for _, p := range inScript(words, false, n) {
+			add(p)
+			if q := slices.Clone(p); len(q) > 0 { // and the family name's other article
+				if s := swapArticle(q[len(q)-1]); s != "" {
+					q[len(q)-1] = matchCase(q[len(q)-1], s)
+					add(q)
+				}
 			}
-			parts := append([]string(nil), words...)
-			parts[i] = per[i][k]
-			add(strings.Join(parts, " "))
+		}
+		return out
+	}
+	add(words)
+	last := len(words) - 1
+	for i := last; i >= 0; i-- { // the family name is the word most often written differently
+		if s := swapArticle(words[i]); s != "" {
+			add(with(i, s))
 		}
 	}
-	if len(out) > n {
-		out = out[:n]
+	dict := func(k int) {
+		for i, w := range words {
+			if g := groupID(w); g != 0 {
+				var l []string
+				for _, f := range forms(g, false) {
+					if !strings.EqualFold(f, foldWord(w)) && bareWord(f) != bareWord(foldWord(w)) {
+						l = append(l, f)
+					}
+				}
+				if k < len(l) {
+					add(with(i, l[k]))
+				}
+			}
+		}
+	}
+	dict(0)
+	for i := last; i >= 0; i-- {
+		lw := foldWord(words[i])
+		if rest := bareWord(lw); rest != lw {
+			add(with(i, lw[:2]+" "+matchCase(words[i], rest)))
+			add(with(i, rest))
+		}
+	}
+	if ar := inScript(words, true, 1); len(ar) > 0 {
+		add(ar[0])
+	}
+	dict(1)
+	if slices.ContainsFunc(words, func(w string) bool { return arabicName(w) || bareWord(foldWord(w)) != foldWord(w) }) {
+		for i := last; i >= 0; i-- { // Metwally / Metwalli
+			lw := foldWord(words[i])
+			if r, ok := strings.CutSuffix(lw, "y"); ok && len(lw) >= 5 {
+				add(with(i, r+"i"))
+			} else if r, ok := strings.CutSuffix(lw, "i"); ok && len(lw) >= 5 {
+				add(with(i, r+"y"))
+			}
+		}
+	}
+	dict(2)
+	return out
+}
+
+// swapArticle writes a word with the other glued article (Elsayed -> alsayed), "" when it has none.
+func swapArticle(w string) string {
+	lw := foldWord(w)
+	rest := bareWord(lw)
+	if rest == lw || isArabic(lw) {
+		return ""
+	}
+	if strings.HasPrefix(lw, "el") {
+		return "al" + rest
+	}
+	return "el" + rest
+}
+
+// inScript writes a name in the other script through the dictionary, nil unless every word is listed. It returns up to n versions.
+func inScript(words []string, arabic bool, n int) [][]string {
+	lists := make([][]string, len(words))
+	most := 0
+	for i, w := range words {
+		if g := groupID(w); g != 0 {
+			lists[i] = forms(g, arabic)
+		}
+		if len(lists[i]) == 0 {
+			return nil
+		}
+		most = max(most, len(lists[i]))
+	}
+	var out [][]string
+	for k := 0; k < most && len(out) < n; k++ {
+		p := make([]string, len(words))
+		for i, l := range lists {
+			p[i] = l[min(k, len(l)-1)]
+			if !arabic {
+				p[i] = matchCase("A", p[i])
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// LatinVariants returns up to n other Latin spellings of a name from the dictionary.
+func LatinVariants(name string, n int) []string {
+	var out []string
+	for _, v := range SearchVariants(name, n+4) {
+		if !isArabic(v) && len(out) < n {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// latinLetters are letters an accent fold leaves alone.
+var latinLetters = strings.NewReplacer("ł", "l", "ø", "o", "đ", "d", "ß", "ss", "æ", "ae", "œ", "oe", "ı", "i", "ð", "d", "þ", "th")
+
+// HandleParts returns the ASCII words a handle or an address is usually built from: titles and suffixes dropped, Abdel / Abu / El
+// glued to the word they belong to, accents removed, an Arabic name in its first Latin spelling ("Dr. Omar El Sayed, PhD" -> omar,
+// elsayed; "José García" -> jose, garcia). It is nil when a word has no known Latin form: a guess with a hole in it is nobody's handle.
+func HandleParts(name string) []string {
+	if isArabic(name) {
+		l := inScript(joined(StripTitle(name)), false, 1)
+		if len(l) == 0 {
+			return nil
+		}
+		name = strings.Join(l[0], " ")
+	}
+	raw := rawWords(name)
+	var out []string
+	glue := ""
+	for i, w := range raw {
+		w = latinLetters.Replace(w)
+		if strings.IndexFunc(w, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
+			return nil
+		}
+		more := i+1 < len(raw)
+		if more && lineage[w] && i > 0 {
+			continue
+		}
+		if more && (articles[w] || compoundPrefix[w] != "") && !(w == "al" && len(raw) == 2) {
+			glue += w
+			continue
+		}
+		if (w == "din" || w == "eldin" || w == "eddine") && len(out) > 0 { // Salah El Din is one given name
+			out[len(out)-1] += glue + w
+		} else {
+			out = append(out, glue+w)
+		}
+		glue = ""
 	}
 	return out
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/sensitive"
 )
 
 // maxFacts keeps a dossier readable; the full lists stay in the report.
@@ -29,6 +30,16 @@ func Build(rep *models.Report) []models.Dossier {
 	ev := map[string]models.Evidence{}
 	for _, e := range rep.Evidence {
 		ev[e.ID] = e
+	}
+	owner := map[string]int{} // how many people hold each record
+	for _, id := range rep.Identities {
+		seen := map[string]bool{}
+		for _, r := range id.Records {
+			if k := r.Source + "|" + r.URL; !seen[k] {
+				seen[k] = true
+				owner[k]++
+			}
+		}
 	}
 	for _, id := range rep.Identities {
 		d := models.Dossier{Identity: id.ID, Label: id.Label, Score: id.Score, Weak: id.Weak}
@@ -72,14 +83,28 @@ func Build(rep *models.Report) []models.Dossier {
 		simple("email", id.Emails)
 		simple("website", id.Websites)
 		simple("location", id.Locations)
-		simple("topic", id.Interests)
+		var interests []models.Fact // protected topics are not listed, as in the insights
+		withheld := 0
+		for _, f := range id.Interests {
+			if sensitive.Is(f.Value) {
+				withheld++
+				continue
+			}
+			interests = append(interests, f)
+		}
+		simple("topic", interests)
+		if withheld > 0 {
+			d.Caveats = append(d.Caveats, fmt.Sprintf("%d stated interest(s) were left out because they concern a protected category.", withheld))
+		}
 		if id.Bio != "" {
 			add(models.DossierFact{Kind: "bio", Value: id.Bio, Source: "resolved profile", Existence: 0.7, Attribution: round(attr)})
 		}
 
 		// Accounts of this person: matched by address, never by handle alone.
 		urls := map[string]bool{}
+		recs := map[string]bool{}
 		for _, r := range id.Records {
+			recs[r.Source+"|"+r.URL] = true
 			if r.URL != "" {
 				urls[norm(r.URL)] = true
 			}
@@ -131,6 +156,9 @@ func Build(rep *models.Report) []models.Dossier {
 				base("email", e, "shown on the page")
 			}
 			for _, t := range a.TopTags {
+				if sensitive.IsTag(t.Label) {
+					continue
+				}
 				base("topic", "#"+t.Label+" ("+strconv.Itoa(t.N)+"×)", "from copied posts; protected topics are already removed")
 			}
 			for _, l := range a.Links {
@@ -157,6 +185,9 @@ func Build(rep *models.Report) []models.Dossier {
 		for _, f := range rep.Findings {
 			if f.Attribution == nil || f.Status != models.StatusFound {
 				continue
+			}
+			if k := f.Module + ": " + f.Source + "|" + f.URL; owner[k] != 0 && !recs[k] {
+				continue // another person's record
 			}
 			if kind := kindOfFinding(f); kind != "" {
 				add(models.DossierFact{Kind: kind, Value: f.Source, Source: f.Module, URL: f.URL, Observed: observed, Evidence: f.EvidenceIDs, Existence: round(f.Confidence), Attribution: round(min(*f.Attribution, attr)), Note: f.Details["note"]})

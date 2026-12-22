@@ -41,6 +41,34 @@ func Key(platform, handle string) string {
 	return Platform(platform) + ":" + strings.ToLower(strings.TrimPrefix(strings.TrimSpace(handle), "@"))
 }
 
+// Locator returns a function that finds the account a post, text or claim belongs to. A handle that states its server
+// (fox@one.example) must match that account exactly; one that does not (fox) matches the account only when exactly one
+// account of the platform has that name, so two accounts that differ only by server are never mixed. "" means none.
+func Locator(keys []string) func(platform, handle string) string {
+	set := map[string]bool{}
+	base := map[string][]string{}
+	for _, k := range keys {
+		set[k] = true
+		if p, h, ok := strings.Cut(k, ":"); ok {
+			b := p + ":" + baseHandle(h)
+			base[b] = append(base[b], k)
+		}
+	}
+	return func(platform, handle string) string {
+		full := Key(platform, handle)
+		if set[full] {
+			return full
+		}
+		if strings.Contains(strings.TrimPrefix(strings.TrimSpace(handle), "@"), "@") {
+			return "" // names a server and no account has it
+		}
+		if c := base[Platform(platform)+":"+baseHandle(handle)]; len(c) == 1 {
+			return c[0]
+		}
+		return ""
+	}
+}
+
 var numberKeys = []string{"followers", "following", "posts", "likes", "videos", "threads", "subscribers", "friends", "audience", "long videos"}
 var idKeys = map[string]string{"numeric id": "numeric id", "steam id": "steam id", "user id": "user id"}
 
@@ -93,10 +121,12 @@ func Build(rep *models.Report, hist *history.Store, now time.Time) []models.Acco
 		a := get(plat, handle)
 		mergeFinding(a, f)
 	}
+	locate := Locator(order)
 	byAccount := map[string][]models.Post{} // posts grouped once, so the work stays linear in the number of posts
 	for _, p := range rep.Posts {
-		k := Platform(p.Platform) + ":" + baseHandle(p.Handle)
-		byAccount[k] = append(byAccount[k], p)
+		if k := locate(p.Platform, p.Handle); k != "" {
+			byAccount[k] = append(byAccount[k], p)
+		}
 	}
 	var out []models.Account
 	for _, k := range order {
@@ -106,7 +136,7 @@ func Build(rep *models.Report, hist *history.Store, now time.Time) []models.Acco
 			a.Org = why
 		}
 		classify(a)
-		activity(a, byAccount[Platform(a.Platform)+":"+baseHandle(a.Handle)])
+		activity(a, byAccount[a.Key])
 		if hist != nil {
 			snapshot(a, hashOf, hist, now)
 		}
@@ -131,7 +161,7 @@ func first(a, b string) string {
 func mergeFinding(a *models.Account, f models.Finding) {
 	if r := f.Record; r != nil {
 		a.URL = first(a.URL, r.URL)
-		a.Name = first(a.Name, r.Name)
+		a.Name = first(a.Name, pagecheck.StructuredName(r.Name, a.Platform, a.Handle)) // a handle given as a name never blocks the real one
 		if len(r.Bio) > len(a.Bio) {
 			a.Bio = r.Bio
 		}
@@ -366,7 +396,7 @@ func activity(a *models.Account, own []models.Post) {
 func top(m map[string]int, n int, filter bool) []models.Labelled {
 	var out []models.Labelled
 	for k, v := range m {
-		if k == "" || (filter && sensitive.Is(k)) {
+		if k == "" || (filter && sensitive.IsTag(k)) {
 			continue
 		}
 		out = append(out, models.Labelled{Label: k, N: v})
@@ -399,5 +429,31 @@ func snapshot(a *models.Account, hashOf map[string]string, hist *history.Store, 
 	if a.Name == "" && a.Bio == "" && a.Photo == "" && len(links) == 0 {
 		return // nothing readable: do not record an empty reading
 	}
-	a.Changes, a.Seen = hist.Observe(a.Key, snap)
+	changes, seen := hist.Observe(a.Key, snap)
+	a.Changes, a.Seen = readChanges(changes, snap), seen
+}
+
+// readChanges keeps the changes a reading can really show. A reading that lacks something (a collector that returned only
+// the name, a partly walled page) must not be reported as the owner removing it: a bio or link list only changes when both
+// readings have one, and a profile only "became public" when the owner did something, which one reading cannot show.
+func readChanges(in []models.Change, now history.Snapshot) []models.Change {
+	var out []models.Change
+	for _, c := range in {
+		switch c.Field {
+		case "bio":
+			if strings.TrimSpace(c.Old) == "" || strings.TrimSpace(c.New) == "" {
+				continue
+			}
+		case "links":
+			if len(now.Links) == 0 || strings.TrimSpace(strings.TrimPrefix(c.Old, "removed:")) == "" {
+				continue
+			}
+		case "visibility":
+			if c.Old != "public" {
+				continue
+			}
+		}
+		out = append(out, c)
+	}
+	return out
 }

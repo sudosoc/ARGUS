@@ -61,3 +61,19 @@ func TestRegionInference(t *testing.T) {
 		t.Errorf("a number that fits nowhere stays unknown: %q", r)
 	}
 }
+
+func TestRegionTable(t *testing.T) {
+	for loc, want := range map[string]string{"Kyiv, Ukraine": "", "Busan, South Korea": "", "Muscat, Oman": "OM", "سلطنة عمان": "OM", "Cairo": "EG", "London, UK": "GB", "Dubai, Cairo": ""} {
+		for i := 0; i < 50; i++ {
+			if got := GuessRegion(loc); got != want {
+				t.Fatalf("GuessRegion(%q) = %q want %q", loc, got, want)
+			}
+		}
+	}
+	if r, how := Region("971501234567", ""); r != "AE" || how != "code" {
+		t.Errorf("a number that starts with its country code: %s %s", r, how)
+	}
+	if r, how := Region("01012345678", "Dubai"); how == "location" && r == "AE" {
+		t.Errorf("an Egyptian number is not Emirati because of the place: %s", r)
+	}
+}

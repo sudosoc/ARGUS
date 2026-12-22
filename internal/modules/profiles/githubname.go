@@ -14,7 +14,6 @@ import (
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/pagecheck"
-	"github.com/sudosoc/argus/internal/util"
 )
 
 // Bases of the GitHub hosts; tests point them at a local server.
@@ -70,13 +69,13 @@ func githubNameFallbacks(ctx context.Context, c *httpx.Client, user string, emit
 			} `json:"commits"`
 		} `json:"payload"`
 	}
-	if util.GetJSON(ctx, c, ghAPI+"/users/"+esc(user)+"/events/public?per_page=100", &ev) {
+	if getJSON(ctx, c, ghAPI+"/users/"+esc(user)+"/events/public?per_page=100", &ev) {
 		count := map[string]int{}
 		for _, e := range ev {
 			for _, cm := range e.Payload.Commits {
 				mail := strings.ToLower(cm.Author.Email)
 				// only commits made under this account's own addresses count; a pushed commit by someone else does not
-				if strings.Contains(mail, "+"+strings.ToLower(user)+"@users.noreply.github.com") || (strings.HasSuffix(mail, "@users.noreply.github.com") && strings.HasPrefix(mail, strings.ToLower(user)+"@")) || !strings.Contains(mail, "noreply") {
+				if strings.Contains(mail, "+"+strings.ToLower(user)+"@users.noreply.github.com") || (strings.HasSuffix(mail, "@users.noreply.github.com") && strings.HasPrefix(mail, strings.ToLower(user)+"@")) {
 					if n := ok(cm.Author.Name); n != "" {
 						count[n]++
 					}

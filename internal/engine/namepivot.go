@@ -52,15 +52,20 @@ func (e *Engine) nameLeads(rep *models.Report, seen map[string]bool) []nameCandi
 	if id.Weak {
 		return nil
 	}
-	tied := len(id.Matched) > 0
+	tied := false // two accounts that are linked only to each other are no tie to what was entered
+	for _, m := range id.Matched {
+		tied = tied || !strings.HasPrefix(m, "linked by ")
+	}
 	var out []nameCandidate
 	taken := map[string]bool{}
 	for _, f := range id.Names {
-		name := strings.Join(strings.Fields(f.Value), " ")
+		name := identity.StripTitle(strings.Join(strings.Fields(f.Value), " ")) // "Dr. Mohamed Ahmed" is searched, and judged, as Mohamed Ahmed
 		if name == "" || seen[nameKey(name)] || taken[normName(name)] {
 			continue
 		}
-		if rep.Target.FullName != "" && identity.MatchNames(rep.Target.FullName, name) != identity.NameNone {
+		// A typed name is searched only when it has a first and a family name; "Seif" alone, or "S. Alsayed", never was, so the
+		// full name the run found must still be followed.
+		if typed := rep.Target.FullName; identity.NameWords(typed) >= 2 && !hasInitial(typed) && identity.MatchNames(typed, name) != identity.NameNone {
 			continue // the name the operator typed is already searched
 		}
 		if looksLikeHandle(name, id) {
@@ -175,12 +180,7 @@ func derivedHandles(c nameCandidate, t models.Target, seen map[string]bool) []st
 		}
 		cands = append(cands, localVariants(local)...)
 	}
-	var parts []string
-	for _, p := range strings.Fields(c.name) {
-		if s := asciiLower(p); s != "" {
-			parts = append(parts, s)
-		}
-	}
+	parts := identity.HandleParts(c.name) // titles and suffixes dropped, Abdel/El glued, accents folded, Arabic through the dictionary
 	if len(parts) >= 2 {
 		f, l := parts[0], parts[len(parts)-1]
 		cands = append(cands, f+l, f+"."+l, f[:1]+l, f+"_"+l)
@@ -267,7 +267,6 @@ func (e *Engine) extraPivots(rep *models.Report, seen map[string]bool, room int,
 	var held []heldName
 	derivedRound := 0
 	for _, c := range cands {
-		seen[nameKey(c.name)] = true
 		why := c.holdWhy
 		switch {
 		case why != "":
@@ -277,9 +276,16 @@ func (e *Engine) extraPivots(rep *models.Report, seen map[string]bool, room int,
 			why = "the limit on names followed in one run was reached"
 		}
 		if why != "" {
+			if hk := "held:" + nameKey(c.name); seen[hk] { // offered once; a later round may still confirm it
+				continue
+			} else {
+				seen[hk] = true
+			}
 			held = append(held, heldName{typ: models.EntName, val: c.name, source: c.source, why: why, trust: trustLead})
 			continue
 		}
+		seen[nameKey(c.name)] = true
+		dropOffer(rep, models.EntName, c.name)
 		*namesUsed++
 		room--
 		out = append(out, pivot{target: c.ctx, modules: nameMods, via: models.EntName + ":" + c.name, trust: trustCorroborated, why: c.why, source: c.source, kind: "name"})
@@ -301,4 +307,14 @@ func (e *Engine) extraPivots(rep *models.Report, seen map[string]bool, room int,
 		}
 	}
 	return out, held
+}
+
+// hasInitial reports whether a name has a one-letter word ("S. Alsayed"): such a name was searched, but it names many people.
+func hasInitial(name string) bool {
+	for _, w := range identity.Words(name) {
+		if len([]rune(w)) == 1 {
+			return true
+		}
+	}
+	return false
 }

@@ -5,6 +5,7 @@ package images
 
 import (
 	"context"
+	"github.com/sudosoc/argus/internal/identity"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -100,11 +101,21 @@ func TestAvatarsFallBackToThePlatformsOwnAddressesWhenTheResolverLimits(t *testi
 	}
 }
 
-func TestWordInSpellings(t *testing.T) {
-	if !wordIn("seif alsayed at work", "elsayed") || !wordIn("seif sayed", "elsayed") {
-		t.Fatal("another spelling of the family name must pass the title check")
-	}
-	if wordIn("seif hassan", "elsayed") {
-		t.Fatal("a different name must not pass")
+func TestTitleNamesThePersonInAnySpelling(t *testing.T) {
+	for _, c := range []struct {
+		title string
+		names []string
+		want  bool
+	}{
+		{"Seif Alsayed at work", []string{"Seif Elsayed"}, true},
+		{"Seif Sayed", []string{"Seif Elsayed"}, true},
+		{"Yusuf Khalid portrait", []string{"Youssef Khaled"}, true},
+		{"Mohammed Sayed", []string{"Mohamed Elsayed", "Mohamed Alsayed"}, true},
+		{"Seif Hassan", []string{"Seif Elsayed"}, false},
+		{"Mark Aldridge", []string{"Mark Eldridge"}, false},
+	} {
+		if got := identity.NameInText(c.title, c.names...); got != c.want {
+			t.Errorf("%q vs %v = %v want %v", c.title, c.names, got, c.want)
+		}
 	}
 }

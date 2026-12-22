@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/sudosoc/argus/internal/extract"
+	"github.com/sudosoc/argus/internal/identity"
 	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
 )
@@ -143,14 +144,17 @@ func Enrich(t *models.Target, deriveFromName bool, maxAliases int) error {
 	return nil
 }
 
+var phoneExt = regexp.MustCompile(`(?i)[\s,;]*(?:ext(?:ension)?\.?|x|#)\s*:?\s*\d{1,7}\s*$`)
+
 // normalisePhone keeps digits and a single leading '+'.
 func normalisePhone(p string) string {
 	p = strings.TrimSpace(p)
 	if p == "" {
 		return ""
 	}
+	p = phoneExt.ReplaceAllString(p, "") // "ext. 45" / "x4" is not part of the number
 	var b strings.Builder
-	for i, r := range p {
+	for _, r := range p {
 		switch {
 		case r >= '\u0660' && r <= '\u0669': // Arabic-Indic digits, as typed on an Arabic keyboard
 			b.WriteRune('0' + (r - '\u0660'))
@@ -158,9 +162,12 @@ func normalisePhone(p string) string {
 			b.WriteRune('0' + (r - '\u06F0'))
 		case unicode.IsDigit(r):
 			b.WriteRune(r)
-		case r == '+' && i == 0:
-			b.WriteRune(r)
+		case (r == '+' || r == '\uFF0B') && b.Len() == 0: // "(+20) 10…", "tel:+20…", direction marks before the plus
+			b.WriteRune('+')
 		}
+	}
+	if b.String() == "+" {
+		return ""
 	}
 	return b.String()
 }
@@ -168,12 +175,7 @@ func normalisePhone(p string) string {
 // namePermutations produces the handful of username shapes people most often
 // pick for a "First [Middle] Last" name.
 func namePermutations(full string) []string {
-	var parts []string
-	for _, p := range strings.Fields(full) {
-		if s := asciiLower(p); s != "" {
-			parts = append(parts, s)
-		}
-	}
+	parts := identity.HandleParts(full)
 	if len(parts) < 2 {
 		return nil
 	}

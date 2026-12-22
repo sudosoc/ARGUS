@@ -38,7 +38,7 @@ func ResolveFindingsWith(findings []models.Finding, t models.Target, photos []mo
 			continue
 		}
 		rec, ok := RecordFromFinding(f, a)
-		if !ok {
+		if !ok || f.Details[models.DetailKeptApart] != "" {
 			continue
 		}
 		// a society's, club's or company's page is an account that exists, not a person

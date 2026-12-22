@@ -64,7 +64,7 @@
     if (!t) return;
     const p = n.parentNode;
     const r = p && p.classList && p.classList.contains("k") && UI.AR_K && UI.AR_K[t.toLowerCase()] ? UI.AR_K[t.toLowerCase()] : tr(t);
-    if (r != null && r !== t) { n.nodeValue = v.replace(t, r); if (p && p.classList) p.classList.add("ar"); }
+    if (r != null && r !== t) { n.nodeValue = v.replace(t, () => r); if (p && p.classList) p.classList.add("ar"); }
   }
   function attrs(e) {
     for (const a of ATTRS) {

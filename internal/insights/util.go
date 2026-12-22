@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/sensitive"
 )
 
@@ -148,6 +149,53 @@ func clamp(v, lo, hi int) int {
 		return hi
 	}
 	return v
+}
+
+// recordModules emit dates that belong to a domain, document, key or record, never to an account of the person.
+var recordModules = map[string]bool{"domain": true, "syswrap": true, "docmeta": true, "keys": true, "keyed": true, "company": true, "bizreg": true, "records": true}
+
+// accountEvent reports whether a timeline event says that one of the person's accounts came into being: a WHOIS or
+// certificate "created" date is not an account.
+func (c *ctx) accountEvent(ev models.TimelineEvent) bool {
+	if !isCreation(ev.Event) {
+		return false
+	}
+	if c.recSrc == nil {
+		c.recSrc = map[string]bool{}
+		for _, f := range c.hits {
+			if recordModules[f.Module] {
+				c.recSrc[f.Source+"|"+f.URL] = true
+			}
+		}
+	}
+	return !c.recSrc[ev.Source+"|"+ev.URL]
+}
+
+// ownRecord reports whether a finding's record is one of the primary person's records, not another person's.
+func (c *ctx) ownRecord(f models.Finding) bool {
+	if f.Record == nil || c.primary == nil {
+		return false
+	}
+	for _, r := range c.primary.Records {
+		if r.URL != "" && r.URL == f.Record.URL {
+			return true
+		}
+	}
+	return false
+}
+
+// activity reports whether a dated event is something the person did: not a date in the future and not an expiry.
+func activity(ev models.TimelineEvent, t time.Time) bool {
+	return !t.After(time.Now()) && !strings.HasPrefix(strings.ToLower(ev.Event), "expires")
+}
+
+// protectedTag is protected for hashtags, handles and hosts, where words arrive glued together.
+func (c *ctx) protectedTag(text string) bool {
+	if sensitive.IsTag(text) {
+		c.withheld++
+		return true
+	}
+	return false
 }
 
 // protected reports whether free text touches a protected category, and counts it as withheld.

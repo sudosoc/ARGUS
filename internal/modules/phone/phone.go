@@ -48,6 +48,9 @@ var numberTypes = map[phonenumbers.PhoneNumberType]string{
 func (s *Scanner) Scan(_ context.Context, t models.Target, _ scanner.Deps, emit func(models.Finding)) error {
 	raw := Normalize(t.Phone)
 	region, how := RegionFor(t)
+	if how == "code" {
+		raw = "+" + raw
+	}
 	num, err := phonenumbers.Parse(raw, region)
 	if err != nil {
 		emit(models.Finding{Source: "Phone number", Category: "phone", Status: models.StatusUncertain, Confidence: 0.3,
@@ -60,10 +63,11 @@ func (s *Scanner) Scan(_ context.Context, t models.Target, _ scanner.Deps, emit 
 	if how != "" && how != "stated" {
 		d["country assumed"] = region + ": the number was written without a country code; " + map[string]string{
 			"location": "taken from the place you gave",
+			"code":     "read from the number itself, which starts with that country's code",
 			"domain":   "taken from the country code of the e-mail address or domain you gave",
 			"script":   "the name is in Arabic and only one Arab country's numbering plan accepts this number"}[how]
 	} else if how == "" && !strings.HasPrefix(raw, "+") {
-		d["country assumed"] = "none: the number has no country code and fits several countries; add a + and the code (e.g. +20) or a place"
+		d["country assumed"] = "none: the number has no country code and its country could not be told; add a + and the code (e.g. +20) or a place"
 	}
 	set := func(k, v string) {
 		if v = strings.TrimSpace(v); v != "" {
@@ -144,7 +148,15 @@ func RegionFor(t models.Target) (region, how string) {
 		return "", "stated"
 	}
 	if r := GuessRegion(t.Location); r != "" {
-		return r, "location"
+		if n, err := phonenumbers.Parse(raw, r); err == nil && phonenumbers.IsValidNumber(n) {
+			return r, "location"
+		}
+	}
+	// a number that starts with its own country code but was typed without "+" (201012345678)
+	if n, err := phonenumbers.Parse("+"+raw, ""); err == nil && !strings.HasPrefix(raw, "0") && phonenumbers.IsValidNumber(n) {
+		if _, err := phonenumbers.Parse(raw, "ZZ"); err != nil || GuessRegion(t.Location) == "" {
+			return phonenumbers.GetRegionCodeForNumber(n), "code"
+		}
 	}
 	var valid []string
 	for r := range phonenumbers.GetSupportedRegions() {
@@ -159,6 +171,9 @@ func RegionFor(t models.Target) (region, how string) {
 			tld := strings.ToUpper(h[i+1:])
 			if tld == "UK" {
 				tld = "GB"
+			}
+			if genericTLD[tld] {
+				continue
 			}
 			for _, r := range valid {
 				if r == tld {
@@ -195,25 +210,38 @@ func isArabicText(s string) bool {
 	return false
 }
 
-// GuessRegion maps a few common country names in the location hint to ISO
-// codes so national-format numbers can be parsed.
+// regionNames maps country and big-city names (English and Arabic) to ISO codes. Matching is by whole words, so "Ukraine" is not
+// "UK" and "Busan, South Korea" is not "USA".
+var regionNames = map[string]string{
+	"مصر": "EG", "القاهرة": "EG", "cairo": "EG", "alexandria": "EG", "الاسكندرية": "EG", "الإسكندرية": "EG", "giza": "EG", "الجيزة": "EG", "egypt": "EG",
+	"السعودية": "SA", "الرياض": "SA", "riyadh": "SA", "jeddah": "SA", "جدة": "SA", "saudi": "SA", "saudi arabia": "SA",
+	"الامارات": "AE", "الإمارات": "AE", "dubai": "AE", "دبي": "AE", "abu dhabi": "AE", "ابوظبي": "AE", "أبوظبي": "AE", "emirates": "AE", "uae": "AE",
+	"الكويت": "KW", "kuwait": "KW", "قطر": "QA", "doha": "QA", "الدوحة": "QA", "qatar": "QA",
+	"الاردن": "JO", "الأردن": "JO", "amman": "JO", "jordan": "JO", "لبنان": "LB", "beirut": "LB", "بيروت": "LB", "lebanon": "LB",
+	"سلطنة عمان": "OM", "مسقط": "OM", "muscat": "OM", "oman": "OM", "البحرين": "BH", "bahrain": "BH", "manama": "BH",
+	"العراق": "IQ", "baghdad": "IQ", "iraq": "IQ", "المغرب": "MA", "casablanca": "MA", "morocco": "MA", "الجزائر": "DZ", "algeria": "DZ",
+	"تونس": "TN", "tunis": "TN", "tunisia": "TN", "london": "GB", "united kingdom": "GB", "england": "GB", "uk": "GB",
+	"istanbul": "TR", "turkey": "TR", "new york": "US", "united states": "US", "usa": "US", "us": "US",
+	"germany": "DE", "berlin": "DE", "france": "FR", "paris": "FR", "india": "IN", "pakistan": "PK", "canada": "CA", "australia": "AU",
+	"italy": "IT", "spain": "ES", "brazil": "BR", "nigeria": "NG", "russia": "RU", "china": "CN", "japan": "JP",
+}
+
+// GuessRegion maps the country or big city named in a location hint to an ISO code, or "" when it names none or names two.
 func GuessRegion(loc string) string {
-	l := strings.ToLower(loc)
-	for name, code := range map[string]string{
-		// Arabic names and the biggest cities, so "القاهرة" or "Riyadh" is enough
-		"مصر": "EG", "القاهرة": "EG", "cairo": "EG", "alexandria": "EG", "الاسكندرية": "EG", "الإسكندرية": "EG", "giza": "EG", "الجيزة": "EG",
-		"السعودية": "SA", "الرياض": "SA", "riyadh": "SA", "jeddah": "SA", "جدة": "SA", "الامارات": "AE", "الإمارات": "AE", "dubai": "AE", "دبي": "AE", "abu dhabi": "AE",
-		"الكويت": "KW", "قطر": "QA", "doha": "QA", "الدوحة": "QA", "الاردن": "JO", "الأردن": "JO", "amman": "JO", "عمان": "JO", "لبنان": "LB", "beirut": "LB", "بيروت": "LB",
-		"العراق": "IQ", "baghdad": "IQ", "المغرب": "MA", "casablanca": "MA", "الجزائر": "DZ", "تونس": "TN", "tunis": "TN", "london": "GB", "istanbul": "TR", "new york": "US",
-		"egypt": "EG", "united states": "US", "usa": "US", "united kingdom": "GB", "uk": "GB", "saudi": "SA",
-		"emirates": "AE", "uae": "AE", "germany": "DE", "france": "FR", "india": "IN", "pakistan": "PK",
-		"turkey": "TR", "canada": "CA", "australia": "AU", "italy": "IT", "spain": "ES", "brazil": "BR",
-		"nigeria": "NG", "morocco": "MA", "algeria": "DZ", "tunisia": "TN", "jordan": "JO", "kuwait": "KW",
-		"qatar": "QA", "iraq": "IQ", "lebanon": "LB", "russia": "RU", "china": "CN", "japan": "JP",
-	} {
-		if strings.Contains(l, name) {
-			return code
+	words := " " + strings.Join(strings.FieldsFunc(strings.ToLower(loc), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsMark(r)
+	}), " ") + " "
+	code := ""
+	for name, c := range regionNames {
+		if strings.Contains(words, " "+name+" ") {
+			if code != "" && code != c {
+				return "" // two countries named: no guess
+			}
+			code = c
 		}
 	}
-	return ""
+	return code
 }
+
+// genericTLD are country-code domains used worldwide; they say nothing about where a phone number is.
+var genericTLD = map[string]bool{"CO": true, "ME": true, "IO": true, "AI": true, "TV": true, "FM": true, "AM": true, "CC": true, "LY": true, "TO": true, "WS": true}

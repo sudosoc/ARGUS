@@ -12,6 +12,7 @@ import (
 
 	"github.com/sudosoc/argus/internal/geo"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/sensitive"
 )
 
 // isCreation reports whether a timeline event says an account or a record came into being.
@@ -89,6 +90,11 @@ func persona(c *ctx) *models.Persona {
 		}
 	}
 	for k := range plats {
+		// a person is not listed by the dating, health, political, religious or orientation sites they appear on
+		if sensitive.Is(k) || sensitive.SiteKind(k) != "" && sensitive.SiteKind(k) != "adult" {
+			c.withheld++
+			continue
+		}
 		p.Platforms = append(p.Platforms, k)
 	}
 	sort.Strings(p.Platforms)
@@ -98,10 +104,10 @@ func persona(c *ctx) *models.Persona {
 		if _, ok := parseDate(ev.Date); !ok {
 			continue
 		}
-		if isCreation(ev.Event) && (first == "" || ev.Date < first) {
+		if c.accountEvent(ev) && (first == "" || ev.Date < first) {
 			first, p.FirstSource = ev.Date, ev.Source
 		}
-		if last == "" || ev.Date > last {
+		if t, _ := parseDate(ev.Date); activity(ev, t) && (last == "" || ev.Date > last) {
 			last = ev.Date
 		}
 	}
@@ -261,7 +267,7 @@ func expertise(c *ctx) []models.Labelled {
 	agg := map[string]*models.Labelled{}
 	add := func(l models.Labelled, note string) {
 		k := strings.ToLower(l.Label)
-		if k == "" || c.protected(l.Label) {
+		if k == "" || c.protectedTag(l.Label) {
 			return
 		}
 		if e, ok := agg[k]; ok {
@@ -379,10 +385,13 @@ func schedule(g *models.GeoSummary) *models.Schedule {
 	var pat []string
 	switch {
 	case s.NightShare >= 0.30:
+		if tz.Wide {
+			break // the clock time is not known: no local-time claim
+		}
 		pat = append(pat, "a night owl (a third of activity falls between 22:00 and 05:00 local)")
-	case peak >= 9 && peak <= 17:
+	case !tz.Wide && peak >= 9 && peak <= 17:
 		pat = append(pat, "mostly active during working hours")
-	case peak >= 18 && peak <= 23:
+	case !tz.Wide && peak >= 18 && peak <= 23:
 		pat = append(pat, "mostly active in the evening")
 	}
 	switch {
@@ -428,7 +437,7 @@ func habits(c *ctx, p *models.Persona) (seen, exposure []string) {
 	}
 	topH, topN := "", 0
 	for h, set := range handles {
-		if len(set) > topN {
+		if len(set) > topN || (len(set) == topN && h < topH) {
 			topH, topN = h, len(set)
 		}
 	}

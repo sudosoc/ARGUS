@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -407,6 +408,7 @@ func (m *manager) start(req ScanRequest) (*scan, error) {
 		sc.mu.Unlock()
 	}
 	eng.OnFinding = func(f models.Finding) {
+		f.Details = maps.Clone(f.Details) // the engine writes to its own map after this call; live readers get a copy
 		sc.mu.Lock()
 		sc.hits++
 		sc.all = append(sc.all, f)
@@ -423,6 +425,11 @@ func (m *manager) start(req ScanRequest) (*scan, error) {
 
 	go func() {
 		defer cancel()
+		defer func() { // a panic in a late stage ends this investigation, not the server and every other one
+			if r := recover(); r != nil {
+				sc.finish(stateFailed, fmt.Sprint("internal error: ", r), nil, event{Type: "error", Data: map[string]string{"error": fmt.Sprint("internal error: ", r)}})
+			}
+		}()
 		rep, err := eng.Run(ctx, sc.Target)
 		if err != nil {
 			sc.finish(stateFailed, err.Error(), nil, event{Type: "error", Data: map[string]string{"error": err.Error()}})
@@ -526,5 +533,25 @@ func liveIdentities(ctx context.Context, sc *scan, t models.Target) {
 		sc.push(event{Type: "identities", Data: map[string]any{
 			"identities": res.Identities, "ambiguity": res.Note, "same_name": res.SameName, "target": t,
 		}})
+	}
+}
+
+// drain waits, up to limit, for running investigations to finish after the server was asked to stop; their context is the server's,
+// so they are already ending and saving what they collected.
+func (m *manager) drain(limit time.Duration) {
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		running := 0
+		for _, s := range m.scans {
+			if !s.finished() {
+				running++
+			}
+		}
+		m.mu.Unlock()
+		if running == 0 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }

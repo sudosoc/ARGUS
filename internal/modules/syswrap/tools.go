@@ -16,8 +16,10 @@ import (
 // Tool describes how to run one external CLI program and turn its stdout into
 // Findings. Each element returned by Args is one invocation's argument list.
 type Tool struct {
-	Name     string
-	Binary   string
+	Name   string
+	Binary string
+	// Withhold keeps the raw output of a tool out of the case: it can hold leaked credentials. Only its size is kept.
+	Withhold bool
 	Requires []string // Inputs fields that must be non-empty: username, email, domain, phone
 	Timeout  time.Duration
 	Args     func(Inputs) [][]string

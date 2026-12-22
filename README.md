@@ -4,9 +4,9 @@
 
 # SUDOSOC ARGUS
 
-API-less OSINT reconnaissance in Go. Give it any combination of full name, username, email, phone, domain, IP address, company, ASN, crypto wallet and location; it decides which modules apply, runs them concurrently on a shared worker pool, follows the strongest new leads it discovers, resolves everything it finds into separate people (never blending two people who share a name), and exports reports in 13 formats.
+API-less OSINT reconnaissance in Go. Give it any combination of full name, username, email, phone, domain, IP address, company, ASN, crypto wallet and location; it decides which modules apply, runs them concurrently on a shared worker pool, follows the strongest new leads it discovers, resolves everything it finds into separate people (never blending two people who share a name), and exports reports in 17 formats.
 
-At a glance: **10,600+ username sites** (WhatsMyName + Sherlock + Maigret, in three depth tiers) · **30 modules** · **identity resolution with reliability scores** · **location and time-zone analysis** · **sanctions screening, OpenPGP key lookup, look-alike domains, tracking-ID history, platform-ID timestamps, Bluesky social circle, public code search** · **file, place and period inputs (pictures with OCR, documents, videos, coordinates, dates)** · **API settings with encrypted keys** · **saved cases with comparison** · **SQL / Markdown / STIX / MISP / Maltego / GraphML exports**.
+At a glance: **10,600+ username sites** (WhatsMyName + Sherlock + Maigret, in five depth tiers) · **59 collectors** (37 that run by question, 22 opt-in post copiers) · **identity resolution with reliability scores** · **location and time-zone analysis** · **sanctions screening, OpenPGP key lookup, look-alike domains, tracking-ID history, platform-ID timestamps, Bluesky social circle, public code search** · **file, place and period inputs (pictures with OCR, documents, videos, coordinates, dates)** · **API settings with encrypted keys** · **saved cases with comparison** · **SQL / Markdown / STIX / MISP / Maltego / GraphML exports**.
 
 > Use only on subjects you are lawfully permitted to investigate. Results are leads, not proof of identity. Licensed under the [AGPL-3.0](LICENSE); name and artwork reserved (see [Licence](#licence)).
 
@@ -48,7 +48,6 @@ The interface is organised into eight pages (Summary, Person, Accounts, Posts, C
 | ![Sources](docs/screenshots/51-posts-sources.png)<br>**51. Sources:** what was copied from each account and why anything is missing. |  |
 | ![Activity](docs/screenshots/52-posts-activity.png)<br>**52. Activity:** items per month, hour and weekday. |  |
 | ![Topics and people](docs/screenshots/53-posts-topics.png)<br>**53. Topics and people:** tags, who they talk to, links and writing habits. |  |
-| ![Compare people](docs/screenshots/54-compare-people.png)<br>**54. Compare people:** how likely two candidates are one person, pictures side by side, each signal with its weight. |  |
 | ![Accounts](docs/screenshots/55-accounts-list.png)<br>**55. Accounts:** every public account read, with its card and counts. |  |
 | ![Possible links](docs/screenshots/56-accounts-correlations.png)<br>**56. Possible links:** each pair with weighted signals, the pages they came from and the reason. |  |
 | ![Account](docs/screenshots/60-account-drawer.png)<br>**57. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. | ![Summary](docs/screenshots/64-summary-five-pages.png)<br>**58. Five pages, then sections:** Summary, People & accounts, Infrastructure, Media & places, Evidence & report; the sections of the open page sit in the left rail, empty ones folded away. |
@@ -80,7 +79,7 @@ The web form asks **what you want to find out** (identify, check a claimed ident
 
 ## Public profile cards
 
-`profilecard` is built in and runs by default in the identify, verify and exposure questions: for the username you typed it reads the public profile page of about 30 sites (Instagram, Facebook, Threads, TikTok, YouTube, Telegram, Steam, Linktree, Tumblr, Behance, Vimeo, Spotify…) as a visitor sees it (name, bio, picture, followers, link in the bio), then reads the page of every account the username scan found,, follows the bio's personal site and trusts it only when it links back, and feeds the result into identity resolution and Compare. Nothing is signed into; a sign-in page is reported as a coverage gap, never as "not found". See [docs/PROFILECARD.md](docs/PROFILECARD.md).
+`profilecard` is built in and runs by default in the identify, verify and exposure questions: for the username you typed it reads the public profile page of about 40 sites (Instagram, Facebook, Threads, TikTok, YouTube, Telegram, Steam, Linktree, Tumblr, Behance, Vimeo, Spotify…) as a visitor sees it (name, bio, picture, followers, link in the bio), then reads the page of every account the username scan found,, follows the bio's personal site and trusts it only when it links back, and feeds the result into identity resolution and Compare. Nothing is signed into; a sign-in page is reported as a coverage gap, never as "not found". See [docs/PROFILECARD.md](docs/PROFILECARD.md).
 
 ## Accounts, correlations and evidence
 
@@ -328,7 +327,7 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 
 | Module | Needs | What it does |
 |---|---|---|
-| `social` | username / alias | Probes **10,600+ platforms** from the WhatsMyName, Sherlock and Maigret lists (embedded, merged and de-duplicated) in three tiers: `core` (about 1,100 popular, well-maintained sites), `extended` (about 3,200) and `all` (the default: adds about 7,400 template-based forums and small communities, so nothing is left out). Several markers per outcome, redirect checks, username patterns and anti-bot error markers; adult sites are opt-in with `-categories nsfw`; adds page title / bio / avatar when present. |
+| `social` | username / alias | Probes **10,600+ platforms** from the WhatsMyName, Sherlock and Maigret lists (embedded, merged and de-duplicated) in five tiers: `quick` (about 480), `core` (about 1,100 popular, well-maintained sites), `extended` (about 3,200), `wide` (about 5,400) and `all` (the default: adds about 7,400 template-based forums and small communities, so nothing is left out). Several markers per outcome, redirect checks, username patterns and anti-bot error markers; adult sites are opt-in with `-categories nsfw`; adds page title / bio / avatar when present. |
 | `phone` | phone | libphonenumber analysis: validity, country, region/area, line type (mobile / landline / VoIP), original carrier, time zones, all formats. |
 | `crypto` | wallet | Bitcoin (mempool.space) and Ethereum/EVM (Blockscout): balance, tx counts, activity window, contract status, ENS name. |
 | `ens` | wallet or `.eth` name | ENS primary name (checked both ways), address and the owner-set text records (website, X, GitHub, e-mail, avatar, description) read from a public Ethereum node, and the public Farcaster account tied to the same wallet (public hub). |
@@ -410,11 +409,11 @@ The Identity tab opens with one hero card (photo, name, match score, sources, co
 
 ## Cases, comparison and source status
 
-Every finished scan in the web UI is saved as a case (`~/.config/argus/cases`, or `$ARGUS_CASES`, files mode 0600). **Saved cases** re-opens one and compares any two runs of a target to show what appeared or disappeared. **Source status** probes the ~23 public services ARGUS relies on, so a blocked source is not mistaken for "nothing found". On any candidate person, **Compare with best match** shows the two side by side. **📋 Copy page for ARGUS** is a bookmarklet: you open a profile yourself while logged in, click it, and paste the copied text into the Paste text box; ARGUS never logs in anywhere.
+Every finished scan in the web UI is saved as a case (`~/.config/argus/cases`, or `$ARGUS_CASES`, files mode 0600). **Saved cases** re-opens one and compares any two runs of a target to show what appeared or disappeared. **Source status** probes the public services ARGUS relies on ARGUS relies on, so a blocked source is not mistaken for "nothing found". On any candidate person, **Compare with best match** shows the two side by side. **📋 Copy page for ARGUS** is a bookmarklet: you open a profile yourself while logged in, click it, and paste the copied text into the Paste text box; ARGUS never logs in anywhere.
 
 ### Pivoting: findings feed each other
 
-Modules report **entities** (emails, domains, IPs, usernames, names, phones) they discover. After the first pass the engine follows the *strong* ones once (up to `-max-pivots`, default 10): a found email goes to `footprint`, a domain to `domain`, an IP to `ip`, a username to `social` + `profiles`. Results of that second pass are tagged `via email:…` etc. E-mails, domains and IPs the person stated on their own pages start while the first pass is still running, and are checked again against the full first pass (`-no-early-pivot` waits instead). The profile page of each account the username scan finds is likewise read as soon as the account is found, with the same accounts read as before (`-no-early-enrich` waits instead). Disable following with `-no-pivot`; `-modules` restrictions also apply to the second pass.
+Modules report **entities** (emails, domains, IPs, usernames, names, phones) they discover. After the first pass the engine follows the *strong* ones once (up to `-max-pivots`, default 30): a found email goes to `footprint`, a domain to `domain`, an IP to `ip`, a username to `social` + `profiles`. Results of that second pass are tagged `via email:…` etc. E-mails, domains and IPs the person stated on their own pages start while the first pass is still running, and are checked again against the full first pass (`-no-early-pivot` waits instead). The profile page of each account the username scan finds is likewise read as soon as the account is found, with the same accounts read as before (`-no-early-enrich` waits instead). Disable following with `-no-pivot`; `-modules` restrictions also apply to the second pass.
 
 ### Smart pivots: names, derived handles and inferences
 
@@ -430,7 +429,7 @@ Every picture, post, account, person, fact, correlation, evidence record, host a
 
 ### Data sources and what "API-less" means here
 
-No API keys or accounts are used anywhere. Besides scraping and DNS, the tool reads a handful of **public, unauthenticated web endpoints** that sites serve to anyone: RDAP, crt.sh / certspotter / HackerTarget (subdomains, reverse IP), Internet Archive CDX, Gravatar, GitHub / GitLab / Keybase / npm / Hacker News / Mastodon / Lichess / Chess.com / DEV / Docker Hub / Stack Exchange public profile data, Wikipedia / Wikidata / ORCID / OpenAlex, Shodan InternetDB, ipwho.is, Team Cymru (DNS) and Hudson Rock's free stealer-index counts. Several are rate-limited per IP or go offline at times; failures are reported as errors and never stop a run.
+No API keys or accounts are needed for any default collector. Services that need a key (the optional keyed collector, model providers) run only after you save a key in Settings and switch them on; the typed value is then sent to that vendor. Besides scraping and DNS, the tool reads a handful of **public, unauthenticated web endpoints** that sites serve to anyone: RDAP, crt.sh / certspotter / HackerTarget (subdomains, reverse IP), Internet Archive CDX, Gravatar, GitHub / GitLab / Keybase / npm / Hacker News / Mastodon / Lichess / Chess.com / DEV / Docker Hub / Stack Exchange public profile data, Wikipedia / Wikidata / ORCID / OpenAlex, Shodan InternetDB, ipwho.is, Team Cymru (DNS) and Hudson Rock's free stealer-index counts. Several are rate-limited per IP or go offline at times; failures are reported as errors and never stop a run.
 
 ### Username sites: sources, tiers and refreshing
 

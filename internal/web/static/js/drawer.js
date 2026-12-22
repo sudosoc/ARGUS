@@ -122,6 +122,7 @@
     document.body.classList.remove("has-drawer");
     hist.back = []; hist.fwd = [];
     updateNav();
+    document.dispatchEvent(new CustomEvent("argus:drawer-closed"));
     if (opener && document.contains(opener)) opener.focus();
     opener = null;
   };

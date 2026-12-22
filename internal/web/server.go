@@ -262,6 +262,10 @@ func (s *Server) Run(ctx context.Context, onReady func()) error {
 	case err := <-errc:
 		return err
 	case <-ctx.Done():
+		// running investigations are asked to stop and given time to save what they have before the process exits
+		if s.mgr != nil {
+			s.mgr.drain(20 * time.Second)
+		}
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(sctx)

@@ -61,10 +61,17 @@ func MatchNames(a, b string) NameMatch {
 		if len(wb) < len(wa) {
 			small, big = wb, wa
 		}
-		if lvl := tokensCover(small, big); lvl == 2 {
+		switch lvl := tokensCover(small, big); {
+		case lvl == 2 && len(big) > len(small) && !covers(small, big[0]):
+			// "Khaled Elsayed" inside "Omar Khaled Mahmoud Elsayed" is the father, not Omar
+			return NamePartial
+		case lvl == 2:
 			return NameStrong
-		} else if lvl == 1 {
+		case lvl == 1:
 			return NamePartial // only a transliteration-skeleton match somewhere
+		}
+		if initialsAgree(wa, wb) { // "Omar K. Elsayed" and "Omar Khaled Elsayed"
+			return NameStrong
 		}
 		// initial + same last word: "j roe" vs "jane roe"
 		fa, la := wa[0], wa[len(wa)-1]
@@ -113,6 +120,32 @@ func tokensCover(small, big []string) int {
 		}
 	}
 	return worst
+}
+
+// covers reports whether one of the words is, in any spelling, w.
+func covers(ws []string, w string) bool {
+	for _, x := range ws {
+		if tokenLevel(x, w) == 2 {
+			return true
+		}
+	}
+	return false
+}
+
+// initialsAgree is true for two names of the same length whose first and last words agree in full and whose middle words agree or
+// are each other's initial.
+func initialsAgree(a, b []string) bool {
+	n := len(a)
+	if n != len(b) || n < 3 || len(a[0]) < 2 || len(b[0]) < 2 || tokenLevel(a[0], b[0]) != 2 || tokenLevel(a[n-1], b[n-1]) != 2 {
+		return false
+	}
+	for i := 1; i < n-1; i++ {
+		x, y := []rune(a[i]), []rune(b[i])
+		if tokenLevel(a[i], b[i]) != 2 && !((len(x) == 1 || len(y) == 1) && x[0] == y[0]) {
+			return false
+		}
+	}
+	return true
 }
 
 func subset(small, big []string) bool {

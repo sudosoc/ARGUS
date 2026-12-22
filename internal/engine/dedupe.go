@@ -4,6 +4,7 @@
 package engine
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -81,4 +82,9 @@ func addOffer(rep *models.Report, o models.Offer) {
 		}
 	}
 	rep.Offers = append(rep.Offers, o)
+}
+
+// dropOffer removes a lead from the offers once it has been followed after all.
+func dropOffer(rep *models.Report, typ, val string) {
+	rep.Offers = slices.DeleteFunc(rep.Offers, func(o models.Offer) bool { return o.Type == typ && strings.EqualFold(o.Value, val) })
 }

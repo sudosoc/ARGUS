@@ -256,10 +256,17 @@ func (s *Scanner) run(ctx context.Context, hc *httpx.Client, in Inputs, j job, e
 	if dir != "" {
 		full += readReportFiles(dir)
 	}
+	stderr, errMsg := res.Stderr, errText(err)
+	if j.tool.Withhold {
+		full, stderr = "raw output withheld: it can contain leaked credentials", ""
+		if err != nil {
+			errMsg = "the tool failed (details withheld)"
+		}
+	}
 	emit(models.Finding{Source: j.tool.Name, Category: "toolrun", Status: models.StatusFound, Details: map[string]string{
-		"command": j.bin + " " + strings.Join(redactDir(args, dir), " "), "output": full, "stderr": res.Stderr,
+		"command": j.bin + " " + strings.Join(redactDir(args, dir), " "), "output": full, "stderr": stderr,
 		"bytes": strconv.Itoa(len(full)), "duration_ms": strconv.FormatInt(res.Duration.Milliseconds(), 10),
-		"truncated": yesNo(res.Truncated), "error": errText(err),
+		"truncated": yesNo(res.Truncated), "error": errMsg,
 	}})
 
 	var findings []models.Finding

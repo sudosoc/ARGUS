@@ -46,7 +46,7 @@ func life(c *ctx) *models.LifeTimeline {
 	// bursts: three or more account creations from different sources inside 30 days
 	var created []ev
 	for _, e := range evs {
-		if isCreation(e.raw.Event) {
+		if c.accountEvent(e.raw) {
 			created = append(created, e)
 		}
 	}
@@ -77,7 +77,12 @@ func life(c *ctx) *models.LifeTimeline {
 	}
 
 	// recency
-	last := evs[len(evs)-1].t
+	last := evs[0].t
+	for _, e := range evs { // a future date or an expiry is not activity
+		if activity(e.raw, e.t) {
+			last = e.t
+		}
+	}
 	switch age := time.Since(last); {
 	case age <= 60*24*time.Hour:
 		l.Anomalies = append(l.Anomalies, models.Anomaly{Kind: "recent", Period: dayString(last), Text: "Activity in the last two months: the subject is currently active online."})

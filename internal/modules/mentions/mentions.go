@@ -90,15 +90,8 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	var rows []scored
 	for _, a := range all {
 		low := strings.Join(identity.Words(a.Title), " ")
-		// the headline must name the person (all words) to be listed at all
-		ok := true
-		for _, w := range identity.Words(t.FullName) {
-			if !strings.Contains(low, w) {
-				ok = false
-				break
-			}
-		}
-		if !ok {
+		// the headline must name the person to be listed at all: the typed name or its other spelling, as whole words
+		if !identity.NameInText(a.Title, names...) {
 			continue
 		}
 		var hit []string

@@ -79,3 +79,11 @@ func TestCaseIndexInvalidation(t *testing.T) {
 		t.Fatalf("index should be pruned, has %d", n)
 	}
 }
+
+func TestSnippetSurvivesCaseFoldingThatChangesLength(t *testing.T) {
+	text := "Ⱥ" + strings.Repeat("x", 30) + " needle here"
+	got, ok := snippet(text, "needle")
+	if !ok || !strings.Contains(got, "needle") {
+		t.Fatalf("snippet = %q, %v", got, ok)
+	}
+}

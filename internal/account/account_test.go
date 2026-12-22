@@ -76,7 +76,7 @@ func TestBuildAccount(t *testing.T) {
 func TestHistoryFillsChanges(t *testing.T) {
 	now := time.Now().UTC()
 	h := history.Open(filepath.Join(t.TempDir(), "h.json"))
-	h.Observe("instagram:lhassan", history.Snapshot{At: now.AddDate(0, -2, 0), Name: "Layla", Bio: "student", PhotoHash: "0000ffff0000ffff"})
+	h.Observe("instagram:lhassan", history.Snapshot{At: now.AddDate(0, -2, 0), Name: "Layla", Bio: "student", PhotoHash: "0000ffff0000ffff", Links: []string{"old.example"}})
 	a := Build(fixture(now), h, now)[0]
 	fields := map[string]bool{}
 	for _, c := range a.Changes {
@@ -172,5 +172,86 @@ func TestBuildIsDeterministicAndKeepsSamePlatformAccountsApart(t *testing.T) {
 	}
 	if first != "one,two,three," {
 		t.Fatalf("claims should follow the sorted site names: %q", first)
+	}
+}
+
+func TestGluedTagsAndPlainBioLinks(t *testing.T) {
+	now := time.Now().UTC()
+	rep := fixture(now)
+	rep.Posts = append(rep.Posts, models.Post{Platform: "Instagram", Handle: "lhassan", Kind: "post", Time: now.Format(time.RFC3339), Tags: []string{"proudmuslim", "mentalhealth", "gaypride"}})
+	a := Build(rep, nil, now)[0]
+	for _, tg := range a.TopTags {
+		if tg.Label == "proudmuslim" || tg.Label == "mentalhealth" || tg.Label == "gaypride" {
+			t.Errorf("protected joined tag listed: %+v", a.TopTags)
+		}
+	}
+	got := ClaimedFromText("Dev. https://instagram.com/rana.adel and github.com/rana")
+	have := map[string]string{}
+	for _, c := range got {
+		have[c.Platform] = c.Handle
+	}
+	if have["instagram"] != "rana.adel" || have["github"] != "rana" {
+		t.Errorf("plain addresses not read: %+v", got)
+	}
+	for _, bio := range []string{"Brand x - photographer | yt: weekly", "DJ x @someoneelse"} {
+		for _, c := range ClaimedFromText(bio) {
+			if c.Platform == "twitter" {
+				t.Errorf("%q claims twitter %q", bio, c.Handle)
+			}
+		}
+	}
+	if c := ClaimedFromText("x: rana_adel"); len(c) != 1 || c[0].Platform != "twitter" {
+		t.Errorf("x at the start is a platform: %+v", c)
+	}
+}
+
+func TestNameDoesNotDependOnWhichCollectorAnsweredFirst(t *testing.T) {
+	mk := func(names ...string) string {
+		var fs []models.Finding
+		for _, n := range names {
+			fs = append(fs, models.Finding{Module: "profiles", Source: "GitHub", Status: models.StatusFound, Record: &models.Record{Platform: "GitHub", URL: "https://github.com/rana", Name: n, Usernames: []string{"github:rana"}}})
+		}
+		return Build(&models.Report{Findings: fs}, nil, time.Now())[0].Name
+	}
+	if a, b := mk("rana", "Rana Adel"), mk("Rana Adel", "rana"); a != "Rana Adel" || b != "Rana Adel" {
+		t.Fatalf("%q %q", a, b)
+	}
+}
+
+func TestLessCompleteReadingIsNotAChange(t *testing.T) {
+	now := time.Now().UTC()
+	h := history.Open(filepath.Join(t.TempDir(), "h.json"))
+	h.Observe("github:rana", history.Snapshot{At: now.AddDate(0, 0, -2), Name: "Rana", Bio: "engineer in Cairo", Links: []string{"rana.example"}, Private: true})
+	a := &models.Account{Key: "github:rana", Name: "Rana"} // a collector that returned only the name
+	snapshot(a, nil, h, now)
+	if len(a.Changes) != 0 {
+		t.Fatalf("absence reported as change: %+v", a.Changes)
+	}
+	b := &models.Account{Key: "github:rana", Name: "Rana", Bio: "engineer in Dubai", Links: []models.Link{{URL: "https://rana.example", Kind: "own-site"}}, Private: true}
+	h2 := history.Open(filepath.Join(t.TempDir(), "h2.json"))
+	h2.Observe("github:rana", history.Snapshot{At: now.AddDate(0, 0, -2), Name: "Rana", Bio: "engineer in Cairo", Links: []string{"rana.example"}, Private: true})
+	snapshot(b, nil, h2, now)
+	if len(b.Changes) != 1 || b.Changes[0].Field != "bio" {
+		t.Fatalf("a real bio edit must still show: %+v", b.Changes)
+	}
+}
+
+func TestPostsOfNameAtServerAccountsAreNotMixed(t *testing.T) {
+	now := time.Now().UTC()
+	mk := func(h string) models.Finding {
+		return models.Finding{Module: "profiles", Source: "Mastodon", Status: models.StatusFound, Record: &models.Record{Platform: "Mastodon", URL: "https://" + h, Name: "Fox", Usernames: []string{"mastodon:" + h}}}
+	}
+	rep := &models.Report{Findings: []models.Finding{mk("fox@one.example"), mk("fox@two.example")}}
+	for i := 0; i < 20; i++ {
+		rep.Posts = append(rep.Posts, models.Post{Platform: "Mastodon", Handle: "fox@one.example", Kind: "post", Time: now.Format(time.RFC3339), Text: "hello world this is a post"})
+	}
+	for _, a := range Build(rep, nil, now) {
+		n := 0
+		if a.Activity != nil {
+			n = a.Activity.Posts
+		}
+		if a.Handle == "fox@one.example" && n != 20 || a.Handle == "fox@two.example" && n != 0 {
+			t.Errorf("%s has %d posts", a.Handle, n)
+		}
 	}
 }

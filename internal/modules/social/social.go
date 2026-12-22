@@ -169,23 +169,36 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		tblMu   sync.Mutex
 		table   []string // every check and its outcome: nothing is silent
 	)
+	tableLine := func(site *Site, user, outcome string, code int, link string) string {
+		return site.Name + "\t" + user + "\t" + outcome + "\t" + strconv.Itoa(code) + "\t" + link
+	}
 	rec := func(site *Site, user, outcome string, code int, link string) {
 		tblMu.Lock()
-		table = append(table, site.Name+"\t"+user+"\t"+outcome+"\t"+strconv.Itoa(code)+"\t"+link)
+		table = append(table, tableLine(site, user, outcome, code, link))
 		tblMu.Unlock()
 	}
 	// Several definitions can describe one site (Peoople has one per profile kind): the same profile is reported once.
-	var famMu sync.Mutex
-	famSeen := map[string]string{}
-	claim := func(site *Site, user string) string {
-		k := familyKey(site, user)
-		famMu.Lock()
-		defer famMu.Unlock()
-		if first, dup := famSeen[k]; dup {
-			return first
+	// The hits of such a site are held until the scan ends and only the best one is reported, so the answer never depends on
+	// which definition happened to reply first. A site with a single definition is reported at once.
+	famCount := map[string]int{}
+	for _, user := range users {
+		for i := range s.sites {
+			if site := &s.sites[i]; site.applicable(user) {
+				famCount[familyKey(site, user)]++
+			}
 		}
-		famSeen[k] = site.Name
-		return ""
+	}
+	var famMu sync.Mutex
+	famHeld := map[string][]heldHit{}
+	hold := func(site *Site, user string, f models.Finding, code int) bool {
+		k := familyKey(site, user)
+		if famCount[k] < 2 {
+			return false
+		}
+		famMu.Lock()
+		famHeld[k] = append(famHeld[k], heldHit{site, user, f, code})
+		famMu.Unlock()
+		return true
 	}
 	report := func() {
 		n := int(done.Add(1))
@@ -237,7 +250,7 @@ submit:
 					outcome = o
 					rec(st, u, o, c, l)
 				}
-				cause := s.check(ctx, d.HTTP, site, user, emit, false, first, claim)
+				cause := s.check(ctx, d.HTTP, site, user, emit, false, first, hold)
 				if o, ok := outcomeOf(outcome, cause, time.Since(start)); ok && ctx.Err() == nil {
 					notes.add(site.Name, o)
 					timing(site, user, start, o, outcome, false)
@@ -303,7 +316,7 @@ submit:
 					answered = true
 					outcome = o
 					rec(st, u, o, c, l)
-				}, claim)
+				}, hold)
 				if !answered && rctx.Err() != nil && ctx.Err() == nil {
 					exhausted(j) // cut off by the budget while waiting for the site
 					timing(j.site, j.user, start, outTimeout, "", true)
@@ -314,6 +327,38 @@ submit:
 		}
 		wg.Wait()
 		cancel()
+	}
+	// Hits held back because the site has several definitions: the best one is reported, the others stay visible in the table.
+	famKeys := make([]string, 0, len(famHeld))
+	for k := range famHeld {
+		famKeys = append(famKeys, k)
+	}
+	sort.Strings(famKeys)
+	for _, k := range famKeys {
+		hits := famHeld[k]
+		best := 0
+		for i, h := range hits {
+			if h.f.Confidence > hits[best].f.Confidence || (h.f.Confidence == hits[best].f.Confidence && h.site.Name < hits[best].site.Name) {
+				best = i
+			}
+		}
+		w := hits[best]
+		for i, h := range hits {
+			if i == best {
+				continue
+			}
+			old := tableLine(h.site, h.user, "found", h.code, h.f.URL)
+			nu := tableLine(h.site, h.user, "found (the same profile as "+w.site.Name+", reported once)", h.code, h.f.URL)
+			tblMu.Lock()
+			for j := range table {
+				if table[j] == old {
+					table[j] = nu
+					break
+				}
+			}
+			tblMu.Unlock()
+		}
+		emit(w.f)
 	}
 	phase("finish", 0, time.Time{})
 	_ = saveHistory(s.cfg.HistoryFile, notes, s.now())
@@ -353,6 +398,14 @@ submit:
 // retryPause is how long the second pass waits before it re-checks the transient failures.
 var retryPause = 3 * time.Second
 
+// heldHit is a found result kept until the best definition of its site is known.
+type heldHit struct {
+	site *Site
+	user string
+	f    models.Finding
+	code int
+}
+
 type retryJob struct {
 	site *Site
 	user string
@@ -371,7 +424,7 @@ const (
 // false, a connection-level failure is not reported: check returns what went wrong
 // so the caller can retry it later (and note it in the site's history); it returns
 // "" when the check reached an outcome or was not made.
-func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string), claim func(*Site, string) string) (retry string) {
+func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user string, emit func(models.Finding), final bool, rec func(*Site, string, string, int, string), hold func(*Site, string, models.Finding, int) bool) (retry string) {
 	if ctx.Err() != nil || !site.applicable(user) {
 		return ""
 	}
@@ -392,8 +445,18 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		f.Status = models.StatusError
 		msg := err.Error()
 		if models.CauseOf(msg) == models.CauseDNS {
-			if host := hostOf(base.URL); s.gone.check(ctx, host, site.Name) {
+			if host := site.definitionHost(); host != "" && s.gone.check(ctx, host, site.Name) {
 				msg = "dead definition: " + host + " no longer exists (DNS said so twice and a control lookup worked)"
+			} else if site.subdomain && host != "" {
+				// The site itself resolves, the account's own sub-domain does not: the account does not exist.
+				if uh := hostOf(site.checkURL(site.clean(user))); uh != "" && s.gone.check(ctx, uh, site.Name) {
+					f := base
+					f.Status = models.StatusNotFound
+					f.Details = map[string]string{"reason": "the sub-domain " + uh + " does not exist while " + host + " does"}
+					rec(site, user, "not found", 0, base.URL)
+					emit(f)
+					return ""
+				}
 			}
 		}
 		f.Details = map[string]string{"error": msg}
@@ -413,7 +476,7 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 		// A signature that is only a status code cannot tell a profile from a site that answers 200 for any name (forum
 		// templates, soft 404s). Those hits are always checked with a random username: if the site also "finds" that,
 		// the hit is rejected. Sites with their own content marker are checked only when the operator asked (-verify).
-		if s.cfg.Verify || !site.hasMarker() {
+		if s.cfg.Verify || !site.hasMarker() || (site.MCode != 0 && site.MCode == site.ECode && site.MString == "" && len(site.MStrings) == 0) {
 			canary := randomCanary()
 			cv, _, cerr := probe(ctx, c, site, canary)
 			switch {
@@ -448,14 +511,13 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 			emit(f)
 			return ""
 		}
-		if first := claim(site, user); first != "" {
-			rec(site, user, "found (the same profile as "+first+", reported once)", resp.StatusCode, base.URL)
-			return ""
-		}
 		f := base
 		f.Status = models.StatusFound
 		f.Confidence = conf
-		f.Details = map[string]string{"username": user, "http_status": strconv.Itoa(resp.StatusCode), "verification": state}
+		f.Details = map[string]string{"username": site.clean(user), "http_status": strconv.Itoa(resp.StatusCode), "verification": state}
+		if site.clean(user) != user {
+			f.Details["name note"] = "the site cannot hold the character(s) " + strconv.Quote(site.Strip) + ": the name was checked as " + site.clean(user)
+		}
 		if strings.HasPrefix(state, "unverified") {
 			f.Details["unverified"] = "yes"
 		}
@@ -478,6 +540,9 @@ func (s *Scanner) check(ctx context.Context, c *httpx.Client, site *Site, user s
 			}
 		}
 		rec(site, user, "found", resp.StatusCode, base.URL)
+		if hold(site, user, f, resp.StatusCode) {
+			return ""
+		}
 		emit(f)
 	case vBlocked:
 		// Rate limits and server trouble pass; a bot check or login wall does not (and is never worked around).
@@ -541,11 +606,11 @@ func probe(ctx context.Context, c *httpx.Client, site *Site, user string) (verdi
 		Method:     "GET",
 		URL:        site.checkURL(enc),
 		Headers:    site.Headers,
-		NoRedirect: site.Check == checkRedirect,
+		NoRedirect: site.Check == checkRedirect || (site.ECode >= 300 && site.ECode < 400),
 	}
 	if site.PostBody != "" {
 		req.Method = "POST"
-		req.Body = strings.ReplaceAll(site.PostBody, accountToken, user)
+		req.Body = strings.ReplaceAll(site.PostBody, accountToken, site.clean(user))
 	}
 	resp, err := c.Do(ctx, req)
 	if err != nil {
@@ -593,7 +658,7 @@ func classify(site *Site, r *httpx.Response) verdict {
 		switch {
 		case code >= 200 && code < 300:
 			return vPresent
-		case code == 403 || code == 407 || code == 429 || code == 503:
+		case code == 403 || code == 407 || code == 429 || code == 401 || code == 451 || code >= 500:
 			return vBlocked
 		case code >= 300 && code < 500:
 			return vAbsent
@@ -610,7 +675,7 @@ func classify(site *Site, r *httpx.Response) verdict {
 			return vAbsent
 		}
 	}
-	if site.MCode != 0 && code == site.MCode && site.MString == "" && len(site.MStrings) == 0 {
+	if site.MCode != 0 && site.MCode != site.ECode && code == site.MCode && site.MString == "" && len(site.MStrings) == 0 {
 		return vAbsent
 	}
 	if code == site.ECode && site.hasExistsMarker(body) {
@@ -618,10 +683,13 @@ func classify(site *Site, r *httpx.Response) verdict {
 	}
 
 	switch code {
-	case 403, 407, 429, 503:
+	case 403, 407, 429, 503, 401, 451:
 		return vBlocked
 	case 404, 410:
 		return vAbsent
+	}
+	if code >= 500 && code != site.ECode {
+		return vBlocked // the site is failing: not an answer about the account, and worth a second look
 	}
 	// Status matched "exists" but the content marker did not: the page is a
 	// generic/soft-404 shell rather than a profile.
@@ -735,7 +803,7 @@ func isSearchURL(u string) bool { return searchURL.MatchString(u) }
 
 // familyKey identifies "the same account on the same site" across the several definitions one site may have.
 func familyKey(site *Site, user string) string {
-	return siteid.Family(site.Name, site.prettyURL(user), user)
+	return siteid.Family(site.Name, site.prettyURL(user), site.clean(user))
 }
 
 // deadSites lists the definitions whose host was confirmed gone in this run.
@@ -744,7 +812,7 @@ func (s *Scanner) deadSites() []string {
 	defer s.gone.mu.Unlock()
 	var out []string
 	for i := range s.sites {
-		if h := hostOf(s.sites[i].prettyURL("x")); h != "" && s.gone.seen[h] {
+		if h := s.sites[i].definitionHost(); h != "" && s.gone.seen[h] {
 			out = append(out, s.sites[i].Name)
 		}
 	}

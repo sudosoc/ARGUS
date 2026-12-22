@@ -36,24 +36,72 @@ func TestElsayedFindsAlsayed(t *testing.T) {
 	}
 }
 
-func TestWordVariantsReverseAndSafe(t *testing.T) {
-	if !has(WordVariants("Alsayed"), "Elsayed") {
-		t.Fatalf("%v", WordVariants("Alsayed"))
+func TestSearchVariantsCoverTheSpacedAndJoinedForms(t *testing.T) {
+	for _, typed := range []string{"Seif El Sayed", "Seif El-Sayed", "Seif Elsayed", "Seif Alsayed"} {
+		v := SearchVariants(typed, 3)
+		if !(has(v, "Seif Elsayed") || has(v, "Seif Alsayed")) || !has(v, "Seif Alsayed") && !has(v, "Seif Elsayed") {
+			t.Errorf("%q: %v", typed, v)
+		}
 	}
-	if !has(WordVariants("Mostafa"), "Mustafa") {
-		t.Logf("rule variants of Mostafa: %v", WordVariants("Mostafa"))
+	if v := SearchVariants("Seif Elsayed", 1); len(v) != 1 || v[0] != "Seif Alsayed" {
+		t.Errorf("first variant of Seif Elsayed: %v", v)
 	}
-	for _, w := range []string{"Alexander", "Elias", "Albert"} { // not articles
-		for _, v := range WordVariants(w) {
-			if strings.EqualFold(v, "xander") || strings.EqualFold(v, "ias") {
-				t.Errorf("%s lost a real letter pair: %v", w, v)
+	if v := SearchVariants("Mohamed Elsayed", 1); len(v) != 1 || v[0] != "Mohamed Alsayed" {
+		t.Errorf("first variant of Mohamed Elsayed: %v", v)
+	}
+	for _, name := range []string{"سيف السيد", "أحمد المصري", "عبد الرحمن محمد", "كريم خليل", "Mohamed Salah", "Omar Al Harbi"} {
+		for _, v := range SearchVariants(name, 6) {
+			if isArabic(v) && strings.IndexFunc(v, func(r rune) bool { return r < 0x600 && r > 0x40 }) >= 0 {
+				t.Errorf("%q gives the mixed-script spelling %q", name, v)
 			}
 		}
 	}
-	if WordVariants("Al") != nil || WordVariants("محمد") != nil {
-		t.Fatal("short and Arabic words have no rule variants")
+	if v := SearchVariants("Dr. Seif Elsayed", 2); has(v, "Dr. Seif Alsayed") || !has(v, "Seif Alsayed") {
+		t.Errorf("titles are not part of the name: %v", v)
 	}
-	if got := SearchVariants("Seif Elsayed", 3); len(got) > 3 {
-		t.Fatalf("cap ignored: %v", got)
+}
+
+func TestMatchNamesSpellingTable(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want NameMatch
+	}{
+		{"Seif Elsayed", "Seif Alsayed", NameStrong}, {"Seif El Sayed", "Seif Elsayed", NameStrong}, {"Seif El-Sayed", "Seif Alsayed", NameStrong},
+		{"Mahmoud Abd El Rahman", "Mahmoud Abdelrahman", NameStrong}, {"Abd El-Rahman Ali", "Abdulrahman Ali", NameStrong},
+		{"Abd El-Rahman Ali", "عبد الرحمن علي", NameStrong}, {"Ali Abou Zeid", "Ali Abu Zeid", NameStrong},
+		{"Khalid bin Fahd Alharbi", "Khalid Fahd Alharbi", NameStrong}, {"Ahmed Salah El Din", "Ahmed Salaheldin", NameStrong},
+		{"Ahmed Noureldin", "احمد نور الدين", NameStrong}, {"Dr. Ahmed Samir", "Ahmed Samir", NameStrong},
+		{"Youssef Khaled", "Yusuf Khalid", NameStrong}, {"سيف السيد", "Seif Elsayed", NameStrong}, {"كريم خليل", "Karim Khalil", NameStrong},
+		{"أحمد العتيبي", "Ahmed Alotaibi", NameStrong}, {"محمد الحربي", "Mohamed Alharbi", NameStrong},
+		{"Omar K. Elsayed", "Omar Khaled Elsayed", NameStrong}, {"Alexandra White", "Alex White", NameStrong},
+		// different people must not be called the same name (a weak match is only a hint)
+		{"Joan Smith", "Jean Smith", NameNone}, {"Mary Lane", "Mario Luna", NameNone}, {"Dana Reed", "Dean Rudy", NameNone},
+		{"Rashad Hamed", "Rashid Hamid", NamePartial}, {"Nada Hassan", "Nadia Hassan", NameNone},
+		{"Mark Aldridge", "Mark Eldridge", NamePartial}, {"John Alford", "John Ford", NameNone}, {"Albert Stone", "Elbert Stone", NamePartial},
+		{"Khaled Elsayed", "Omar Khaled Mahmoud Elsayed", NamePartial}, {"Omar K. Elsayed", "Omar Mahmoud Elsayed", NameNone},
+		{"Dr. Ahmed", "Dr. Mona Ahmed", NamePartial}, {"Al Gore", "Al Gore", NameStrong},
+	} {
+		got, rev := MatchNames(c.a, c.b), MatchNames(c.b, c.a)
+		if got != c.want || rev != c.want {
+			t.Errorf("MatchNames(%q,%q) = %v / reversed %v, want %v", c.a, c.b, got, rev, c.want)
+		}
+	}
+}
+
+func TestHandlePartsAndNameWords(t *testing.T) {
+	for in, want := range map[string]string{
+		"Abdel Rahman Ali": "abdelrahman ali", "Ahmed Abdel Rahman": "ahmed abdelrahman", "Omar El Sayed": "omar elsayed", "Ali Abu Zeid": "ali abuzeid",
+		"Ahmed Salah El Din": "ahmed salaheldin", "Omar Elsayed, PhD": "omar elsayed", "José García": "jose garcia", "Dr. Seif Alsayed": "seif alsayed",
+		"Łukasz Żak": "lukasz zak", "وليد حازم": "waleed hazem",
+	} {
+		if got := strings.Join(HandleParts(in), " "); got != want {
+			t.Errorf("HandleParts(%q) = %q want %q", in, got, want)
+		}
+	}
+	if HandleParts("سيف السيد") == nil {
+		t.Error("seif / elsayed are in the dictionary now")
+	}
+	if NameWords("El Sayed") != 1 || NameWords("Omar El Sayed") != 2 || NameWords("Dr. Seif") != 1 {
+		t.Error("NameWords")
 	}
 }

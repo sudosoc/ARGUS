@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sudosoc/argus/internal/identity"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -32,7 +33,7 @@ func authenticity(c *ctx) *models.Authenticity {
 	// age of the oldest account
 	var first time.Time
 	for _, ev := range c.rep.Timeline {
-		if isCreation(ev.Event) {
+		if c.accountEvent(ev) {
 			if t, ok := parseDate(ev.Date); ok && (first.IsZero() || t.Before(first)) {
 				first = t
 			}
@@ -81,7 +82,7 @@ func authenticity(c *ctx) *models.Authenticity {
 	// third parties
 	third := 0
 	for _, f := range c.hits {
-		if independent[f.Module] && f.Record != nil {
+		if independent[f.Module] && c.ownRecord(f) {
 			third++
 		}
 	}
@@ -168,6 +169,12 @@ func abs(n int) int {
 	return n
 }
 
+// sameAccount reports whether two records are two readings of one account (same address, or same platform and handle).
+func sameAccount(a, b *models.Record) bool {
+	u := func(s string) string { return strings.TrimRight(strings.ToLower(s), "/") }
+	return a.URL != "" && u(a.URL) == u(b.URL) || strings.EqualFold(a.Platform, b.Platform) && handleOf(a) != "" && handleOf(a) == handleOf(b)
+}
+
 // accountFlags notes what is odd or reassuring about each of the person's accounts.
 func accountFlags(c *ctx) []models.AccountFlag {
 	if c.primary == nil {
@@ -200,7 +207,7 @@ func accountFlags(c *ctx) []models.AccountFlag {
 			fl = append(fl, "empty profile: no bio and no picture")
 		}
 		for _, o := range byPhoto[r.Photo] {
-			if r.Photo != "" && o != r && o.Name != "" && r.Name != "" && !strings.EqualFold(o.Name, r.Name) {
+			if r.Photo != "" && o != r && !sameAccount(o, r) && o.Name != "" && r.Name != "" && !strings.EqualFold(o.Name, r.Name) && identity.MatchNames(o.Name, r.Name) == identity.NameNone {
 				fl = append(fl, "picture also used under a different name ("+o.Name+" on "+o.Platform+")")
 				break
 			}

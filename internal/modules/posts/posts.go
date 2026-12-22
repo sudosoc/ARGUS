@@ -187,9 +187,11 @@ func finding(c collector, handle string, res result) models.Finding {
 		rec.Verified = rec.Verified || res.Details["verified"] == "yes"
 		rec.Private = rec.Private || strings.HasPrefix(res.Details["private"], "yes")
 		f.Record = &rec
-		if f.Status == models.StatusNotFound {
-			f.Status = models.StatusFound
+		if f.Status == models.StatusError { // the profile was read, only its posts were not: keep the card, say why
+			f.Details["note"] = note
+			delete(f.Details, "error")
 		}
+		f.Status = models.StatusFound
 		for k, v := range res.Details {
 			f.Details[k] = v
 		}
@@ -209,6 +211,23 @@ func finding(c collector, handle string, res result) models.Finding {
 		f.Details["error"] = note
 	}
 	return f
+}
+
+// failNote words a read that did not work, so an outage or an unreadable answer is never taken for "no account".
+func failNote(place string, code int, partial bool) string {
+	var s string
+	switch {
+	case code == 0:
+		s = place + " could not be reached"
+	case code == 200:
+		s = place + " answered with something unreadable"
+	default:
+		s = place + " answered HTTP " + itoa(code)
+	}
+	if partial {
+		return s + "; partial"
+	}
+	return s + ": not collected"
 }
 
 func day(t string) string {

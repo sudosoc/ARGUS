@@ -69,7 +69,10 @@ func parsePhone(p string) phoneInfo {
 func parsePhoneFor(t models.Target) phoneInfo {
 	p := phone.Normalize(t.Phone)
 	t.Phone = p
-	region, _ := phone.RegionFor(t)
+	region, how := phone.RegionFor(t)
+	if how == "code" {
+		p = "+" + p
+	}
 	if !strings.HasPrefix(p, "+") && region == "" {
 		return parsePhone(p)
 	}

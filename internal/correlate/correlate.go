@@ -113,12 +113,17 @@ func newIndex(rep *models.Report) *index {
 		}
 	}
 	ix.texts = map[string][]string{}
+	accKeys := make([]string, 0, len(rep.Accounts))
+	for _, a := range rep.Accounts {
+		accKeys = append(accKeys, a.Key)
+	}
+	locate := account.Locator(accKeys)
 	for _, p := range rep.Posts {
 		switch p.Kind {
 		case "post", "reply", "comment":
 			if len(strings.TrimSpace(p.Text)) > 20 {
-				k := account.Platform(p.Platform) + ":" + strings.ToLower(strings.SplitN(strings.TrimPrefix(p.Handle, "@"), "@", 2)[0])
-				if len(ix.texts[k]) < 80 { // 80 items are plenty to measure a habit
+				k := locate(p.Platform, p.Handle)     // the account itself: name@server accounts are not mixed
+				if k != "" && len(ix.texts[k]) < 80 { // 80 items are plenty to measure a habit
 					ix.texts[k] = append(ix.texts[k], p.Text)
 				}
 			}
@@ -182,7 +187,7 @@ func newIndex(rep *models.Report) *index {
 			}
 		}
 		for _, c := range a.Claimed {
-			inf.claims[account.Key(c.Platform, c.Handle)] = true
+			inf.claims[account.Key(c.Platform, baseOf(c.Handle))] = true // only a prefilter: claims() checks the server
 		}
 		ix.per = append(ix.per, inf)
 		ix.keysOrder = append(ix.keysOrder, a.Key)
@@ -196,10 +201,8 @@ func (ix *index) styleFor(k string) *Style {
 		return ix.style[k]
 	}
 	ix.styled[k] = true
-	a := ix.byKey[k]
-	key := account.Platform(a.Platform) + ":" + strings.ToLower(strings.SplitN(a.Handle, "@", 2)[0])
-	if len(ix.texts[key]) >= minItems {
-		ix.style[k] = StyleOf(ix.texts[key])
+	if len(ix.texts[k]) >= minItems {
+		ix.style[k] = StyleOf(ix.texts[k])
 	}
 	return ix.style[k]
 }
@@ -207,7 +210,7 @@ func (ix *index) styleFor(k string) *Style {
 // related is the cheap test: do these two accounts have anything in common worth weighing?
 func (ix *index) related(i, j int) bool {
 	a, b := ix.per[i], ix.per[j]
-	if a.claims[ix.accKey(j)] || b.claims[ix.accKey(i)] {
+	if a.claims[ix.baseKey(j)] || b.claims[ix.baseKey(i)] {
 		return true
 	}
 	if _, ok := ix.cross[crossKey(ix.accKey(i), ix.accKey(j))]; ok {
@@ -247,6 +250,27 @@ func (ix *index) related(i, j int) bool {
 }
 
 func (ix *index) accKey(i int) string { return ix.keysOrder[i] }
+
+// baseKey is the account key without a name@server server part: the form a claim is indexed by.
+func (ix *index) baseKey(i int) string {
+	p, h, _ := strings.Cut(ix.keysOrder[i], ":")
+	return p + ":" + baseOf(h)
+}
+
+func baseOf(h string) string {
+	return strings.ToLower(strings.SplitN(strings.TrimPrefix(strings.TrimSpace(h), "@"), "@", 2)[0])
+}
+
+// serverOf is the server a handle or claim names (name@server, or the host of the claimed address), or "".
+func serverOf(handle, rawURL string) string {
+	if _, s, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(handle), "@"), "@"); ok {
+		return strings.ToLower(s)
+	}
+	if rawURL != "" {
+		return strings.ToLower(account.Host(rawURL))
+	}
+	return ""
+}
 
 func norm(h string) string {
 	var b strings.Builder
@@ -488,7 +512,7 @@ func handleOnly(sig []models.CorrSignal) bool {
 		switch s.Kind {
 		case "cross-reference", "identifier", "image", "link", "cross-post":
 			return false
-		case "username":
+		case "username", "related-username":
 			handle = true
 		}
 	}
@@ -498,11 +522,18 @@ func handleOnly(sig []models.CorrSignal) bool {
 // claims reports whether x names y among the accounts it says are the owner's, and whether that claim is confirmed.
 func claims(x, y models.Account) (string, bool) {
 	for _, c := range x.Claimed {
-		if account.Platform(c.Platform) == account.Platform(y.Platform) && strings.EqualFold(c.Handle, strings.SplitN(y.Handle, "@", 2)[0]) {
+		if account.Platform(c.Platform) == account.Platform(y.Platform) && baseOf(c.Handle) == baseOf(y.Handle) && sameServer(c, y) {
 			return fmt.Sprintf("@%s on %s names @%s", x.Handle, x.Platform, y.Handle), c.Confirmed
 		}
 	}
 	return "", false
+}
+
+// sameServer is false only when both sides name a server and it is not the same one (fox@one.example is not fox@two.example).
+func sameServer(c models.Claimed, y models.Account) bool {
+	ys := serverOf(y.Handle, "")
+	cs := serverOf(c.Handle, c.URL)
+	return ys == "" || cs == "" || ys == cs
 }
 
 func shared(a, b []string) string {
@@ -539,7 +570,9 @@ func sharedLink(a, b models.Account) linkHit {
 		// the same own-site host on different pages (layla.example/about and layla.example/blog)
 		if l.Kind == "own-site" {
 			for _, o := range a.Links {
-				if o.Kind == "own-site" && account.Host(o.URL) == account.Host(l.URL) && rank["own-site"] > rank[best.kind] {
+				// only when one of them is the site's front page: two different pages of a public site (two profiles on
+				// stackoverflow.com) are not one personal site
+				if o.Kind == "own-site" && account.Host(o.URL) == account.Host(l.URL) && (isRoot(o.URL) || isRoot(l.URL)) && rank["own-site"] > rank[best.kind] {
 					best = linkHit{"https://" + account.Host(l.URL), "own-site"}
 				}
 			}
@@ -547,6 +580,8 @@ func sharedLink(a, b models.Account) linkHit {
 	}
 	return best
 }
+
+func isRoot(u string) bool { return strings.Trim(pathOf(u), "/") == "" }
 
 func pathOf(u string) string {
 	if i := strings.Index(u, "://"); i >= 0 {
@@ -580,8 +615,20 @@ func relations(rep *models.Report) []models.Relation {
 			r.Via = via
 		}
 	}
+	accKeys := make([]string, 0, len(rep.Accounts))
+	for _, a := range rep.Accounts {
+		accKeys = append(accKeys, a.Key)
+	}
+	locate := account.Locator(accKeys)
+	// resolve names an account of the case when it can; otherwise the plain key
+	keyOf := func(platform, handle string) string {
+		if k := locate(platform, handle); k != "" {
+			return k
+		}
+		return account.Key(platform, handle)
+	}
 	for _, p := range rep.Posts {
-		from := account.Key(p.Platform, strings.SplitN(p.Handle, "@", 2)[0])
+		from := keyOf(p.Platform, p.Handle)
 		day := p.Time
 		if len(day) > 10 {
 			day = day[:10]
@@ -589,20 +636,26 @@ func relations(rep *models.Report) []models.Relation {
 		switch p.Kind {
 		case "reply":
 			if p.ReplyTo != "" {
-				bump(from, account.Key(p.Platform, p.ReplyTo), "reply", day, p.URL)
+				bump(from, keyOf(p.Platform, p.ReplyTo), "reply", day, p.URL)
 			}
 		case "boost":
 			if p.Author != "" {
-				bump(from, account.Key(p.Platform, p.Author), "forward", day, p.URL)
+				bump(from, keyOf(p.Platform, p.Author), "forward", day, p.URL)
 			}
 		}
 		for _, m := range p.Mentions {
-			bump(from, account.Key(p.Platform, m), "mention", day, p.URL)
+			bump(from, keyOf(p.Platform, m), "mention", day, p.URL)
 		}
 	}
 	for _, a := range rep.Accounts {
 		for _, c := range a.Claimed {
-			bump(a.Key, account.Key(c.Platform, c.Handle), "link", "", a.URL)
+			h := c.Handle
+			if !strings.Contains(h, "@") || strings.HasPrefix(h, "@") && strings.Count(h, "@") == 1 {
+				if s := serverOf(h, c.URL); s != "" && account.Platform(c.Platform) == "mastodon" {
+					h = strings.TrimPrefix(h, "@") + "@" + s
+				}
+			}
+			bump(a.Key, keyOf(c.Platform, h), "link", "", a.URL)
 		}
 	}
 	var out []models.Relation

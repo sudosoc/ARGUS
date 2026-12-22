@@ -402,6 +402,9 @@ func apPost(act, obj apObject, kind, platform, handle string) (models.Post, bool
 		kind = "reply"
 	}
 	when := firstNonEmpty(obj.Published, act.Published)
+	if kind == "boost" { // a boost is dated by the Announce, not by the note it shares
+		when = firstNonEmpty(act.Published, obj.Published)
+	}
 	ts, err := time.Parse(time.RFC3339, when)
 	if err != nil {
 		return models.Post{}, false

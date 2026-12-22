@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -35,7 +36,7 @@ func inputsFrom(t models.Target) Inputs {
 	}
 	if tokenRe.MatchString(t.Email) {
 		in.Email = t.Email
-		if _, d, ok := strings.Cut(t.Email, "@"); ok && domainRe.MatchString(d) {
+		if _, d, ok := strings.Cut(t.Email, "@"); ok && domainRe.MatchString(d) && !intel.IsFreeMail(d) && !intel.IsDisposable(d) { // the provider's domain is nobody's own
 			in.Domain = strings.ToLower(d)
 		}
 	}

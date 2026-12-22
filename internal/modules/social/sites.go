@@ -128,7 +128,16 @@ func (s *Site) prettyURL(user string) string {
 	if u == "" {
 		u = s.URICheck
 	}
-	return strings.ReplaceAll(u, accountToken, user)
+	return strings.ReplaceAll(u, accountToken, s.clean(user))
+}
+
+// definitionHost is the host the site itself lives on: for a name-as-sub-domain address, the host without the name.
+func (s *Site) definitionHost() string {
+	h := hostOf(strings.Replace(s.URICheck, accountToken+".", "", 1))
+	if strings.ContainsAny(h, "{}") {
+		return ""
+	}
+	return h
 }
 
 // LoadSites parses sites from path, or the embedded default list when path is
@@ -177,6 +186,9 @@ func LoadSites(path string) ([]Site, error) {
 			continue
 		}
 		_ = s.compile()
+		if strings.Contains(s.PostBody, "{{") { // Python-format doubling copied from the source lists: not valid in the body that is sent
+			s.PostBody = strings.NewReplacer("{{", "{", "}}", "}").Replace(s.PostBody)
+		}
 		seen[s.Name+s.URICheck] = true
 		if s.ECode == 0 {
 			s.ECode = 200

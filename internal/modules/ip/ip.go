@@ -229,6 +229,10 @@ func geoJob(ctx context.Context, c *httpx.Client, a netip.Addr, emit func(models
 		d["cdn"] = n
 		d["note"] = "this is a " + n + " edge address (anycast): the place is the provider's, not the owner's, and is not used for the location analysis"
 	}
+	if n := hostingProvider(r.Connection.Org, r.Connection.ISP, r.Connection.Domain); n != "" && d["cdn"] == "" {
+		d["hosting"] = n
+		d["note"] = "this address belongs to " + n + " (a hosting / data-centre network): the place is the provider's, not the owner's, and must not be read as where a person lives"
+	}
 	var ents []models.Entity
 	if dom, ok := intel.NormalizeDomain(r.Connection.Domain); ok {
 		ents = append(ents, models.Entity{Type: models.EntDomain, Value: dom})
@@ -337,6 +341,29 @@ func cdnProvider(names ...string) string {
 		l := strings.ToLower(n)
 		for _, p := range [][2]string{{"cloudflare", "Cloudflare"}, {"akamai", "Akamai"}, {"fastly", "Fastly"}, {"cloudfront", "CloudFront"},
 			{"incapsula", "Imperva"}, {"imperva", "Imperva"}, {"sucuri", "Sucuri"}, {"stackpath", "StackPath"}, {"cdn77", "CDN77"}, {"bunny", "Bunny"}} {
+			if strings.Contains(l, p[0]) {
+				return p[1]
+			}
+		}
+	}
+	return ""
+}
+
+// hostingProvider names a hosting or cloud provider when an address belongs to
+// one: the geolocation of such an address is the data centre, not a person.
+// A bare "Google" or "Microsoft" is not matched (those can be offices).
+func hostingProvider(names ...string) string {
+	for _, n := range names {
+		l := strings.ToLower(n)
+		for _, p := range [][2]string{
+			{"amazon", "Amazon AWS"}, {"aws", "Amazon AWS"}, {"google cloud", "Google Cloud"}, {"googleusercontent", "Google Cloud"},
+			{"microsoft azure", "Microsoft Azure"}, {"azure", "Microsoft Azure"}, {"digitalocean", "DigitalOcean"}, {"hetzner", "Hetzner"},
+			{"ovh", "OVH"}, {"linode", "Linode / Akamai Connected Cloud"}, {"vultr", "Vultr"}, {"choopa", "Vultr"}, {"contabo", "Contabo"},
+			{"scaleway", "Scaleway"}, {"oracle cloud", "Oracle Cloud"}, {"alibaba", "Alibaba Cloud"}, {"tencent cloud", "Tencent Cloud"},
+			{"leaseweb", "Leaseweb"}, {"godaddy", "GoDaddy"}, {"hostinger", "Hostinger"}, {"namecheap", "Namecheap"},
+			{"github", "GitHub"}, {"vercel", "Vercel"}, {"netlify", "Netlify"}, {"heroku", "Heroku"}, {"rackspace", "Rackspace"},
+			{"ionos", "IONOS"}, {"hostgator", "HostGator"}, {"bluehost", "Bluehost"}, {"siteground", "SiteGround"},
+		} {
 			if strings.Contains(l, p[0]) {
 				return p[1]
 			}

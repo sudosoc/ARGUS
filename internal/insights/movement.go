@@ -24,6 +24,16 @@ type sighting struct {
 	country  string
 }
 
+// ownPicture reports whether a picture was found anywhere but by web image search ("not evidence about the subject").
+func ownPicture(p models.Photo) bool {
+	for _, s := range p.Sources {
+		if !strings.HasPrefix(s, "images:") {
+			return true
+		}
+	}
+	return false
+}
+
 func parseLatLon(s string) (float64, float64, bool) {
 	a, b, ok := strings.Cut(s, ",")
 	if !ok {
@@ -42,6 +52,9 @@ func parseLatLon(s string) (float64, float64, bool) {
 func movement(c *ctx) *models.Movement {
 	var s []sighting
 	for _, p := range c.rep.Photos {
+		if !ownPicture(p) {
+			continue
+		}
 		la, lo, ok := parseLatLon(p.GPS)
 		if !ok {
 			continue
@@ -58,7 +71,7 @@ func movement(c *ctx) *models.Movement {
 	}
 	if g := c.rep.Geo; g != nil {
 		for _, pt := range g.Points {
-			if pt.Kind == "given" || (pt.Lat == 0 && pt.Lon == 0) {
+			if pt.Kind == "given" || pt.Kind == "exif" || (pt.Lat == 0 && pt.Lon == 0) {
 				continue
 			}
 			s = append(s, sighting{pt.Lat, pt.Lon, time.Time{}, false, firstNonEmpty(pt.Place, pt.Label), pt.Kind + ": " + strings.Join(pt.Sources, ", "), pt.Country})
