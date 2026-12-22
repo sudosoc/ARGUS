@@ -38,7 +38,7 @@ func extraTools() []*Tool {
 		{
 			// h8mail: only the breach/source names and counts are kept. The
 			// credential values it can print are never stored or shown.
-			Name: "h8mail", Binary: "h8mail", Requires: []string{"email"}, Timeout: 5 * time.Minute,
+			Name: "h8mail", Binary: "h8mail", Withhold: true, Requires: []string{"email"}, Timeout: 5 * time.Minute,
 			ArgsDir: func(in Inputs, dir string) [][]string {
 				return [][]string{{"-t", in.Email, "-j", filepath.Join(dir, "h8mail.json")}}
 			},

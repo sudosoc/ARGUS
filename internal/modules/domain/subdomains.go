@@ -21,6 +21,12 @@ import (
 	"github.com/sudosoc/argus/internal/util"
 )
 
+// DNS seams (tests replace them).
+var (
+	lookupHost  = func(ctx context.Context, n string) ([]string, error) { return net.DefaultResolver.LookupHost(ctx, n) }
+	lookupCNAME = func(ctx context.Context, n string) (string, error) { return net.DefaultResolver.LookupCNAME(ctx, n) }
+)
+
 var interestingSub = []string{"admin", "dev", "stage", "staging", "test", "uat", "qa", "vpn", "mail", "webmail",
 	"api", "jenkins", "gitlab", "git", "ci", "internal", "intranet", "beta", "sso", "auth", "login", "portal",
 	"jira", "confluence", "grafana", "kibana", "monitor", "backup", "old", "legacy", "sandbox", "demo", "db",
@@ -139,7 +145,7 @@ func subdomainsJob(ctx context.Context, c *httpx.Client, domain string, emit fun
 	rb := make([]byte, 6)
 	_, _ = rand.Read(rb)
 	wild := map[string]bool{}
-	if ips, err := net.DefaultResolver.LookupHost(ctx, "zz"+hex.EncodeToString(rb)+"."+domain); err == nil {
+	if ips, err := lookupHost(ctx, "zz"+hex.EncodeToString(rb)+"."+domain); err == nil {
 		for _, ip := range ips {
 			wild[ip] = true
 		}
@@ -158,14 +164,16 @@ func subdomainsJob(ctx context.Context, c *httpx.Client, domain string, emit fun
 			defer func() { <-sem; wg.Done() }()
 			lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			ips, _ := net.DefaultResolver.LookupHost(lctx, n)
+			ips, _ := lookupHost(lctx, n)
 			sort.Strings(ips)
 			results[i] = res{n, ips}
 		}()
 	}
 	wg.Wait()
 
-	var live, dead []string
+	// dead = names with no address at all (the only takeover candidates: a
+	// wildcard answer means the name works); wildcard = answered by wildcard DNS.
+	var live, dead, wildcard []string
 	for _, r := range results {
 		if len(r.ips) == 0 {
 			dead = append(dead, r.name)
@@ -178,14 +186,14 @@ func subdomainsJob(ctx context.Context, c *httpx.Client, domain string, emit fun
 			}
 		}
 		if onlyWild {
-			dead = append(dead, r.name+" (wildcard)")
+			wildcard = append(wildcard, r.name)
 			continue
 		}
 		live = append(live, r.name)
 	}
 
 	sum := map[string]string{
-		"discovered": strconv.Itoa(len(found)), "resolving": strconv.Itoa(len(live)), "not resolving": strconv.Itoa(len(dead)),
+		"discovered": strconv.Itoa(len(found)), "resolving": strconv.Itoa(len(live)), "not resolving": strconv.Itoa(len(dead)), "answered by wildcard DNS": strconv.Itoa(len(wildcard)),
 	}
 	var srcs []string
 	for s, n := range perSrc {

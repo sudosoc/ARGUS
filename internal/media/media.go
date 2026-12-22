@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	_ "image/gif"  // register decoders
 	_ "image/jpeg" //
 	_ "image/png"  //
+	"math"
 	"math/bits"
 	"net"
 	"net/http"
@@ -269,11 +271,14 @@ func readEXIF(img *Image) {
 	if img.ContentType != "image/jpeg" && img.ContentType != "image/tiff" {
 		return
 	}
+	if !exifSane(img.Data) {
+		return
+	}
 	x, err := exif.Decode(bytes.NewReader(img.Data))
 	if err != nil {
 		return
 	}
-	if lat, lon, err := x.LatLong(); err == nil && !(lat == 0 && lon == 0) {
+	if lat, lon, err := x.LatLong(); err == nil && !(lat == 0 && lon == 0) && !math.IsNaN(lat) && !math.IsNaN(lon) && math.Abs(lat) <= 90 && math.Abs(lon) <= 180 {
 		img.HasGPS, img.Lat, img.Lon = true, lat, lon
 	}
 	if t, err := x.DateTime(); err == nil {
@@ -366,4 +371,60 @@ func AnalyseBytes(ctx context.Context, name string, data []byte, maxBytes int) (
 	}
 	shared.put(img)
 	return img, nil
+}
+
+var tiffSize = [...]uint64{0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8}
+
+// exifSane refuses TIFF data whose tag counts exceed the file or whose directories loop: goexif multiplies size*count in 32 bits
+// and then allocates count items, and follows a directory chain for ever.
+func exifSane(data []byte) bool {
+	if bytes.HasPrefix(data, []byte("II*\x00")) || bytes.HasPrefix(data, []byte("MM\x00*")) {
+		return tiffSane(data)
+	}
+	for rest := data; ; {
+		i := bytes.Index(rest, []byte("Exif\x00\x00"))
+		if i < 0 {
+			return true
+		}
+		rest = rest[i+6:]
+		if !tiffSane(rest) {
+			return false
+		}
+	}
+}
+
+func tiffSane(b []byte) bool {
+	if len(b) < 8 {
+		return true
+	}
+	var o binary.ByteOrder = binary.LittleEndian
+	if b[0] == 'M' {
+		o = binary.BigEndian
+	}
+	todo, seen := []uint32{o.Uint32(b[4:])}, map[uint32]bool{}
+	for len(todo) > 0 {
+		at := todo[0]
+		todo = todo[1:]
+		if at == 0 || uint64(at)+2 > uint64(len(b)) {
+			continue
+		}
+		if seen[at] {
+			return false
+		}
+		seen[at] = true
+		p, n := int(at)+2, max(0, int(int16(o.Uint16(b[at:]))))
+		for ; n > 0 && p+12 <= len(b); n, p = n-1, p+12 {
+			id, typ, cnt := o.Uint16(b[p:]), o.Uint16(b[p+2:]), o.Uint32(b[p+4:])
+			if int(typ) < len(tiffSize) && tiffSize[typ]*uint64(cnt) > uint64(len(b)) {
+				return false
+			}
+			if id == 0x8769 || id == 0x8825 || id == 0xA005 {
+				todo = append(todo, o.Uint32(b[p+8:]))
+			}
+		}
+		if n == 0 && p+4 <= len(b) {
+			todo = append(todo, o.Uint32(b[p:]))
+		}
+	}
+	return true
 }

@@ -5,7 +5,6 @@ package domain
 
 import (
 	"context"
-	"net"
 	"sort"
 	"strings"
 	"sync"
@@ -41,7 +40,6 @@ func takeoverCandidates(ctx context.Context, domain string, dead []string, emit 
 		sem  = make(chan struct{}, 16)
 	)
 	for _, n := range dead {
-		n = strings.TrimSuffix(n, " (wildcard)")
 		if strings.HasSuffix(n, ")") || !sameSite(n, domain) {
 			continue
 		}
@@ -51,7 +49,7 @@ func takeoverCandidates(ctx context.Context, domain string, dead []string, emit 
 			defer func() { <-sem; wg.Done() }()
 			lctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
-			cn, err := net.DefaultResolver.LookupCNAME(lctx, n)
+			cn, err := lookupCNAME(lctx, n)
 			cn = strings.TrimSuffix(strings.ToLower(cn), ".")
 			if err != nil || cn == "" || cn == n {
 				return

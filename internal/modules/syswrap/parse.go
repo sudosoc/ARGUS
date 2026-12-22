@@ -196,7 +196,14 @@ func parseHolehe(in Inputs, _ []string, out string) []models.Finding {
 	for _, l := range strings.Split(out, "\n") {
 		l = strings.TrimSpace(l)
 		if m := holeheLine.FindStringSubmatch(l); m != nil {
+			if !strings.Contains(m[2], ".") { // the legend line: "[+] Email used, [-] Email not used, [x] Rate limit"
+				site = ""
+				continue
+			}
 			site = m[2]
+			if h := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(m[3]), "/")); h != "" && m[1] == "+" { // recovery hints printed on the same line
+				notes[site] = append(notes[site], h)
+			}
 			switch m[1] {
 			case "+":
 				used = append(used, site)

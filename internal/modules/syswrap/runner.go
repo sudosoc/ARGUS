@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/sudosoc/argus/internal/settings"
 	"os"
 	"os/exec"
 	"regexp"
@@ -55,6 +56,24 @@ func runCmdFull(ctx context.Context, bin string, args []string, timeout time.Dur
 	return runCmdEnv(ctx, bin, args, nil, timeout, maxOut)
 }
 
+// childEnv is the environment of an external tool: the inherited one without ARGUS's own secrets and every provider key, plus
+// the extra variables this tool was given on purpose.
+func childEnv(extra []string) []string {
+	drop := map[string]bool{"ARGUS_SETTINGS_KEY": true, "ARGUS_BUNDLE_PASSPHRASE": true, "ARGUS_SUDO_PW": true, "SUDO_ASKPASS": true}
+	for _, p := range settings.Providers {
+		if p.EnvVar != "" {
+			drop[p.EnvVar] = true
+		}
+	}
+	var out []string
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); !drop[k] {
+			out = append(out, kv)
+		}
+	}
+	return append(out, extra...)
+}
+
 // runCmdEnv is runCmdFull with extra environment variables (API keys the settings page holds).
 func runCmdEnv(ctx context.Context, bin string, args, env []string, timeout time.Duration, maxOut int) cmdResult {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -62,9 +81,8 @@ func runCmdEnv(ctx context.Context, bin string, args, env []string, timeout time
 
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.WaitDelay = 2 * time.Second
-	if len(env) > 0 {
-		cmd.Env = append(os.Environ(), env...)
-	}
+	cmd.Env = childEnv(env) // a tool gets the key of its own provider and none of ARGUS's other secrets
+	killGroup(cmd)
 	stdout := &limitedBuf{max: maxOut}
 	stderr := &limitedBuf{max: 1 << 20}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
