@@ -58,7 +58,8 @@ type bItem struct {
 		} `json:"parent"`
 	} `json:"reply"`
 	Reason *struct {
-		Type string `json:"$type"`
+		Type    string `json:"$type"`
+		Indexed string `json:"indexedAt"` // when the repost was made
 	} `json:"reason"`
 }
 
@@ -81,7 +82,10 @@ func bluesky(ctx context.Context, c *httpx.Client, handle string) ([]models.Post
 		return nil, "", "Bluesky refused the request (HTTP " + itoa(code) + "): not collected"
 	}
 	if !ok || prof.DID == "" {
-		return nil, "", "no Bluesky account with this name"
+		if code == 400 || code == 404 { // an unknown actor is reported as 400 with an error body
+			return nil, "", "no Bluesky account with this name"
+		}
+		return nil, "", failNote("Bluesky", code, false)
 	}
 	profileURL := "https://bsky.app/profile/" + prof.Handle
 	for _, l := range prof.Labels {
@@ -108,7 +112,7 @@ func bluesky(ctx context.Context, c *httpx.Client, handle string) ([]models.Post
 			if code == 429 || code == 403 || code == 401 {
 				return out, profileURL, "Bluesky stopped showing the feed without signing in (HTTP " + itoa(code) + "); partial"
 			}
-			break
+			return out, profileURL, failNote("Bluesky's feed", code, len(out) > 0)
 		}
 		for _, it := range r.Feed {
 			out = append(out, bskyPost(it, prof.Handle))
@@ -123,10 +127,14 @@ func bluesky(ctx context.Context, c *httpx.Client, handle string) ([]models.Post
 
 func bskyPost(it bItem, handle string) models.Post {
 	rec := it.Post.Record
+	when := rec.Created
 	kind, author := "post", ""
 	switch {
 	case it.Reason != nil && strings.HasSuffix(it.Reason.Type, "reasonRepost"):
 		kind, author = "boost", it.Post.Author.Handle
+		if ts, err := time.Parse(time.RFC3339, it.Reason.Indexed); err == nil { // dated by the repost, not by the original post
+			when = ts
+		}
 	case it.Reply.Parent.Author.Handle != "":
 		kind = "reply"
 	}
@@ -135,7 +143,7 @@ func bskyPost(it bItem, handle string) models.Post {
 		rkey = rkey[i+1:]
 	}
 	p := models.Post{Platform: "Bluesky", Handle: handle, ID: rkey, URL: "https://bsky.app/profile/" + it.Post.Author.Handle + "/post/" + rkey,
-		Time: utc(rec.Created), Kind: kind, Text: clip(rec.Text, maxText), Author: author, ReplyTo: it.Reply.Parent.Author.Handle,
+		Time: utc(when), Kind: kind, Text: clip(rec.Text, maxText), Author: author, ReplyTo: it.Reply.Parent.Author.Handle,
 		Likes: it.Post.Likes, Reposts: it.Post.Reposts, Replies: it.Post.Replies}
 	if len(rec.Langs) > 0 {
 		p.Lang = strings.ToLower(rec.Langs[0])

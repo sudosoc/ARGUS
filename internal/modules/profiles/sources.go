@@ -31,7 +31,7 @@ func githubProfile(ctx context.Context, c *httpx.Client, user string, emit func(
 		AvatarURL                                        string `json:"avatar_url"`
 		Type                                             string `json:"type"`
 	}
-	if !util.GetJSON(ctx, c, ghAPI+"/users/"+esc(user), &r) || r.Login == "" {
+	if !getJSON(ctx, c, ghAPI+"/users/"+esc(user), &r) || r.Login == "" {
 		return
 	}
 	d := map[string]string{}
@@ -77,7 +77,7 @@ func githubCommits(ctx context.Context, c *httpx.Client, user string, emit func(
 		Name string `json:"name"`
 		Fork bool   `json:"fork"`
 	}
-	if !util.GetJSON(ctx, c, "https://api.github.com/users/"+esc(user)+"/repos?sort=pushed&per_page=30&type=owner", &repos) {
+	if !getJSON(ctx, c, "https://api.github.com/users/"+esc(user)+"/repos?sort=pushed&per_page=30&type=owner", &repos) {
 		return
 	}
 	emails := map[string]string{}
@@ -99,7 +99,7 @@ func githubCommits(ctx context.Context, c *httpx.Client, user string, emit func(
 				Login string `json:"login"`
 			} `json:"author"`
 		}
-		if !util.GetJSON(ctx, c, "https://api.github.com/repos/"+esc(user)+"/"+esc(rp.Name)+"/commits?author="+esc(user)+"&per_page=100", &commits) {
+		if !getJSON(ctx, c, "https://api.github.com/repos/"+esc(user)+"/"+esc(rp.Name)+"/commits?author="+esc(user)+"&per_page=100", &commits) {
 			continue
 		}
 		for _, cm := range commits {
@@ -161,7 +161,7 @@ func keybase(ctx context.Context, c *httpx.Client, user string, emit func(models
 			} `json:"proofs_summary"`
 		} `json:"them"`
 	}
-	if !util.GetJSON(ctx, c, "https://keybase.io/_/api/1.0/user/lookup.json?fields=basics,profile,pictures,proofs_summary&usernames="+esc(user), &r) ||
+	if !getJSON(ctx, c, "https://keybase.io/_/api/1.0/user/lookup.json?fields=basics,profile,pictures,proofs_summary&usernames="+esc(user), &r) ||
 		len(r.Them) == 0 || r.Them[0] == nil {
 		return
 	}
@@ -202,7 +202,7 @@ func gitlab(ctx context.Context, c *httpx.Client, user string, emit func(models.
 		WebURL    string `json:"web_url"`
 		AvatarURL string `json:"avatar_url"`
 	}
-	if !util.GetJSON(ctx, c, "https://gitlab.com/api/v4/users?username="+esc(user), &r) || len(r) == 0 {
+	if !getJSON(ctx, c, "https://gitlab.com/api/v4/users?username="+esc(user), &r) || len(r) == 0 {
 		return
 	}
 	d := map[string]string{"state": r[0].State, "id": strconv.Itoa(r[0].ID)}
@@ -233,7 +233,7 @@ func npm(ctx context.Context, c *httpx.Client, user string, emit func(models.Fin
 			} `json:"package"`
 		} `json:"objects"`
 	}
-	if !util.GetJSON(ctx, c, "https://registry.npmjs.org/-/v1/search?size=10&text=maintainer:"+esc(user), &r) || len(r.Objects) == 0 {
+	if !getJSON(ctx, c, "https://registry.npmjs.org/-/v1/search?size=10&text=maintainer:"+esc(user), &r) || len(r.Objects) == 0 {
 		return
 	}
 	emails := map[string]bool{}
@@ -269,7 +269,7 @@ func hackerNews(ctx context.Context, c *httpx.Client, user string, emit func(mod
 		Karma   int    `json:"karma"`
 		Created int64  `json:"created"`
 	}
-	if !util.GetJSON(ctx, c, "https://hacker-news.firebaseio.com/v0/user/"+esc(user)+".json", &r) || r.ID == "" {
+	if !getJSON(ctx, c, "https://hacker-news.firebaseio.com/v0/user/"+esc(user)+".json", &r) || r.ID == "" {
 		return
 	}
 	d := map[string]string{"karma": strconv.Itoa(r.Karma),
@@ -293,7 +293,7 @@ func devTo(ctx context.Context, c *httpx.Client, user string, emit func(models.F
 		JoinedAt                string `json:"joined_at"`
 		Username                string `json:"username"`
 	}
-	if !util.GetJSON(ctx, c, "https://dev.to/api/users/by_username?url="+esc(user), &r) || r.Username == "" {
+	if !getJSON(ctx, c, "https://dev.to/api/users/by_username?url="+esc(user), &r) || r.Username == "" {
 		return
 	}
 	d := map[string]string{}
@@ -327,7 +327,7 @@ func dockerHub(ctx context.Context, c *httpx.Client, user string, emit func(mode
 		DateJoined  string `json:"date_joined"`
 		GravatarURL string `json:"gravatar_url"`
 	}
-	if !util.GetJSON(ctx, c, "https://hub.docker.com/v2/users/"+esc(user)+"/", &r) || r.Username == "" {
+	if !getJSON(ctx, c, "https://hub.docker.com/v2/users/"+esc(user)+"/", &r) || r.Username == "" {
 		return
 	}
 	d := map[string]string{}
@@ -354,7 +354,7 @@ func mastodon(ctx context.Context, c *httpx.Client, user string, emit func(model
 			Value string `json:"value"`
 		} `json:"fields"`
 	}
-	if !util.GetJSON(ctx, c, "https://mastodon.social/api/v1/accounts/lookup?acct="+esc(user), &r) || r.URL == "" {
+	if !getJSON(ctx, c, "https://mastodon.social/api/v1/accounts/lookup?acct="+esc(user), &r) || r.URL == "" {
 		return
 	}
 	d := map[string]string{"followers": strconv.Itoa(r.Followers), "posts": strconv.Itoa(r.Statuses)}
@@ -386,7 +386,7 @@ func stackOverflow(ctx context.Context, c *httpx.Client, user string, emit func(
 			AccountID    int    `json:"account_id"`
 		} `json:"items"`
 	}
-	if !util.GetJSON(ctx, c, stackexBase+"/2.3/users?pagesize=5&site=stackoverflow&inname="+esc(user), &r) {
+	if !getJSON(ctx, c, stackexBase+"/2.3/users?pagesize=5&site=stackoverflow&inname="+esc(user), &r) {
 		return
 	}
 	for _, it := range r.Items {
@@ -421,7 +421,7 @@ func lichess(ctx context.Context, c *httpx.Client, user string, emit func(models
 		} `json:"profile"`
 		CreatedAt int64 `json:"createdAt"`
 	}
-	if !util.GetJSON(ctx, c, "https://lichess.org/api/user/"+esc(user), &r) || r.ID == "" {
+	if !getJSON(ctx, c, "https://lichess.org/api/user/"+esc(user), &r) || r.ID == "" {
 		return
 	}
 	d := map[string]string{"created": time.UnixMilli(r.CreatedAt).UTC().Format("2006-01-02")}
@@ -447,7 +447,7 @@ func chessCom(ctx context.Context, c *httpx.Client, user string, emit func(model
 		Followers int    `json:"followers"`
 		Avatar    string `json:"avatar"`
 	}
-	if !util.GetJSON(ctx, c, "https://api.chess.com/pub/player/"+esc(strings.ToLower(user)), &r) || r.URL == "" {
+	if !getJSON(ctx, c, "https://api.chess.com/pub/player/"+esc(strings.ToLower(user)), &r) || r.URL == "" {
 		return
 	}
 	d := map[string]string{"followers": strconv.Itoa(r.Followers),
@@ -477,7 +477,7 @@ func reddit(ctx context.Context, c *httpx.Client, user string, emit func(models.
 			} `json:"subreddit"`
 		} `json:"data"`
 	}
-	if !util.GetJSON(ctx, c, "https://www.reddit.com/user/"+esc(user)+"/about.json", &r) || r.Data.Name == "" {
+	if !getJSON(ctx, c, "https://www.reddit.com/user/"+esc(user)+"/about.json", &r) || r.Data.Name == "" {
 		return
 	}
 	d := map[string]string{"link karma": strconv.Itoa(r.Data.LinkKarma), "comment karma": strconv.Itoa(r.Data.CommentKarma),
@@ -503,7 +503,7 @@ func stackNetwork(ctx context.Context, c *httpx.Client, accountID int, emit func
 			Reputation int    `json:"reputation"`
 		} `json:"items"`
 	}
-	if !util.GetJSON(ctx, c, stackexBase+"/2.3/users/"+strconv.Itoa(accountID)+"/associated?pagesize=40", &r) || len(r.Items) < 2 {
+	if !getJSON(ctx, c, stackexBase+"/2.3/users/"+strconv.Itoa(accountID)+"/associated?pagesize=40", &r) || len(r.Items) < 2 {
 		return
 	}
 	var parts []string

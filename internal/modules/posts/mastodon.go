@@ -100,6 +100,7 @@ func mastodonAPI(ctx context.Context, c *httpx.Client, handle string) (items []m
 	sp := &spacer{}
 	var lastHost string
 	var lastCode int
+	any404 := false
 	for _, h := range hosts {
 		if !sp.wait(ctx) {
 			return nil, "", "", false
@@ -112,6 +113,9 @@ func mastodonAPI(ctx context.Context, c *httpx.Client, handle string) (items []m
 		status, ok := util.GetJSONStatus(ctx, c, mastodonBase(h)+"/api/v1/accounts/lookup?acct="+url.QueryEscape(name), &acct)
 		if status == 429 || (status == 403 && host == "") {
 			return nil, "", h + " refused the request (HTTP " + itoa(status) + "): not collected", false
+		}
+		if status == 404 {
+			any404 = true
 		}
 		if !ok || acct.ID == "" {
 			lastHost, lastCode = h, status
@@ -137,7 +141,7 @@ func mastodonAPI(ctx context.Context, c *httpx.Client, handle string) (items []m
 				if code == 429 || code == 403 || code == 401 {
 					return out, acct.URL, h + " stopped showing the account's posts without signing in (HTTP " + itoa(code) + "); partial", false
 				}
-				break
+				return out, acct.URL, failNote(h, code, len(out) > 0), false
 			}
 			if len(st) == 0 {
 				break
@@ -172,6 +176,9 @@ func mastodonAPI(ctx context.Context, c *httpx.Client, handle string) (items []m
 			why = "the server answered HTTP " + itoa(lastCode)
 		}
 		return nil, "", lastHost + ": " + why + " (Mastodon names are written name@server)", host != "" && lastCode != 429
+	}
+	if !any404 { // no server said "no such account": they did not answer
+		return nil, "", "none of the largest Mastodon servers could be asked (the last, " + lastHost + ", answered HTTP " + itoa(lastCode) + "); name@server may work", false
 	}
 	return nil, "", "no account with this name on the largest Mastodon servers (name@server finds one elsewhere)", false
 }

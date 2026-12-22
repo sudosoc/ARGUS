@@ -74,7 +74,7 @@ func brief(c *ctx, in *models.Insights) models.Brief {
 	if per := in.Persona; per != nil {
 		var bits []string
 		if per.FirstTrace != "" {
-			s := "first seen online in " + per.FirstTrace[:4]
+			s := "was first seen online in " + per.FirstTrace[:4]
 			if per.FirstSource != "" {
 				s += " (" + per.FirstSource + ")"
 			}
@@ -97,11 +97,11 @@ func brief(c *ctx, in *models.Insights) models.Brief {
 			}
 			bits = append(bits, "focuses on "+strings.Join(xs, ", "))
 		}
-		if per.Schedule != nil {
-			bits = append(bits, fmt.Sprintf("is %s (time zone %s)", per.Schedule.Pattern, per.Schedule.Zone))
-		}
 		if len(bits) > 0 {
 			b.Paragraphs = append(b.Paragraphs, "The person "+strings.Join(bits, "; ")+".")
+		}
+		if per.Schedule != nil {
+			b.Paragraphs = append(b.Paragraphs, fmt.Sprintf("Activity pattern (time zone %s): %s.", per.Schedule.Zone, per.Schedule.Pattern))
 		}
 	}
 	if a := in.Authenticity; a != nil {
@@ -170,7 +170,7 @@ func brief(c *ctx, in *models.Insights) models.Brief {
 		b.Strengths = append(b.Strengths, fmt.Sprintf("%d facts confirmed by independent platforms", confirmed))
 	}
 	for _, f := range c.hits {
-		if independent[f.Module] && f.Record != nil {
+		if independent[f.Module] && c.ownRecord(f) {
 			b.Strengths = append(b.Strengths, "Mentioned in third-party records (registers, research databases)")
 			break
 		}
@@ -222,8 +222,11 @@ func bestFact(fs []models.Fact) string {
 
 func topFactors(a *models.Authenticity) string {
 	var parts []string
-	for i, f := range a.Factors {
-		if i == 3 || f.Effect == 0 {
+	for _, f := range a.Factors {
+		if len(parts) == 3 {
+			break
+		}
+		if f.Effect == 0 {
 			continue
 		}
 		sign := "+"

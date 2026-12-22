@@ -96,3 +96,44 @@ func TestAvatarClustersSkipBrandPictures(t *testing.T) {
 		t.Errorf("%v", g)
 	}
 }
+
+func TestSameNamePeopleDoNotShareRecords(t *testing.T) {
+	a1, a2 := 0.31, 0.31
+	rep := &models.Report{
+		FinishedAt: time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC),
+		Identities: []models.Identity{
+			{ID: 1, Label: "Ada Moss", Score: 0.5, Records: []models.RecordRef{{Platform: "DBLP", Source: "people: DBLP", URL: "https://dblp.example/a"}}},
+			{ID: 2, Label: "Ada Moss", Score: 0.5, Records: []models.RecordRef{{Platform: "ORCID", Source: "people: ORCID", URL: "https://orcid.example/b"}}},
+		},
+		Findings: []models.Finding{
+			{Module: "people", Source: "DBLP", Status: models.StatusFound, Confidence: 0.7, URL: "https://dblp.example/a", Attribution: &a1},
+			{Module: "people", Source: "ORCID", Status: models.StatusFound, Confidence: 0.7, URL: "https://orcid.example/b", Attribution: &a2},
+		},
+	}
+	for _, d := range Build(rep) {
+		n := 0
+		for _, f := range d.Facts {
+			if f.URL == "https://dblp.example/a" || f.URL == "https://orcid.example/b" {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("person %d lists %d publication lines, want 1: %+v", d.Identity, n, d.Facts)
+		}
+	}
+}
+
+func TestDossierTopicsLeaveProtectedOut(t *testing.T) {
+	rep := report()
+	rep.Identities[0].Interests = []models.Fact{{Value: "Islamic history", Sources: []string{"GitHub"}}, {Value: "mental health", Sources: []string{"GitHub"}}, {Value: "chess", Sources: []string{"GitHub"}}}
+	rep.Accounts[0].TopTags = []models.Labelled{{Label: "proudmuslim", N: 3}, {Label: "dfir", N: 2}}
+	var topics []string
+	for _, f := range Build(rep)[0].Facts {
+		if f.Kind == "topic" {
+			topics = append(topics, f.Value)
+		}
+	}
+	if len(topics) != 2 || topics[0] != "chess" && topics[1] != "chess" {
+		t.Fatalf("topics %v", topics)
+	}
+}

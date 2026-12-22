@@ -21,7 +21,6 @@ import (
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
-	"github.com/sudosoc/argus/internal/util"
 )
 
 type Scanner struct{}
@@ -59,8 +58,12 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			wg.Add(1)
 			if err := d.Pool.Submit(ctx, func() {
 				defer wg.Done()
-				if f, ok := finding(name, h, fn(ctx, d.HTTP, h)); ok {
+				note := &refusalNote{}
+				ts := fn(context.WithValue(ctx, refusalKey{}, note), d.HTTP, h)
+				if f, ok := finding(name, h, ts); ok {
 					emit(f)
+				} else if gap, ok := note.gap(name, h); ok {
+					emit(gap) // refused or unreachable is not "no activity"
 				}
 			}); err != nil {
 				wg.Done()
@@ -116,13 +119,19 @@ func finding(source, handle string, ts []time.Time) (models.Finding, bool) {
 	return models.Finding{Source: source + " activity hours", Category: "activity", Status: models.StatusFound, Confidence: conf, Details: d}, true
 }
 
+// Bases of the two readers the tests point at a local server.
+var (
+	githubAPI = "https://api.github.com"
+	hnAPI     = "https://hn.algolia.com"
+)
+
 func githubTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 	var out []time.Time
 	for page := 1; page <= 3; page++ {
 		var ev []struct {
 			Created time.Time `json:"created_at"`
 		}
-		if !util.GetJSON(ctx, c, "https://api.github.com/users/"+h+"/events/public?per_page=100&page="+strconv.Itoa(page), &ev) || len(ev) == 0 {
+		if !getJSON(ctx, c, githubAPI+"/users/"+url.PathEscape(h)+"/events/public?per_page=100&page="+strconv.Itoa(page), &ev) || len(ev) == 0 {
 			break
 		}
 		for _, e := range ev {
@@ -141,7 +150,7 @@ func hnTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 			At int64 `json:"created_at_i"`
 		} `json:"hits"`
 	}
-	if !util.GetJSON(ctx, c, "https://hn.algolia.com/api/v1/search_by_date?tags=author_"+h+"&hitsPerPage=1000", &r) {
+	if !getJSON(ctx, c, hnAPI+"/api/v1/search_by_date?tags=author_"+url.QueryEscape(h)+"&hitsPerPage=1000", &r) {
 		return nil
 	}
 	out := make([]time.Time, 0, len(r.Hits))
@@ -171,7 +180,7 @@ func wikipediaTimes(ctx context.Context, c *httpx.Client, h string) []time.Time 
 			} `json:"usercontribs"`
 		} `json:"query"`
 	}
-	if !util.GetJSON(ctx, c, "https://en.wikipedia.org/w/api.php?action=query&list=usercontribs&format=json&uclimit=500&ucprop=timestamp&ucuser="+url.QueryEscape(h), &r) {
+	if !getJSON(ctx, c, "https://en.wikipedia.org/w/api.php?action=query&list=usercontribs&format=json&uclimit=500&ucprop=timestamp&ucuser="+url.QueryEscape(h), &r) {
 		return nil
 	}
 	var out []time.Time
@@ -187,7 +196,7 @@ func codeforcesTimes(ctx context.Context, c *httpx.Client, h string) []time.Time
 			At int64 `json:"creationTimeSeconds"`
 		} `json:"result"`
 	}
-	if !util.GetJSON(ctx, c, "https://codeforces.com/api/user.status?from=1&count=300&handle="+url.QueryEscape(h), &r) {
+	if !getJSON(ctx, c, "https://codeforces.com/api/user.status?from=1&count=300&handle="+url.QueryEscape(h), &r) {
 		return nil
 	}
 	var out []time.Time
@@ -211,7 +220,7 @@ func blueskyTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 			Reason any `json:"reason"` // set for reposts, whose time is not the author's own
 		} `json:"feed"`
 	}
-	if !util.GetJSON(ctx, c, "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?limit=100&filter=posts_with_replies&actor="+url.QueryEscape(h), &r) {
+	if !getJSON(ctx, c, "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?limit=100&filter=posts_with_replies&actor="+url.QueryEscape(h), &r) {
 		return nil
 	}
 	var out []time.Time
@@ -230,13 +239,13 @@ func mastodonTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 		var acct struct {
 			ID string `json:"id"`
 		}
-		if !util.GetJSON(ctx, c, "https://"+host+"/api/v1/accounts/lookup?acct="+url.QueryEscape(h), &acct) || acct.ID == "" {
+		if !getJSON(ctx, c, "https://"+host+"/api/v1/accounts/lookup?acct="+url.QueryEscape(h), &acct) || acct.ID == "" {
 			continue
 		}
 		var st []struct {
 			Created time.Time `json:"created_at"`
 		}
-		if !util.GetJSON(ctx, c, "https://"+host+"/api/v1/accounts/"+acct.ID+"/statuses?limit=40&exclude_reblogs=true", &st) {
+		if !getJSON(ctx, c, "https://"+host+"/api/v1/accounts/"+acct.ID+"/statuses?limit=40&exclude_reblogs=true", &st) {
 			continue
 		}
 		var out []time.Time
@@ -251,7 +260,12 @@ func mastodonTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 func lichessTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 	resp, err := c.Do(ctx, httpx.Request{URL: "https://lichess.org/api/games/user/" + url.PathEscape(h) + "?max=300&moves=false&tags=false",
 		Timeout: 30 * time.Second, MaxBody: 6 << 20, Headers: map[string]string{"Accept": "application/x-ndjson"}})
-	if err != nil || resp.StatusCode != 200 {
+	if err != nil {
+		noteRefusal(ctx, 0)
+		return nil
+	}
+	if resp.StatusCode != 200 {
+		noteRefusal(ctx, resp.StatusCode)
 		return nil
 	}
 	var out []time.Time
@@ -279,7 +293,7 @@ func redditTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 				} `json:"children"`
 			} `json:"data"`
 		}
-		if !util.GetJSON(ctx, c, "https://www.reddit.com/user/"+url.PathEscape(h)+"/"+kind+".json?limit=100&raw_json=1", &r) {
+		if !getJSON(ctx, c, "https://www.reddit.com/user/"+url.PathEscape(h)+"/"+kind+".json?limit=100&raw_json=1", &r) {
 			continue
 		}
 		for _, ch := range r.Data.Children {

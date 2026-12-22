@@ -37,7 +37,7 @@ func content(c *ctx) *models.Content {
 	if len(ps) == 0 && len(c.rep.PostSources) == 0 {
 		return nil
 	}
-	out := &models.Content{Total: len(ps), Sources: c.rep.PostSources}
+	out := &models.Content{Total: len(ps), Sources: append([]models.PostSource(nil), c.rep.PostSources...)}
 	if len(ps) == 0 {
 		out.Notes = append(out.Notes, "No public items could be copied; each place's note says why.")
 		return out
@@ -72,21 +72,21 @@ func content(c *ctx) *models.Content {
 			out.Last = p.Time
 		}
 		for _, t := range p.Tags {
-			if t != "" && !c.protected(t) {
+			if t != "" && !c.protectedTag(t) {
 				topics[t]++
 			}
 		}
 		for _, l := range p.Links {
 			if u, err := url.Parse(l); err == nil && u.Hostname() != "" {
 				h := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
-				if !c.protected(h) {
+				if !c.protectedTag(h) {
 					domains[h]++
 				}
 			}
 		}
 		bump := func(h string, i int) {
 			h = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(h)), "@")
-			if h == "" || self[h] || c.protected(h) {
+			if h == "" || self[h] || c.protectedTag(h) {
 				return
 			}
 			e := inter[h]

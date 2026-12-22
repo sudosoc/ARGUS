@@ -4,9 +4,14 @@
 package lookalike
 
 import (
+	"errors"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
+
+	"github.com/sudosoc/argus/internal/rdap"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Candidate is a look-alike name and the trick that produced it.
@@ -36,19 +41,14 @@ var tldSwaps = []string{"com", "net", "org", "co", "io", "info", "biz", "app", "
 
 var keywords = []string{"login", "secure", "support", "account", "mail", "portal", "online", "service", "official", "app", "my", "web"}
 
-var secondLevel = map[string]bool{"co": true, "com": true, "org": true, "net": true, "gov": true, "ac": true, "edu": true}
-
 // Split separates a registrable domain into its label and public suffix
-// (only the common two-part suffixes are recognised).
+// (two-part suffixes such as co.uk, com.eg, or.jp, me.uk are recognised).
 func Split(domain string) (sld, tld string, ok bool) {
 	parts := strings.Split(strings.ToLower(strings.Trim(domain, ".")), ".")
 	if len(parts) < 2 {
 		return "", "", false
 	}
-	n := 1
-	if len(parts) >= 3 && len(parts[len(parts)-1]) == 2 && secondLevel[parts[len(parts)-2]] {
-		n = 2
-	}
+	n := rdap.PublicSuffixLen(parts)
 	if len(parts)-n < 1 {
 		return "", "", false
 	}
@@ -63,16 +63,30 @@ func Generate(domain string, max int) []Candidate {
 	if !ok || utf8.RuneCountInString(sld) < 2 {
 		return nil
 	}
+	// An A-label (xn--…) is edited in its Unicode form: permuting the encoded
+	// text gives names that look like nothing.
+	if strings.HasPrefix(sld, "xn--") {
+		if u, err := punycodeDecode(strings.TrimPrefix(sld, "xn--")); err == nil && u != "" {
+			sld = u
+		}
+	}
+	if utf8.RuneCountInString(sld) < 2 {
+		return nil
+	}
 	orig := sld + "." + tld
 	seen := map[string]bool{orig: true}
+	if a, err := toASCII(orig); err == nil {
+		seen[a] = true
+	}
 	var out []Candidate
 	add := func(label, suffix, tech string) {
 		label = strings.Trim(label, "-")
 		if label == "" || len(label) > 63 {
 			return
 		}
-		display := label + "." + suffix
+		display := strings.ToLower(label + "." + suffix)
 		ascii, err := toASCII(display)
+		ascii = strings.ToLower(ascii) // DNS is case-insensitive: "exampIe" and "exampie" are one name
 		if err != nil || seen[ascii] || seen[display] {
 			return
 		}
@@ -80,6 +94,9 @@ func Generate(domain string, max int) []Candidate {
 		out = append(out, Candidate{Domain: ascii, Display: display, Technique: tech})
 	}
 	rs := []rune(sld)
+	if plain := stripMarks(sld); plain != sld { // münchen -> munchen
+		add(plain, tld, "accent removed")
+	}
 
 	for i := range rs { // omission
 		add(string(rs[:i])+string(rs[i+1:]), tld, "omission")
@@ -272,4 +289,92 @@ func SortedTechniques(m map[string]int) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// stripMarks removes accents (NFD, then combining marks).
+func stripMarks(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(s) {
+		if !unicode.Is(unicode.Mn, r) {
+			b.WriteRune(r)
+		}
+	}
+	return norm.NFC.String(b.String())
+}
+
+// punycodeDecode implements RFC 3492 decoding (the part after "xn--").
+func punycodeDecode(s string) (string, error) {
+	const (
+		base, tmin, tmax, skew, damp = 36, 1, 26, 38, 700
+		initialBias, initialN        = 72, 128
+	)
+	var out []rune
+	in := s
+	if i := strings.LastIndexByte(s, '-'); i >= 0 {
+		for _, r := range s[:i] {
+			if r >= 128 {
+				return "", errors.New("punycode: non-ASCII basic code point")
+			}
+			out = append(out, r)
+		}
+		in = s[i+1:]
+	}
+	n, i, bias := initialN, 0, initialBias
+	for pos := 0; pos < len(in); {
+		oldi, w := i, 1
+		for k := base; ; k += base {
+			if pos >= len(in) {
+				return "", errors.New("punycode: truncated")
+			}
+			c := in[pos]
+			pos++
+			var d int
+			switch {
+			case c >= 'a' && c <= 'z':
+				d = int(c - 'a')
+			case c >= 'A' && c <= 'Z':
+				d = int(c - 'A')
+			case c >= '0' && c <= '9':
+				d = int(c-'0') + 26
+			default:
+				return "", errors.New("punycode: bad digit")
+			}
+			i += d * w
+			t := k - bias
+			if t < tmin {
+				t = tmin
+			} else if t > tmax {
+				t = tmax
+			}
+			if d < t {
+				break
+			}
+			w *= base - t
+			if w > 1<<30 || i > 1<<30 {
+				return "", errors.New("punycode: overflow")
+			}
+		}
+		// bias adaptation
+		delta := i - oldi
+		if oldi == 0 {
+			delta /= damp
+		} else {
+			delta /= 2
+		}
+		delta += delta / (len(out) + 1)
+		kk := 0
+		for delta > ((base-tmin)*tmax)/2 {
+			delta /= base - tmin
+			kk += base
+		}
+		bias = kk + (base-tmin+1)*delta/(delta+skew)
+		n += i / (len(out) + 1)
+		i %= len(out) + 1
+		if n > unicode.MaxRune {
+			return "", errors.New("punycode: overflow")
+		}
+		out = append(out[:i], append([]rune{rune(n)}, out[i:]...)...)
+		i++
+	}
+	return string(out), nil
 }

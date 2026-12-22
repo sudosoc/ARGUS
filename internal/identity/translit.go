@@ -77,7 +77,7 @@ func skeleton(w string) string {
 		}
 		return b.String()
 	}
-	w = strings.NewReplacer("kh", "x", "gh", "g", "sh", "s", "th", "s", "dh", "z", "ph", "f", "ch", "s", "ck", "k").Replace(fold(w))
+	w = skeletonDigraphs.Replace(fold(w))
 	var last rune
 	for _, r := range w {
 		switch r {
@@ -414,3 +414,5 @@ func NameInText(text string, names ...string) bool {
 	}
 	return false
 }
+
+var skeletonDigraphs = strings.NewReplacer("kh", "x", "gh", "g", "sh", "s", "th", "s", "dh", "z", "ph", "f", "ch", "s", "ck", "k")

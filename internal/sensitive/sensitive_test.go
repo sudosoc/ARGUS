@@ -67,3 +67,65 @@ func TestScrubMapOfInterfaceAndStruct(t *testing.T) {
 		t.Fatalf("not scrubbed: n=%d %+v", n, v)
 	}
 }
+
+func TestArabicPluralsArticlesAndPhrases(t *testing.T) {
+	for _, s := range []string{"مسلمون", "مسلمين", "المسلمين", "للمسلمين", "مسلمات", "مسيحيين", "مساجد", "كنائس", "يهود", "ملحدين", "شيعة", "إسلامية",
+		"مرضى", "سرطانات", "مدمنين", "الصحة النفسية", "الحالة الصحية", "مثليون", "متحول جنسيا", "الميول الجنسية", "سياسيين", "نشطاء", "ثوار", "كرسي متحرك",
+		"Jews", "the churches", "hijabi", "trans woman", "liberalism", "conservatism", "protesting", "shi'a"} {
+		if !Is(s) {
+			t.Errorf("should be withheld: %q", s)
+		}
+	}
+}
+
+func TestHarmlessPlacesAndWords(t *testing.T) {
+	for _, s := range []string{"Islamabad, Pakistan", "Christiansand", "Prayagraj", "Christiansen", "Baptista", "Jean-Baptiste", "Hindustan Times", "Activision",
+		"حامل شهادة هندسة", "فورم التسجيل", "مرشح لوظيفة", "living with my family", "my new book came out"} {
+		if Is(s) {
+			t.Errorf("should be kept: %q (%v)", s, Match(s))
+		}
+	}
+	for _, s := range []string{"أنا حامل", "مرشح للانتخابات", "living with cancer", "she came out as gay"} {
+		if !Is(s) {
+			t.Errorf("should be withheld: %q", s)
+		}
+	}
+}
+
+func TestIsTagJoinedWords(t *testing.T) {
+	for _, s := range []string{"proudmuslim", "mentalhealth", "gaypride", "مسلمون", "grindr.com", "ProudChristian", "trans"} {
+		if !IsTag(s) {
+			t.Errorf("tag should be withheld: %q", s)
+		}
+	}
+	for _, s := range []string{"dfir", "osint", "golang", "islamabad", "essexdev", "github.com"} {
+		if IsTag(s) {
+			t.Errorf("tag should be kept: %q", s)
+		}
+	}
+}
+
+func TestScrubKeepsOwnNames(t *testing.T) {
+	v := struct{ Head, Other string }{Head: "Islam Ahmed, security engineer", Other: "Islam Ahmed is a devout Muslim"}
+	if n := Scrub(&v, "Islam Ahmed"); n != 1 || v.Head != "Islam Ahmed, security engineer" || v.Other != Withheld {
+		t.Fatalf("n=%d %+v", n, v)
+	}
+	w := struct{ H string }{H: "Labour party activist"}
+	Scrub(&w, "Islam Ahmed")
+	if w.H != Withheld {
+		t.Fatal("text around the name must still be judged")
+	}
+}
+
+func TestSiteKindIgnoresInsideOfWords(t *testing.T) {
+	for _, s := range []string{"nowhere.example", "essexdev", "partyboy", "healthy_sam", "camsmith"} {
+		if k := SiteKind(s); k != "" {
+			t.Errorf("%q: kind %q", s, k)
+		}
+	}
+	for s, want := range map[string]string{"sex.example": "adult", "Truth Social": "political", "ChristianForums": "religion", "PlanetRomeo": "orientation", "grindr.com": "dating"} {
+		if k := SiteKind(s); k != want {
+			t.Errorf("%q: %q want %q", s, k, want)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -407,6 +408,7 @@ func (m *manager) start(req ScanRequest) (*scan, error) {
 		sc.mu.Unlock()
 	}
 	eng.OnFinding = func(f models.Finding) {
+		f.Details = maps.Clone(f.Details) // the engine writes to its own map after this call; live readers get a copy
 		sc.mu.Lock()
 		sc.hits++
 		sc.all = append(sc.all, f)
@@ -423,6 +425,11 @@ func (m *manager) start(req ScanRequest) (*scan, error) {
 
 	go func() {
 		defer cancel()
+		defer func() { // a panic in a late stage ends this investigation, not the server and every other one
+			if r := recover(); r != nil {
+				sc.finish(stateFailed, fmt.Sprint("internal error: ", r), nil, event{Type: "error", Data: map[string]string{"error": fmt.Sprint("internal error: ", r)}})
+			}
+		}()
 		rep, err := eng.Run(ctx, sc.Target)
 		if err != nil {
 			sc.finish(stateFailed, err.Error(), nil, event{Type: "error", Data: map[string]string{"error": err.Error()}})

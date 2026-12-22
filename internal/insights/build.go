@@ -5,6 +5,7 @@ package insights
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/sensitive"
@@ -16,6 +17,25 @@ type ctx struct {
 	rep      *models.Report
 	primary  *models.Identity // the best-matching person, nil when none could be resolved
 	hits     []models.Finding
+	recSrc   map[string]bool // timeline sources that are a domain, document, key or record (see accountEvent)
+}
+
+// own lists the person's own names, handles and addresses: a name such as "Islam Ahmed" must not wipe the brief.
+func (c *ctx) own() []string {
+	var out []string
+	if c.primary == nil {
+		return out
+	}
+	out = append(out, c.primary.Label)
+	for _, fs := range [][]models.Fact{c.primary.Names, c.primary.Usernames, c.primary.Emails} {
+		for _, f := range fs {
+			out = append(out, f.Value)
+			if i := strings.IndexByte(f.Value, '@'); i > 0 {
+				out = append(out, f.Value[:i])
+			}
+		}
+	}
+	return out
 }
 
 // Build derives the insights of a finished report. It never fails and never changes the report.
@@ -42,7 +62,7 @@ func Build(rep *models.Report) *models.Insights {
 	in.Actions = actions(c, in)
 	in.Limits = limits(c, in)
 	// Last line of defence: nothing derived may state a protected characteristic.
-	c.withheld += sensitive.Scrub(in)
+	c.withheld += sensitive.Scrub(in, c.own()...)
 	if c.withheld > 0 {
 		in.Limits = append([]string{fmt.Sprintf("%d derived item(s) were left out because they concern religion or belief, health, sexual orientation or gender identity, or political or trade-union affiliation. ARGUS never analyses these, even when they appear in the evidence.", c.withheld)}, in.Limits...)
 	}

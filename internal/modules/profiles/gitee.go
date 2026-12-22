@@ -230,6 +230,12 @@ func giteeCommitAuthors(ctx context.Context, c *httpx.Client, login string, own 
 		d["stopped"] = stopped
 	}
 	link := "https://gitee.com/" + login
+	if len(by) == 0 && stopped != "" {
+		// the lists stopped early (a refusal or rate limit): that is not "no commit carried an e-mail"
+		d["error"] = stopped
+		emit(models.Finding{Source: "Gitee commit authors", Category: "developer", Status: models.StatusError, URL: link, Details: d})
+		return
+	}
 	if len(by) == 0 {
 		d["note"] = "no commit carried a usable author e-mail"
 		emit(models.Finding{Source: "Gitee commit authors", Category: "developer", Status: models.StatusNotFound, URL: link, Details: d})

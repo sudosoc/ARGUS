@@ -88,7 +88,7 @@ func lobsters(ctx context.Context, c *httpx.Client, user string, emit func(model
 		Twitter   string `json:"twitter_username"`
 		Karma     int    `json:"karma"`
 	}
-	if !util.GetJSON(ctx, c, "https://lobste.rs/~"+esc(user)+".json", &r) || r.Username == "" {
+	if !getJSON(ctx, c, "https://lobste.rs/~"+esc(user)+".json", &r) || r.Username == "" {
 		return
 	}
 	d := map[string]string{"area": "community"}
@@ -130,7 +130,7 @@ func duolingo(ctx context.Context, c *httpx.Client, user string, emit func(model
 			} `json:"courses"`
 		} `json:"users"`
 	}
-	if !util.GetJSON(ctx, c, "https://www.duolingo.com/2017-06-30/users?username="+url.QueryEscape(user), &r) || len(r.Users) == 0 {
+	if !getJSON(ctx, c, "https://www.duolingo.com/2017-06-30/users?username="+url.QueryEscape(user), &r) || len(r.Users) == 0 {
 		return
 	}
 	u := r.Users[0]
@@ -166,7 +166,7 @@ func launchpad(ctx context.Context, c *httpx.Client, user string, emit func(mode
 		Link     string `json:"web_link"`
 		Karma    int    `json:"karma"`
 	}
-	if !util.GetJSON(ctx, c, "https://api.launchpad.net/1.0/~"+esc(user), &r) || r.Name == "" || r.IsTeam {
+	if !getJSON(ctx, c, "https://api.launchpad.net/1.0/~"+esc(user), &r) || r.Name == "" || r.IsTeam {
 		return
 	}
 	d := map[string]string{"area": "open source"}
@@ -191,7 +191,7 @@ func hexPM(ctx context.Context, c *httpx.Client, user string, emit func(models.F
 		Inserted string            `json:"inserted_at"`
 		URL      string            `json:"url"`
 	}
-	if !util.GetJSON(ctx, c, "https://hex.pm/api/users/"+esc(user), &r) || r.Username == "" {
+	if !getJSON(ctx, c, "https://hex.pm/api/users/"+esc(user), &r) || r.Username == "" {
 		return
 	}
 	d := map[string]string{"area": "open source"}
@@ -230,7 +230,7 @@ func metaCPAN(ctx context.Context, c *httpx.Client, user string, emit func(model
 			ID   string `json:"id"`
 		} `json:"profile"`
 	}
-	if !util.GetJSON(ctx, c, "https://fastapi.metacpan.org/v1/author/"+esc(strings.ToUpper(user)), &r) || r.Name == "" {
+	if !getJSON(ctx, c, "https://fastapi.metacpan.org/v1/author/"+esc(strings.ToUpper(user)), &r) || r.Name == "" {
 		return
 	}
 	d := map[string]string{"area": "open source"}
@@ -292,7 +292,7 @@ func kitsu(ctx context.Context, c *httpx.Client, user string, emit func(models.F
 			} `json:"attributes"`
 		} `json:"data"`
 	}
-	if !util.GetJSON(ctx, c, "https://kitsu.io/api/edge/users?filter%5Bname%5D="+url.QueryEscape(user)+"&page%5Blimit%5D=1", &r) || len(r.Data) == 0 {
+	if !getJSON(ctx, c, "https://kitsu.io/api/edge/users?filter%5Bname%5D="+url.QueryEscape(user)+"&page%5Blimit%5D=1", &r) || len(r.Data) == 0 {
 		return
 	}
 	a := r.Data[0].Attributes
@@ -312,7 +312,7 @@ func minecraft(ctx context.Context, c *httpx.Client, user string, emit func(mode
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	}
-	if !util.GetJSON(ctx, c, "https://api.mojang.com/users/profiles/minecraft/"+esc(user), &r) || r.ID == "" {
+	if !getJSON(ctx, c, "https://api.mojang.com/users/profiles/minecraft/"+esc(user), &r) || r.ID == "" {
 		return
 	}
 	d := map[string]string{"area": "games", "uuid": r.ID, "name history": "https://namemc.com/profile/" + r.Name}
@@ -370,7 +370,7 @@ func codewars(ctx context.Context, c *httpx.Client, user string, emit func(model
 		Skills   []string `json:"skills"`
 		Honor    int      `json:"honor"`
 	}
-	if !util.GetJSON(ctx, c, "https://www.codewars.com/api/v1/users/"+esc(user), &r) || r.Username == "" {
+	if !getJSON(ctx, c, "https://www.codewars.com/api/v1/users/"+esc(user), &r) || r.Username == "" {
 		return
 	}
 	d := map[string]string{"area": "coding practice"}
@@ -388,7 +388,7 @@ func matrix(ctx context.Context, c *httpx.Client, user string, emit func(models.
 		Display string `json:"displayname"`
 	}
 	mxid := "@" + strings.ToLower(user) + ":matrix.org"
-	if !util.GetJSON(ctx, c, "https://matrix.org/_matrix/client/v3/profile/"+url.PathEscape(mxid), &r) || r.Display == "" {
+	if !getJSON(ctx, c, "https://matrix.org/_matrix/client/v3/profile/"+url.PathEscape(mxid), &r) || r.Display == "" {
 		return
 	}
 	d := map[string]string{"area": "chat", "matrix id": mxid}
@@ -408,7 +408,7 @@ func giteaCom(ctx context.Context, c *httpx.Client, user string, emit func(model
 		Avatar   string `json:"avatar_url"`
 		Created  string `json:"created"`
 	}
-	if !util.GetJSON(ctx, c, "https://gitea.com/api/v1/users/"+esc(user), &r) || r.Login == "" {
+	if !getJSON(ctx, c, "https://gitea.com/api/v1/users/"+esc(user), &r) || r.Login == "" {
 		return
 	}
 	d := map[string]string{"area": "open source"}
@@ -443,7 +443,7 @@ func wikiCommons(ctx context.Context, c *httpx.Client, user string, emit func(mo
 			} `json:"users"`
 		} `json:"query"`
 	}
-	if !util.GetJSON(ctx, c, "https://commons.wikimedia.org/w/api.php?action=query&list=users&format=json&usprop=editcount%7Cregistration&ususers="+url.QueryEscape(user), &r) ||
+	if !getJSON(ctx, c, "https://commons.wikimedia.org/w/api.php?action=query&list=users&format=json&usprop=editcount%7Cregistration&ususers="+url.QueryEscape(user), &r) ||
 		len(r.Query.Users) == 0 || r.Query.Users[0].Missing != nil || r.Query.Users[0].Edits < 5 {
 		return
 	}

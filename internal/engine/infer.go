@@ -104,7 +104,14 @@ func (e *Engine) inferStage(rep *models.Report) {
 	if len(out) == 0 {
 		return
 	}
-	sensitive.Scrub(&out)
+	var own []string // the person's own names and handles are not protected topics when they happen to be words like Islam or Christian
+	own = append(own, rep.Target.FullName, rep.Target.Username, rep.Target.Alias)
+	if len(res.Identities) > 0 {
+		for _, n := range res.Identities[0].Names {
+			own = append(own, n.Value)
+		}
+	}
+	sensitive.Scrub(&out, own...)
 	rep.Inferences = out
 }
 

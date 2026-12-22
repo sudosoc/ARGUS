@@ -184,7 +184,7 @@ func TestClassifyBlockedErrorsAndIgnore403(t *testing.T) {
 
 func TestClassifyRedirectCheck(t *testing.T) {
 	site := &Site{Check: checkRedirect}
-	for code, want := range map[int]verdict{200: vPresent, 302: vAbsent, 404: vAbsent, 429: vBlocked, 500: vUnknown} {
+	for code, want := range map[int]verdict{200: vPresent, 302: vAbsent, 404: vAbsent, 429: vBlocked, 500: vBlocked, 401: vBlocked} {
 		if got := classify(site, resp(code, "")); got != want {
 			t.Errorf("redirect check %d: got %v want %v", code, got, want)
 		}

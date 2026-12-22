@@ -88,8 +88,14 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 			break
 		}
 	}
-	if len(refs) == 0 && pushes > 0 {
-		// GitHub's public events list pushes without their commits: list the account's own commits of those repositories instead
+	own := map[string]bool{} // addresses confirmed as the account's own: its noreply address, or one seen in a commit list filtered by its handle
+	lh := strings.ToLower(h)
+	isOwnNoreply := func(em string) bool {
+		return strings.HasSuffix(em, "@users.noreply.github.com") && (strings.HasPrefix(em, lh+"@") || strings.HasSuffix(em, "+"+lh+"@users.noreply.github.com"))
+	}
+	if pushes > 0 {
+		// A push event may carry someone else's commits (and GitHub often lists pushes without their commits): the commit lists
+		// of those repositories, filtered by the account's handle, say which addresses are the account's own
 		for i, repo := range repoOrder {
 			if i >= 3 {
 				break
@@ -100,11 +106,17 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 					Author struct{ Email string } `json:"author"`
 				} `json:"commit"`
 			}
-			if _, ok := getJSON(ctx, c, apiBase+"/repos/"+repo+"/commits?author="+url.QueryEscape(h)+"&per_page=10", &cl); !ok {
+			if code, ok := getJSON(ctx, c, apiBase+"/repos/"+repo+"/commits?author="+url.QueryEscape(h)+"&per_page=10", &cl); !ok {
+				if code == 403 || code == 429 {
+					rateLimited("GitHub commit time zone", code, emit)
+					why = fmt.Sprintf("the commit lists of the account's repositories answered HTTP %d (rate limit: retry later or use a proxy)", code)
+					break
+				}
 				continue
 			}
 			for _, cm := range cl {
 				if em := strings.ToLower(strings.TrimSpace(cm.Commit.Author.Email)); cm.SHA != "" && em != "" {
+					own[em] = true
 					count[em]++
 					refs = append(refs, ref{repo, cm.SHA, em})
 				}
@@ -113,6 +125,9 @@ func commitOffsets(ctx context.Context, c *httpx.Client, h string, emit func(mod
 	}
 	self, best := "", 0
 	for em, n := range count {
+		if !own[em] && !isOwnNoreply(em) {
+			continue
+		}
 		if n > best || (n == best && em < self) {
 			self, best = em, n
 		}

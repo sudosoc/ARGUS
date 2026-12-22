@@ -12,7 +12,7 @@ This page explains how SUDOSOC ARGUS is put together, so you can find your way a
     │        ▼
     │   internal/engine   plans which modules run, runs them, follows leads, then the analysis stages
     │        │                      │
-    │        │                      └── internal/modules/*   one package per collector (30 of them)
+    │        │                      └── internal/modules/*   one package per collector family (38 packages, 59 registered collectors)
     │        ▼
     │   models.Report ──► internal/output    HTML, JSON, CSV, Markdown, SQL, STIX, MISP, Maltego, GraphML…
     │

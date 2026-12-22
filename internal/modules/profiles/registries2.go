@@ -6,6 +6,7 @@ package profiles
 import (
 	"context"
 	"encoding/json"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ func pypiPackage(ctx context.Context, c *httpx.Client, user string, emit func(mo
 		Info map[string]any `json:"info"`
 	}
 	resp, err := c.Do(ctx, httpx.Request{URL: pypiBase + "/pypi/" + esc(strings.ToLower(user)) + "/json", Timeout: 15 * time.Second, MaxBody: 512 << 10})
-	if err != nil || resp.StatusCode != 200 || json.Unmarshal(resp.Body, &raw) != nil || raw.Info == nil {
+	if bad := fetchFailed(ctx, pypiBase, resp, err); bad || json.Unmarshal(resp.Body, &raw) != nil || raw.Info == nil {
 		return
 	}
 	str := func(k string) string { s, _ := raw.Info[k].(string); return s }
@@ -74,12 +75,24 @@ func pypiPackage(ctx context.Context, c *httpx.Client, user string, emit func(mo
 	if linked {
 		conf = 0.75
 		d["attribution"] = "the package links to github.com/" + user
+		var mails []string
 		for _, k := range []string{"author_email", "maintainer_email"} {
-			if e, ok := emailEnt(str(k), false); ok {
-				util.Put(d, "maintainer e-mail", e.Value)
-				ents = append(ents, e)
+			// the field is "Name <address>, Name <address>" as often as a bare address
+			list, perr := mail.ParseAddressList(str(k))
+			if perr != nil {
+				list = nil
+				if m, merr := mail.ParseAddress(str(k)); merr == nil {
+					list = []*mail.Address{m}
+				}
+			}
+			for _, m := range list {
+				if e, ok := emailEnt(m.Address, false); ok {
+					mails = append(mails, e.Value)
+					ents = append(ents, e)
+				}
 			}
 		}
+		util.Put(d, "maintainer e-mail", strings.Join(mails, ", "))
 	} else {
 		d["note"] = "a package with this name exists; nothing on its page links it to the typed handle, so it may belong to someone else"
 	}
@@ -90,7 +103,7 @@ func robloxUser(ctx context.Context, c *httpx.Client, user string, emit func(mod
 	body, _ := json.Marshal(map[string]any{"usernames": []string{user}, "excludeBannedUsers": false})
 	resp, err := c.Do(ctx, httpx.Request{Method: "POST", URL: robloxBase + "/v1/usernames/users", Body: string(body), Timeout: 15 * time.Second, MaxBody: 64 << 10,
 		Headers: map[string]string{"Content-Type": "application/json", "Accept": "application/json"}})
-	if err != nil || resp.StatusCode != 200 {
+	if fetchFailed(ctx, robloxBase, resp, err) {
 		return
 	}
 	var ids struct {
@@ -111,7 +124,7 @@ func robloxUser(ctx context.Context, c *httpx.Client, user string, emit func(mod
 		IsBanned    bool   `json:"isBanned"`
 		DisplayName string `json:"displayName"`
 	}
-	if util.GetJSON(ctx, c, robloxBase+"/v1/users/"+strconv.FormatInt(id, 10), &u) {
+	if getJSON(ctx, c, robloxBase+"/v1/users/"+strconv.FormatInt(id, 10), &u) {
 		util.Put(d, "bio", u.Description)
 		util.Put(d, "created", u.Created)
 		if u.IsBanned {
@@ -127,7 +140,7 @@ func robloxUser(ctx context.Context, c *httpx.Client, user string, emit func(mod
 
 func sourcehut(ctx context.Context, c *httpx.Client, user string, emit func(models.Finding)) {
 	resp, err := c.Do(ctx, httpx.Request{URL: srhtBase + "/~" + esc(strings.ToLower(user)), Timeout: 15 * time.Second, MaxBody: 128 << 10})
-	if err != nil || resp.StatusCode != 200 {
+	if fetchFailed(ctx, srhtBase, resp, err) {
 		return
 	}
 	page := strings.ToLower(string(resp.Body))
@@ -144,7 +157,7 @@ func gitlabProjects(ctx context.Context, c *httpx.Client, user string, emit func
 		ID       int    `json:"id"`
 		Username string `json:"username"`
 	}
-	if !util.GetJSON(ctx, c, gitlabBase+"/api/v4/users?username="+url.QueryEscape(user), &us) || len(us) == 0 || !strings.EqualFold(us[0].Username, user) {
+	if !getJSON(ctx, c, gitlabBase+"/api/v4/users?username="+url.QueryEscape(user), &us) || len(us) == 0 || !strings.EqualFold(us[0].Username, user) {
 		return
 	}
 	var ps []struct {
@@ -158,7 +171,7 @@ func gitlabProjects(ctx context.Context, c *httpx.Client, user string, emit func
 		WebURL         string   `json:"web_url"`
 		ForkedFromProj any      `json:"forked_from_project"`
 	}
-	if !util.GetJSON(ctx, c, gitlabBase+"/api/v4/users/"+strconv.Itoa(us[0].ID)+"/projects?per_page=20&order_by=last_activity_at", &ps) || len(ps) == 0 {
+	if !getJSON(ctx, c, gitlabBase+"/api/v4/users/"+strconv.Itoa(us[0].ID)+"/projects?per_page=20&order_by=last_activity_at", &ps) || len(ps) == 0 {
 		return
 	}
 	var names []string
@@ -217,7 +230,7 @@ func fediverseProfile(ctx context.Context, c *httpx.Client, user string, emit fu
 		CreatedAt   string `json:"created_at"`
 		Avatar      string `json:"avatar"`
 	}
-	if util.GetJSON(ctx, c, base+"/api/v1/accounts/lookup?acct="+url.QueryEscape(name), &pf) && pf.URL != "" {
+	if getJSON(ctx, c, base+"/api/v1/accounts/lookup?acct="+url.QueryEscape(name), &pf) && pf.URL != "" {
 		d := map[string]string{"followers": strconv.Itoa(pf.Followers), "posts": strconv.Itoa(pf.Statuses), "server": host}
 		util.Put(d, "display name", pf.DisplayName)
 		util.Put(d, "bio", stripTags(pf.Note))
@@ -230,7 +243,7 @@ func fediverseProfile(ctx context.Context, c *httpx.Client, user string, emit fu
 		Name, DisplayName, Description, CreatedAt, URL string
 		FollowersCount                                 int `json:"followersCount"`
 	}
-	if util.GetJSON(ctx, c, base+"/api/v1/accounts/"+url.PathEscape(name), &pt) && pt.Name != "" && pt.URL != "" {
+	if getJSON(ctx, c, base+"/api/v1/accounts/"+url.PathEscape(name), &pt) && pt.Name != "" && pt.URL != "" {
 		d := map[string]string{"followers": strconv.Itoa(pt.FollowersCount), "server": host}
 		util.Put(d, "display name", pt.DisplayName)
 		util.Put(d, "bio", pt.Description)
@@ -254,7 +267,7 @@ func fediverseProfile(ctx context.Context, c *httpx.Client, user string, emit fu
 			} `json:"counts"`
 		} `json:"person_view"`
 	}
-	if util.GetJSON(ctx, c, base+"/api/v3/user?username="+url.QueryEscape(name), &lm) && lm.PersonView.Person.Name != "" {
+	if getJSON(ctx, c, base+"/api/v3/user?username="+url.QueryEscape(name), &lm) && lm.PersonView.Person.Name != "" {
 		p := lm.PersonView.Person
 		d := map[string]string{"posts": strconv.Itoa(lm.PersonView.Counts.PostCount), "comments": strconv.Itoa(lm.PersonView.Counts.CommentCount), "server": host}
 		util.Put(d, "display name", p.DisplayName)

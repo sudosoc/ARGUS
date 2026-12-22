@@ -27,7 +27,7 @@ func explain(c *ctx) []models.Explanation {
 		best := ""
 		for _, ev := range c.rep.Timeline {
 			for _, s := range sources {
-				if s != "" && strings.Contains(strings.ToLower(ev.Source), strings.ToLower(s)) && isCreation(ev.Event) {
+				if s != "" && strings.Contains(strings.ToLower(ev.Source), strings.ToLower(s)) && c.accountEvent(ev) {
 					if best == "" || ev.Date < best {
 						best = ev.Date
 					}
@@ -42,7 +42,7 @@ func explain(c *ctx) []models.Explanation {
 	var out []models.Explanation
 	for _, g := range groups {
 		for _, f := range g.facts {
-			e := models.Explanation{Attribute: g.attr, Value: f.Value, Sources: f.Sources, Earliest: firstSeen(f.Sources)}
+			e := models.Explanation{Attribute: g.attr, Value: f.Value, Sources: append([]string(nil), f.Sources...), Earliest: firstSeen(f.Sources)}
 			for _, conf := range P.Conflicts {
 				if strings.Contains(strings.ToLower(conf), g.attr) || (g.attr == "location" && strings.Contains(strings.ToLower(conf), "place")) {
 					e.Against = append(e.Against, conf)

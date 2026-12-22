@@ -22,6 +22,7 @@ func reddit(ctx context.Context, c *httpx.Client, handle string) ([]models.Post,
 	sp := &spacer{}
 	var out []models.Post
 	adult := 0
+	failed, failCode := false, 0
 	for _, kind := range []string{"submitted", "comments"} {
 		sp.wait(ctx)
 		var r struct {
@@ -54,6 +55,7 @@ func reddit(ctx context.Context, c *httpx.Client, handle string) ([]models.Post,
 				}
 				return nil, profileURL, "Reddit did not show this account's history to a request without an account (HTTP " + itoa(code) + "): not collected"
 			}
+			failed, failCode = true, code
 			continue
 		}
 		for _, ch := range r.Data.Children {
@@ -83,7 +85,10 @@ func reddit(ctx context.Context, c *httpx.Client, handle string) ([]models.Post,
 		}
 	}
 	note := ""
-	if adult > 0 {
+	if failed {
+		note = failNote("Reddit", failCode, len(out) > 0)
+	}
+	if adult > 0 && note == "" {
 		note = itoa(adult) + " adult-marked item(s) were not copied"
 	}
 	return out, profileURL, note

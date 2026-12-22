@@ -157,6 +157,12 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 	build := func(i int, force bool) models.Finding {
 		f := fs[i]
 		a := as[i]
+		// A commit-author list holds every author's names, not the subject's: a colleague's address must not match
+		// "the account's own name".
+		own := a.names
+		if strings.HasSuffix(f.Source, "commit authors") {
+			own = nil
+		}
 		score := baseScore
 		var why []string
 
@@ -232,7 +238,7 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 		// 3. internal consistency: a contact e-mail that looks like the handle/name
 		consistent := false
 		for _, e := range a.emails {
-			if emailMatchesHandle(e, user, a.names) {
+			if emailMatchesHandle(e, user, own) {
 				consistent = true
 			}
 		}
@@ -279,7 +285,7 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 			switch {
 			case e.Type == models.EntName:
 				// names are context, never followed
-			case e.Type == models.EntEmail && emailMatchesHandle(e.Value, user, a.names):
+			case e.Type == models.EntEmail && emailMatchesHandle(e.Value, user, own):
 				e.Strong = true
 			default:
 				e.Strong = e.Strong && strong
@@ -290,6 +296,10 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 
 	out := make([]models.Finding, len(fs))
 	for i := range fs {
+		if fs[i].Status == models.StatusError || fs[i].Status == models.StatusNotFound {
+			out[i] = fs[i] // a gap or an absence is not an account: nothing to score
+			continue
+		}
 		out[i] = build(i, false)
 	}
 	// Findings from one GitHub account (profile, keys, commits) stand or fall
@@ -302,7 +312,7 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 	}
 	if groupStrong {
 		for i := range out {
-			if isGitHub(fs[i].Source) && out[i].Confidence < strongThreshold {
+			if isGitHub(fs[i].Source) && out[i].Confidence < strongThreshold && fs[i].Status != models.StatusError && fs[i].Status != models.StatusNotFound {
 				out[i] = build(i, true)
 			}
 		}
@@ -325,7 +335,12 @@ func sharedOf(a, b []string) string {
 func isGitHub(src string) bool { return strings.HasPrefix(src, "GitHub") }
 
 func sameAccount(a, b string) bool {
-	return strings.HasPrefix(a, "GitHub") && strings.HasPrefix(b, "GitHub")
+	for _, p := range []string{"GitHub", "Gitee"} {
+		if strings.HasPrefix(a, p) && strings.HasPrefix(b, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // agree reports whether two profiles share a name, website domain, or a

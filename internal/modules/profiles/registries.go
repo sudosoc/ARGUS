@@ -44,7 +44,7 @@ func nugetOwner(ctx context.Context, c *httpx.Client, user string, emit func(mod
 			ProjectURL    string   `json:"projectUrl"`
 		} `json:"data"`
 	}
-	if !util.GetJSON(ctx, c, nugetBase+"/query?take=20&q=owner:"+url.QueryEscape(user), &r) || len(r.Data) == 0 {
+	if !getJSON(ctx, c, nugetBase+"/query?take=20&q=owner:"+url.QueryEscape(user), &r) || len(r.Data) == 0 {
 		return
 	}
 	var names, authors []string
@@ -84,7 +84,7 @@ func packagistVendor(ctx context.Context, c *httpx.Client, user string, emit fun
 	var r struct {
 		PackageNames []string `json:"packageNames"`
 	}
-	if !util.GetJSON(ctx, c, packagistBase+"/packages/list.json?vendor="+url.QueryEscape(strings.ToLower(user)), &r) || len(r.PackageNames) == 0 {
+	if !getJSON(ctx, c, packagistBase+"/packages/list.json?vendor="+url.QueryEscape(strings.ToLower(user)), &r) || len(r.PackageNames) == 0 {
 		return
 	}
 	d := map[string]string{"area": "open source", "packages": strconv.Itoa(len(r.PackageNames)), "examples": list3(r.PackageNames),
@@ -107,7 +107,7 @@ func bitbucketWorkspace(ctx context.Context, c *httpx.Client, user string, emit 
 			} `json:"avatar"`
 		} `json:"links"`
 	}
-	if !util.GetJSON(ctx, c, bitbucketBase+"/2.0/workspaces/"+esc(user), &r) || !strings.EqualFold(r.Slug, user) {
+	if !getJSON(ctx, c, bitbucketBase+"/2.0/workspaces/"+esc(user), &r) || !strings.EqualFold(r.Slug, user) {
 		return
 	}
 	d := map[string]string{"area": "open source"}

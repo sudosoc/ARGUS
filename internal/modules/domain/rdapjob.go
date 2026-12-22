@@ -51,6 +51,16 @@ func rdapJob(ctx context.Context, c *httpx.Client, domain string, emit func(mode
 			util.Put(d, "registrar contact email", ct.Email)
 			continue
 		}
+		if rdap.IsRegistrarSide(ct) {
+			// the registrar's / reseller's own staff: shown, never an owner entity
+			util.Put(d, "registrar "+role, strings.TrimSpace(strings.Join(util.NonEmpty(ct.Name, ct.Org, ct.Email), " · ")))
+			continue
+		}
+		if rdap.IsProxy(ct) {
+			// a privacy / proxy service stands in for the owner: the owner is hidden
+			d["registrant hidden"] = "privacy service (" + util.FirstNonEmpty(ct.Org, ct.Name, ct.Email) + ")"
+			continue
+		}
 		label := strings.TrimSpace(strings.Join(util.NonEmpty(ct.Name, ct.Org, ct.Email, ct.Phone), " · "))
 		if label != "" {
 			d[role] = label

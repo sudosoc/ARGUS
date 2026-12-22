@@ -40,8 +40,8 @@ func hiddenLinks(c *ctx) []models.HiddenLink {
 				a.values["phone:"+p] = true
 			}
 			for _, w := range r.Websites {
-				if h := hostOf(w); h != "" && !commonHost[h] {
-					a.values["site:"+h] = true
+				if k := siteKey(w); k != "" {
+					a.values[k] = true
 				}
 			}
 		case f.Module == "social" && f.Status == models.StatusFound:
@@ -203,6 +203,38 @@ func handleOf(r *models.Record) string {
 
 var commonHost = map[string]bool{"github.com": true, "twitter.com": true, "x.com": true, "linkedin.com": true, "facebook.com": true, "instagram.com": true,
 	"youtube.com": true, "medium.com": true, "gitlab.com": true, "google.com": true, "wikipedia.org": true, "t.me": true, "reddit.com": true}
+
+// sharedHost are public sites where every person has a page of their own: two links on one of them are the same
+// site only when the page is the same, never because the host is.
+var sharedHost = map[string]bool{"tiktok.com": true, "linktr.ee": true, "pinterest.com": true, "bsky.app": true, "threads.net": true, "threads.com": true,
+	"snapchat.com": true, "twitch.tv": true, "vimeo.com": true, "soundcloud.com": true, "spotify.com": true, "open.spotify.com": true, "stackoverflow.com": true,
+	"orcid.org": true, "kaggle.com": true, "bitbucket.org": true, "mastodon.social": true, "patreon.com": true, "ko-fi.com": true, "behance.net": true,
+	"dribbble.com": true, "flickr.com": true, "tumblr.com": true, "deviantart.com": true, "telegram.me": true, "wa.me": true, "paypal.me": true,
+	"buymeacoffee.com": true, "linktree.com": true, "about.me": true, "bio.link": true, "beacons.ai": true, "substack.com": true, "dev.to": true, "npmjs.com": true,
+	"pypi.org": true, "hackerone.com": true, "bugcrowd.com": true, "codepen.io": true, "replit.com": true, "huggingface.co": true, "keybase.io": true}
+
+// siteKey is the key of a personal site a profile states: "site:host" for the person's own domain, "site:host/page"
+// for a page on a shared site, and "" for a big platform (it links nobody).
+func siteKey(w string) string {
+	h := hostOf(w)
+	if h == "" || commonHost[h] {
+		return ""
+	}
+	if !sharedHost[h] {
+		return "site:" + h
+	}
+	p := strings.ToLower(strings.TrimSpace(w))
+	p = strings.TrimPrefix(strings.TrimPrefix(p, "https://"), "http://")
+	p = strings.TrimPrefix(p, "www.")
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	p = strings.TrimRight(p, "/")
+	if p == h { // the site's front page says nothing about a person
+		return ""
+	}
+	return "site:" + p
+}
 
 func hostOf(u string) string {
 	u = strings.TrimSpace(strings.ToLower(u))

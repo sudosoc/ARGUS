@@ -30,10 +30,21 @@ const (
 )
 
 func snippet(s, q string) (string, bool) {
-	i := strings.Index(strings.ToLower(s), q)
-	if i < 0 {
+	// Lower-casing can change a character's length (U+023A), so offsets from the lower-cased copy are mapped back to the original.
+	var low strings.Builder
+	var back []int // for each byte of low, the byte offset of its character in s
+	for off, r := range s {
+		l := strings.ToLower(string(r))
+		for range l {
+			back = append(back, off)
+		}
+		low.WriteString(l)
+	}
+	j := strings.Index(low.String(), q)
+	if j < 0 {
 		return "", false
 	}
+	i := back[j]
 	start := i - 40
 	if start < 0 {
 		start = 0

@@ -55,8 +55,6 @@ var enrichers = []enricher{
 	{"lichess", lichess},
 	{"chesscom", chessCom},
 	{"reddit", reddit},
-	{"gitee", gitee},
-	{"ssh-keys", sshKeys},
 }
 
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
@@ -76,7 +74,16 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			wg.Add(1)
 			err := d.Pool.Submit(ctx, func() {
 				defer wg.Done()
-				e.run(ctx, d.HTTP, u, func(f models.Finding) {
+				note := &refusalNote{}
+				defer func() {
+					if gap, ok := refusalFinding(e.name, u, note); ok {
+						gap.Details["handle"] = u
+						mu.Lock()
+						buf[u] = append(buf[u], gap)
+						mu.Unlock()
+					}
+				}()
+				e.run(context.WithValue(ctx, refusalKey{}, note), d.HTTP, u, func(f models.Finding) {
 					if f.Details == nil {
 						f.Details = map[string]string{}
 					}

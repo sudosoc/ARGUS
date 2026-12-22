@@ -16,6 +16,7 @@ import (
 	"github.com/sudosoc/argus/internal/extract"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/pagecheck"
 	"github.com/sudosoc/argus/internal/probe"
 	"github.com/sudosoc/argus/internal/util"
 )
@@ -56,7 +57,17 @@ func webJob(ctx context.Context, c *httpx.Client, domain string, emit func(model
 	util.Put(site, "keywords", w.Meta.Keywords)
 	util.Put(site, "canonical", w.Meta.Canonical)
 	util.Put(site, "server", w.Header.Get("Server"))
+	offSite := !sameSite(host, domain)
+	parked := !offSite && pagecheck.Page(w.Body, "") == pagecheck.Parked
+	if offSite {
+		site["note"] = "redirects to another site (" + host + "); its contents were not attributed to " + domain
+	} else if parked {
+		site["note"] = "the page looks parked or unavailable; its contents were not attributed to " + domain
+	}
 	emit(fnd("Website", "web", w.FinalURL, 0.95, site))
+	if offSite || parked {
+		return
+	}
 
 	if tech := extract.Tech(w.Header, w.Body); len(tech) > 0 {
 		emit(fnd("Technology stack", "tech", "", 0.7, map[string]string{"detected": strings.Join(tech, ", ")}))
@@ -197,7 +208,10 @@ func webJob(ctx context.Context, c *httpx.Client, domain string, emit func(model
 					d[k] = v
 				}
 				if k == "contact" && strings.HasPrefix(strings.ToLower(v), "mailto:") {
-					ents = append(ents, models.Entity{Type: models.EntEmail, Value: strings.ToLower(strings.TrimPrefix(v[7:], "//")), Strong: true})
+					addr := strings.ToLower(strings.TrimPrefix(v[7:], "//"))
+					// a contact at another site (a disclosure service) is not the owner's own address
+					at := strings.LastIndexByte(addr, '@')
+					ents = append(ents, models.Entity{Type: models.EntEmail, Value: addr, Strong: at > 0 && sameSite(addr[at+1:], domain)})
 				}
 			}
 		}
