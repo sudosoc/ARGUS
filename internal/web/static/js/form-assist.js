@@ -25,7 +25,11 @@
   // field -> function(value) returning "" (fine), or a message. block: false = a warning that does not stop the run.
   const RULES = {
     email: { fn: (v) => (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? "" : "This does not look like an e-mail address. Expected name@example.com.") },
-    phone: { fn: (v) => (/^\+[1-9]\d{6,14}$/.test(v.replace(/[\s().-]/g, "")) ? "" : "Use the international format with the country code, for example +15551234567.") },
+    phone: { fn: (v) => {
+      // international (+ or 00), or a national number: the server reads the country from the place, the e-mail or the number itself
+      const d = v.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x6F0)).replace(/[\s().-]/g, "");
+      return /^(\+|00)?[0-9]{7,15}$/.test(d) ? "" : "Use digits only, with the country code if you know it, for example +15551234567.";
+    } },
     ip: { fn: (v) => (isV4(v) || isV6(v) ? "" : "This is not an IPv4 or IPv6 address. Example: 203.0.113.10.") },
     asn: { fn: (v) => (/^(AS)?\d{1,10}$/i.test(v) ? "" : "An ASN is a number, optionally written AS13335.") },
     domain: { fn: (v) => (/\s/.test(v) ? "Remove the spaces: give one domain or one link." : isHost(hostOf(v)) ? "" : "This does not look like a domain or a link. Example: example.com or https://x.com/handle.") },

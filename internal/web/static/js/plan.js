@@ -17,6 +17,9 @@
     return new Promise(async (resolve) => {
       let done = false;
       const finish = (v) => { if (done) return; done = true; resolve(v); };
+      // closing the drawer with X or Esc is a cancel: the Start button must not stay waiting
+      const onClosed = () => finish(null);
+      document.addEventListener("argus:drawer-closed", onClosed, { once: true });
       const drawer = UI.openDrawer("What will be collected", "the smallest set that answers the question, before anything is sent");
       drawer.append(el("div", { class: "skel skel-line" }), el("div", { class: "skel skel-line" }));
       let plan;

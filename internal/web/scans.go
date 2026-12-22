@@ -528,3 +528,23 @@ func liveIdentities(ctx context.Context, sc *scan, t models.Target) {
 		}})
 	}
 }
+
+// drain waits, up to limit, for running investigations to finish after the server was asked to stop; their context is the server's,
+// so they are already ending and saving what they collected.
+func (m *manager) drain(limit time.Duration) {
+	deadline := time.Now().Add(limit)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		running := 0
+		for _, s := range m.scans {
+			if !s.finished() {
+				running++
+			}
+		}
+		m.mu.Unlock()
+		if running == 0 {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}

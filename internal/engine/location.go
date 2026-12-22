@@ -180,7 +180,14 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 			}
 		}
 		if own {
-			add(rawGeo{label: p.GPS, kind: "exif", sources: append([]string{"EXIF GPS in " + shortURL(p.URL)}, p.Sources...), weight: geo.Weight("exif")})
+			r := rawGeo{label: p.GPS, kind: "exif", sources: append([]string{"EXIF GPS in " + shortURL(p.URL)}, p.Sources...), weight: geo.Weight("exif")}
+			if onlyUploads(p.Sources) { // the operator's own file: its coordinates stay on this machine, no place name is looked up
+				var la, lo float64
+				if _, err := fmt.Sscanf(strings.ReplaceAll(p.GPS, " ", ""), "%f,%f", &la, &lo); err == nil {
+					r.place = &geo.Place{Lat: la, Lon: lo, Precision: "exact"}
+				}
+			}
+			add(r)
 		}
 	}
 
@@ -381,4 +388,17 @@ func bioPlaces(rep *models.Report, id models.Identity) []rawGeo {
 		}
 	}
 	return out
+}
+
+// onlyUploads reports whether every source of a picture is a file the operator supplied.
+func onlyUploads(sources []string) bool {
+	if len(sources) == 0 {
+		return false
+	}
+	for _, s := range sources {
+		if !strings.HasPrefix(s, "uploads") && !strings.HasPrefix(s, "upload") {
+			return false
+		}
+	}
+	return true
 }

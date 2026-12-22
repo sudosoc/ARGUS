@@ -2472,7 +2472,7 @@
 "Search restored": "البحث اتسترجع",
 "Recent searches forgotten": "عمليات البحث الأخيرة اتمسحت",
 "This does not look like an e-mail address. Expected name@example.com.": "ده مش شكل إيميل. المتوقع name@example.com.",
-"Use the international format with the country code, for example +15551234567.": "استخدم الصيغة الدولية مع كود الدولة، مثلاً +15551234567.",
+"Use digits only, with the country code if you know it, for example +15551234567.": "استخدم أرقامًا فقط، ومعها كود الدولة لو تعرفه، مثلاً +15551234567.",
 "This is not an IPv4 or IPv6 address. Example: 203.0.113.10.": "ده مش عنوان IPv4 ولا IPv6. مثال: 203.0.113.10.",
 "An ASN is a number, optionally written AS13335.": "الـ ASN رقم، وممكن يتكتب AS13335.",
 "Remove the spaces: give one domain or one link.": "شيل المسافات: اكتب دومين واحد أو رابط واحد.",
