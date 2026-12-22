@@ -5,6 +5,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -50,19 +51,28 @@ func (e *Engine) inferStage(rep *models.Report) {
 	res := identity.ResolveFindingsWith(rep.Findings, rep.Target, nil, identity.Options{Never: rep.Splits})
 	if len(res.Identities) > 0 && !res.Ambiguous {
 		id := res.Identities[0]
-		src := func(refs []models.RecordRef) (ev []string) {
+		// the evidence of a statement is the pages that state it: the records of the platforms that do, found or uncertain, by address
+		src := func(refs []models.RecordRef, platforms []string) (ev []string) {
 			want := map[string]bool{}
 			for _, r := range refs {
-				want[r.Source] = true
+				if slices.Contains(platforms, r.Platform) {
+					want[r.Source+"|"+r.URL] = true
+				}
 			}
 			for _, f := range rep.Findings {
-				if want[f.Module+": "+f.Source] {
+				if f.Status != models.StatusFound && f.Status != models.StatusUncertain {
+					continue
+				}
+				u := f.URL
+				if f.Record != nil {
+					u = f.Record.URL
+				}
+				if want[f.Module+": "+f.Source+"|"+u] || want[f.Module+": "+f.Source+"|"] {
 					ev = append(ev, f.EvidenceIDs...)
 				}
 			}
 			return
 		}
-		ev := src(id.Records)
 		for _, n := range id.Names {
 			if len(n.Sources) >= 2 {
 				conf := 0.3 + 0.15*float64(len(n.Sources))
@@ -70,7 +80,7 @@ func (e *Engine) inferStage(rep *models.Report) {
 					conf -= 0.2
 				}
 				add("name-on-platforms", fmt.Sprintf("The name “%s” appears on %d platforms (%s) in the profiles resolved as one person.", n.Value, len(n.Sources), strings.Join(n.Sources, ", ")),
-					conf, ev, n.Sources)
+					conf, src(id.Records, n.Sources), n.Sources)
 			}
 		}
 		for _, em := range id.Emails {
@@ -85,7 +95,7 @@ func (e *Engine) inferStage(rep *models.Report) {
 					if emp.Confirmed || emp.Self {
 						conf = 0.65
 					}
-					add("employer-domain", fmt.Sprintf("The e-mail domain %s probably belongs to the employer “%s”, which the same profile states.", d, emp.Value), conf, ev, append(append([]string{}, em.Sources...), emp.Sources...))
+					add("employer-domain", fmt.Sprintf("The e-mail domain %s probably belongs to the employer “%s”, which the same profile states.", d, emp.Value), conf, src(id.Records, append(append([]string{}, em.Sources...), emp.Sources...)), append(append([]string{}, em.Sources...), emp.Sources...))
 					break
 				}
 			}

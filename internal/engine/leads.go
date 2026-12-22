@@ -49,11 +49,15 @@ func srcText(f models.Finding) string {
 	return s
 }
 
-func (lf *leadFacts) note(f models.Finding, strong bool, basis string) {
+// note records one mention. A hint (a search hit, a website field) names the host without vouching for it, so it never counts as an
+// independent collector that repeats a lead.
+func (lf *leadFacts) note(f models.Finding, strong, hint bool, basis string) {
 	if lf.modules == nil {
 		lf.modules = map[string]bool{}
 	}
-	lf.modules[f.Module] = true
+	if !hint {
+		lf.modules[f.Module] = true
+	}
 	t := srcText(f)
 	dup := false
 	for _, s := range lf.sources {
@@ -62,7 +66,7 @@ func (lf *leadFacts) note(f models.Finding, strong bool, basis string) {
 	if !dup {
 		lf.sources = append(lf.sources, t)
 	}
-	if lf.first == "" {
+	if lf.first == "" || strong && !lf.strong { // the first mention that vouches for it names the source
 		lf.first = t
 	}
 	if strong {
@@ -70,7 +74,7 @@ func (lf *leadFacts) note(f models.Finding, strong bool, basis string) {
 		if basis != "" && lf.basis == "" {
 			lf.basis = basis
 		}
-		if statedByOwner[f.Module] && lf.owner == "" {
+		if statedByOwner[f.Module] && f.Details["lead"] == "" && lf.owner == "" {
 			lf.owner = t
 		}
 	}
@@ -84,6 +88,9 @@ func (lf *leadFacts) note(f models.Finding, strong bool, basis string) {
 func leadIndex(rep *models.Report) map[string]*leadFacts {
 	idx := map[string]*leadFacts{}
 	get := func(typ, val string) *leadFacts {
+		if typ == models.EntDomain {
+			val = bareHost(val)
+		}
 		k := typ + ":" + strings.ToLower(val)
 		if idx[k] == nil {
 			idx[k] = &leadFacts{}
@@ -95,12 +102,12 @@ func leadIndex(rep *models.Report) map[string]*leadFacts {
 			continue
 		}
 		for _, ent := range f.Entities {
-			get(ent.Type, ent.Value).note(f, ent.Strong, ent.Basis)
+			get(ent.Type, ent.Value).note(f, ent.Strong, false, ent.Basis)
 		}
 		if f.Module == "dorks" && f.Details["host"] != "" {
 			if d, ok := leadDomain(f.Details["host"]); ok {
 				lf := get(models.EntDomain, d)
-				lf.note(models.Finding{Module: f.Module, Source: "search `" + f.Source + "` via " + f.Details["engine"] + ", rank " + f.Details["rank"] + ", " + strconv.Itoa(int(f.Confidence*100+0.5)) + "%", Confidence: f.Confidence}, false, "")
+				lf.note(models.Finding{Module: f.Module, Source: "search `" + f.Source + "` via " + f.Details["engine"] + ", rank " + f.Details["rank"] + ", " + strconv.Itoa(int(f.Confidence*100+0.5)) + "%", Confidence: f.Confidence}, false, true, "")
 			}
 		}
 		var sites []string
@@ -114,7 +121,7 @@ func leadIndex(rep *models.Report) map[string]*leadFacts {
 		}
 		for _, s := range sites {
 			if d, ok := leadDomain(s); ok {
-				get(models.EntDomain, d).note(models.Finding{Module: f.Module, Source: "website or link field of " + f.Source, Confidence: f.Confidence}, false, "")
+				get(models.EntDomain, d).note(models.Finding{Module: f.Module, Source: "website or link field of " + f.Source, Confidence: f.Confidence}, false, true, "")
 			}
 		}
 	}
@@ -140,21 +147,12 @@ func leadDomain(raw string) (string, bool) {
 	return d, true
 }
 
-var genericHosts = []string{
-	"twitter.com", "x.com", "github.com", "gitlab.com", "linkedin.com", "facebook.com", "instagram.com", "youtube.com", "youtu.be", "t.me", "reddit.com",
-	"medium.com", "keybase.io", "tiktok.com", "pinterest.com", "orcid.org", "wikipedia.org", "wikidata.org", "stackoverflow.com", "bsky.app",
-	"google.com", "bing.com", "duckduckgo.com", "brave.com", "archive.org", "gravatar.com", "linktr.ee", "paypal.me", "paypal.com", "ko-fi.com",
-	"buymeacoffee.com", "patreon.com", "discord.com", "discord.gg", "wordpress.com", "blogspot.com", "substack.com", "npmjs.com", "pypi.org",
+// bareHost is a domain as leads are keyed: lower case, without the "www." that would make one site look like two.
+func bareHost(d string) string {
+	return strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), "www.")
 }
 
-func genericHost(d string) bool {
-	for _, g := range genericHosts {
-		if d == g || strings.HasSuffix(d, "."+g) {
-			return true
-		}
-	}
-	return false
-}
+func genericHost(d string) bool { return siteid.Platform(d) }
 
 // classify says how far a Strong entity can be trusted and why, in words the log can show.
 func classify(typ string, lf *leadFacts) (trust, why string) {

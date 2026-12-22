@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/identity"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
 )
@@ -145,6 +146,9 @@ var quotedRe = regexp.MustCompile(`"([^"]{3,})"`)
 func relevant(query string, r result) bool {
 	m := quotedRe.FindStringSubmatch(query)
 	if m == nil {
+		return true
+	}
+	if identity.NameInText(r.Title+" "+r.Snippet, m[1]) { // another spelling of the same name (José / Jose, El-Sayed / Elsayed)
 		return true
 	}
 	hay := strings.ToLower(r.Title + " " + r.URL + " " + r.Snippet)

@@ -186,6 +186,9 @@ func buildIndex(entries []Entry) *index {
 		if e.Kind == "entity" {
 			words = orgWords(e.Name)
 		}
+		if e.Kind == "individual" { // keyed by what name matching itself compares: spelling groups, bare words, joined prefixes
+			words = append(words, identity.NameKeys(e.Name)...)
+		}
 		for _, w := range words {
 			if len(w) >= 3 && !seen[w] {
 				seen[w] = true
@@ -199,12 +202,7 @@ func buildIndex(entries []Entry) *index {
 func (ix *index) candidates(words []string) []int {
 	seen := map[int]bool{}
 	var out []int
-	var all []string
-	for _, w := range words { // the word as typed, without a glued article, and its usual other spellings
-		all = append(all, w, identity.BareWord(w))
-		all = append(all, identity.WordVariants(w)...)
-	}
-	for _, w := range all {
+	for _, w := range words {
 		for _, i := range ix.byWord[strings.ToLower(w)] {
 			if !seen[i] {
 				seen[i] = true
@@ -221,7 +219,7 @@ func (ix *index) matchPerson(name string) []Entry {
 		return nil
 	}
 	var out []Entry
-	for _, i := range ix.candidates(identity.Words(name)) {
+	for _, i := range ix.candidates(append(identity.Words(name), identity.NameKeys(name)...)) {
 		e := ix.entries[i]
 		if e.Kind == "individual" && len(identity.Words(e.Name)) >= 2 && identity.MatchNames(name, e.Name) == identity.NameStrong {
 			out = append(out, e)

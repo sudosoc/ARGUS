@@ -17,7 +17,8 @@ var commonGiven = wordSet(`john david michael james daniel robert william richar
 	mohamed mohammed muhammad mohammad ahmed ahmad mahmoud mostafa mustafa ali omar umar youssef yousef yusuf hassan hussein hussain khaled khalid karim kareem amr ibrahim
 	abdullah abdulla abdelrahman abdel mahmood tarek tareq sherif sameh hany wael walid ayman essam
 	fatma fatima nour noor mariam maryam yasmin aya hana huda salma
-	jose juan luis carlos antonio manuel pedro jean pierre marie wei li wang zhang liu chen yang`)
+	jose juan luis carlos antonio manuel pedro jean pierre marie wei li wang zhang liu chen yang
+	محمد احمد محمود مصطفي علي عمر يوسف حسن حسين خالد كريم عمرو ابراهيم عبدالله عبدالرحمن طارق شريف وليد ساره فاطمه مريم نور السيد`)
 
 var commonFamily = wordSet(`smith johnson williams brown jones miller davis garcia wilson anderson taylor thomas moore martin jackson white harris clark lewis lee walker hall
 	allen young king wright scott green baker adams nelson hill campbell mitchell roberts carter phillips evans turner parker collins edwards stewart morris murphy cook rogers
@@ -36,7 +37,14 @@ func wordSet(s string) map[string]bool {
 func foldWord(s string) string {
 	var b strings.Builder
 	for _, r := range norm.NFD.String(strings.ToLower(s)) {
-		if unicode.IsLetter(r) && !unicode.Is(unicode.Mn, r) || unicode.IsDigit(r) {
+		switch {
+		case r == 'أ' || r == 'إ' || r == 'آ':
+			b.WriteRune('ا')
+		case r == 'ى':
+			b.WriteRune('ي')
+		case r == 'ة':
+			b.WriteRune('ه')
+		case unicode.IsLetter(r) && !unicode.Is(unicode.Mn, r) || unicode.IsDigit(r):
 			b.WriteRune(r)
 		}
 	}
@@ -59,19 +67,26 @@ func CommonName(name string) (bool, string) {
 	case len(toks) > 5:
 		return true, "too long to be a name (probably a sentence or a title)"
 	}
-	letters := 0
-	for _, t := range toks {
-		letters += len([]rune(t))
-		if len([]rune(t)) == 1 {
+	letters, least, common := 0, 8, true
+	for i, t := range toks {
+		n := len([]rune(t))
+		letters += n
+		if strings.IndexFunc(t, func(r rune) bool { return unicode.Is(unicode.Arabic, r) }) >= 0 {
+			least = 6 // Arabic leaves the short vowels out: "عمر خيرت" is as long as "Omar Khairat"
+		}
+		middle := i > 0 && i < len(toks)-1 // a middle initial ("Seif M. Alsayed") is no reason to refuse the name
+		if n == 1 && !middle {
 			return true, "an initial instead of a name part"
 		}
+		if n > 1 || !middle {
+			common = common && (commonGiven[t] || commonFamily[t])
+		}
 	}
-	if letters < 8 {
+	if letters < least {
 		return true, "very short name"
 	}
-	first, last := toks[0], toks[len(toks)-1]
-	if (commonGiven[first] || commonFamily[first]) && (commonFamily[last] || commonGiven[last]) {
-		return true, "both the first and the family name are very common"
+	if common {
+		return true, "every part of the name is very common"
 	}
 	return false, ""
 }

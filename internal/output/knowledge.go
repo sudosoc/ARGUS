@@ -230,7 +230,10 @@ func oneLine(s string, max int) string {
 // it into a browsable, queryable database.
 func writeSQL(w io.Writer, r *models.Report) error {
 	var b strings.Builder
-	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+	q := func(s string) string {
+		s = strings.ReplaceAll(s, "\x00", "\uFFFD") // the sqlite3 shell stops reading a line at NUL
+		return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+	}
 	b.WriteString(`-- SUDOSOC ARGUS case export (SQLite). Load with: sqlite3 case.db < this-file.sql
 PRAGMA foreign_keys = ON;
 BEGIN;

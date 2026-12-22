@@ -242,6 +242,15 @@ func analyseMax(ctx context.Context, rawURL string, data []byte, declared string
 	}
 	sum := sha256.Sum256(data)
 	img := &Image{URL: rawURL, ContentType: ct, Bytes: len(data), SHA256: hex.EncodeToString(sum[:]), Data: data}
+	// the declared size is read before decoding: a few bytes can claim a gigantic canvas
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && (cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 12000 || cfg.Height > 12000 || cfg.Width*cfg.Height > 64<<20) {
+		img.Width, img.Height = cfg.Width, cfg.Height
+		readEXIF(img)
+		return img, nil
+	} else if err != nil {
+		cfg = image.Config{}
+	}
+	defer func() { recover() }()
 	if m, _, err := image.Decode(bytes.NewReader(data)); err == nil {
 		b := m.Bounds()
 		img.Width, img.Height = b.Dx(), b.Dy()

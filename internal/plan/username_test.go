@@ -25,7 +25,7 @@ func TestUsernameWarnings(t *testing.T) {
 func TestSearchNotes(t *testing.T) {
 	n := SearchNotes(models.Target{FullName: "Seif Elsayed", Phone: "01012345678"})
 	all := strings.Join(n, "\n")
-	if !strings.Contains(all, "Seif Alsayed") || !strings.Contains(all, "fits several countries") {
+	if !strings.Contains(all, "Seif Alsayed") || !strings.Contains(all, "country could not be told") {
 		t.Fatalf("%v", n)
 	}
 	if got := SearchNotes(models.Target{Phone: "+201012345678"}); len(got) != 0 {

@@ -4,6 +4,8 @@
 package identity
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -33,10 +35,12 @@ func normalizeArabic(s string) string {
 			continue
 		case r == 'أ' || r == 'إ' || r == 'آ' || r == 'ٱ':
 			b.WriteRune('ا')
-		case r == 'ى' || r == 'ئ':
+		case r == 'ى' || r == 'ئ' || r == 'ی': // the last one is the Persian/Urdu keyboard's yeh
 			b.WriteRune('ي')
 		case r == 'ة':
 			b.WriteRune('ه')
+		case r == 'ک':
+			b.WriteRune('ك')
 		case r == 'ؤ':
 			b.WriteRune('و')
 		default:
@@ -62,27 +66,23 @@ var arabicSkeleton = map[rune]string{
 	// ع ء و ي ا (and their forms) are vowels / glottal sounds: dropped
 }
 
-// skeleton reduces a name word to a script-independent consonant key.
+// skeleton reduces a name word to a script-independent consonant key. A doubled Latin letter counts once (Hassan), but two equal
+// consonants with a vowel between them stay two (Khalil, خليل); Arabic does not write a doubled letter twice, so nothing is merged there.
 func skeleton(w string) string {
 	w = normalizeArabic(strings.ToLower(w))
+	var b strings.Builder
 	if isArabic(w) {
-		w = strings.TrimPrefix(w, "ال") // the article
-		var b strings.Builder
-		var last string
-		for _, r := range w {
-			if c, ok := arabicSkeleton[r]; ok && c != last {
-				b.WriteString(c)
-				last = c
-			}
+		for _, r := range bareWord(w) {
+			b.WriteString(arabicSkeleton[r])
 		}
 		return b.String()
 	}
 	w = strings.NewReplacer("kh", "x", "gh", "g", "sh", "s", "th", "s", "dh", "z", "ph", "f", "ch", "s", "ck", "k").Replace(fold(w))
-	var b strings.Builder
 	var last rune
 	for _, r := range w {
 		switch r {
 		case 'a', 'e', 'i', 'o', 'u', 'y', 'w', ' ':
+			last = 0
 			continue
 		case 'j':
 			r = 'g'
@@ -120,103 +120,176 @@ var nameGroups = []string{
 	"saad saad سعد", "yasser yasir ياسر", "mohsen mohsin محسن", "hamza حمزة", "bilal بلال", "anas انس", "ammar عمار", "malek malik مالك",
 	"sayed sayyid sayed سيد", "gamal jamal جمال", "gaber jaber جابر", "gad jad جاد", "nader nadir نادر", "ashraf اشرف", "ehab ihab ايهاب",
 	// English forms and nicknames
-	"robert bob rob bobby", "william bill will billy", "elizabeth liz beth betty", "michael mike mick",
+	"john johnny jonny", "robert bob rob bobby", "william bill will billy", "elizabeth liz beth betty", "michael mike mick",
 	"james jim jimmy jamie", "david dave davy", "thomas tom tommy", "richard rick dick rich",
 	"charles charlie chuck", "joseph joe joey", "daniel dan danny", "matthew matt", "christopher chris",
 	"anthony tony", "andrew andy drew", "alexander alex", "katherine catherine kate katie kathy", "jennifer jen jenny",
 	"margaret maggie meg peggy", "patricia pat patty tricia", "stephen steven steve", "nicholas nick", "samuel sam",
-	"benjamin ben", "edward ed eddie ted", "jonathan jon", "timothy tim", "kenneth ken", "ronald ron", "donald don",
+	"benjamin ben", "edward ed eddie ted", "jonathan jonathon", "timothy tim", "kenneth ken", "ronald ron", "donald don",
 	"gregory greg", "peter pete", "geoffrey jeffrey jeff",
 }
 
-var groupOf = map[string]int{}
+// A group that starts with "~" lists the forms of one name in different languages (John, Ivan, Juan). They are usually different
+// people's names, so they only match weakly and are never searched for.
+const translationMark = "~"
+
+// groupsOf maps a spelling to every group that lists it: a word may be the short form of two names (Alex).
+var groupsOf = map[string][]int{}
 
 func init() {
 	for i, g := range nameGroups {
-		for _, f := range strings.Fields(g) {
-			key := normalizeArabic(strings.ToLower(f))
-			if !isArabic(key) {
-				key = fold(key)
+		for _, f := range strings.Fields(strings.TrimPrefix(g, translationMark)) {
+			key := foldWord(f)
+			keys := []string{key}
+			if b, ok := strings.CutPrefix(key, "ال"); ok && len([]rune(b)) >= 3 && !wholeWord[key] {
+				keys = append(keys, b) // the article is dropped before names are compared
 			}
-			if _, taken := groupOf[key]; !taken {
-				groupOf[key] = i + 1
+			for _, k := range keys {
+				if !slices.Contains(groupsOf[k], i+1) {
+					groupsOf[k] = append(groupsOf[k], i+1)
+				}
 			}
 		}
 	}
 }
 
-func groupID(w string) int {
+// foldWord is the form name words are compared in.
+func foldWord(w string) string {
 	w = normalizeArabic(strings.ToLower(w))
 	if !isArabic(w) {
 		w = fold(w)
 	}
-	return groupOf[w]
+	return w
+}
+
+func isTranslation(g int) bool { return strings.HasPrefix(nameGroups[g-1], translationMark) }
+
+// groupID is the first group of spellings (never of translations) that lists a word, 0 when none does.
+func groupID(w string) int {
+	for _, g := range groupsOf[foldWord(w)] {
+		if !isTranslation(g) {
+			return g
+		}
+	}
+	return 0
+}
+
+// groupLevel compares two folded words through the dictionary.
+func groupLevel(a, b string) int {
+	lvl := 0
+	for _, g := range groupsOf[a] {
+		if slices.Contains(groupsOf[b], g) {
+			if !isTranslation(g) {
+				return 2
+			}
+			lvl = 1
+		}
+	}
+	return lvl
+}
+
+// forms lists the spellings a group holds, in the script asked for.
+func forms(g int, arabic bool) []string {
+	var out []string
+	for _, f := range strings.Fields(nameGroups[g-1]) {
+		if isArabic(f) == arabic {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// arabicName reports whether the dictionary knows the word as an Arabic name (it lists an Arabic form for it).
+func arabicName(w string) bool {
+	for _, g := range groupsOf[foldWord(w)] {
+		if !isTranslation(g) && len(forms(g, true)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // tokenLevel compares two name words: 2 strong, 1 weak, 0 none.
 func tokenLevel(a, b string) int {
-	na, nb := normalizeArabic(strings.ToLower(a)), normalizeArabic(strings.ToLower(b))
-	if !isArabic(na) {
-		na = fold(na)
-	}
-	if !isArabic(nb) {
-		nb = fold(nb)
-	}
+	na, nb := foldWord(a), foldWord(b)
 	if na == nb {
 		return 2
 	}
-	if ga, gb := groupID(na), groupID(nb); ga != 0 && ga == gb {
+	lvl := groupLevel(na, nb)
+	// a glued article is no part of the word: Elsayed = Alsayed = Sayed, whether or not a dictionary lists one of the forms
+	ba, bb := bareWord(na), bareWord(nb)
+	if len(ba) >= 4 && ba == bb {
 		return 2
 	}
-	// a glued article is no part of the word: Elsayed = Alsayed = Sayed, whether or not a
-	// dictionary lists one of the forms
-	if ba, bb := bareWord(na), bareWord(nb); len(ba) >= 4 && ba == bb {
-		return 2
+	if lvl = max(lvl, groupLevel(ba, bb)); lvl > 0 {
+		return lvl
 	}
-	if ga, gb := groupID(bareWord(na)), groupID(bareWord(nb)); ga != 0 && ga == gb {
-		return 2
-	}
-	sa, sb := skeleton(bareWord(na)), skeleton(bareWord(nb))
-	if len(sa) >= 3 && sa == sb {
-		return 1
-	}
-	// short names (Seif / Saif / Sayf) have a two-letter skeleton: weak, and only when the
-	// words are long enough and start with the same letter
-	if len(sa) == 2 && sa == sb && len([]rune(na)) >= 4 && len([]rune(nb)) >= 4 && !isArabic(na) && !isArabic(nb) && bareWord(na)[0] == bareWord(nb)[0] {
+	// Only a key of three consonants or more says anything: with two, Joan, Jean and Juan are one name.
+	if sa := skeleton(ba); len(sa) >= 3 && sa == skeleton(bb) {
 		return 1
 	}
 	return 0
 }
 
-// bareWord removes a glued Latin article ("el", "al") from a folded name word when
-// at least four letters remain.
-// BareWord is bareWord for other packages (a folded name word without a glued article).
-func BareWord(w string) string { return bareWord(strings.ToLower(w)) }
+// wholeWord are names that merely begin with the letters of the article. The list cannot be complete; it holds the usual ones.
+var wholeWord = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`الهام الياس الفت
+		albert alberta alberti alberto albrecht albright alcala alcott alderman alderson aldous aldrich aldridge aldrin alejandra alejandro
+		aleksander aleksandr aleksandra aleksei alessandra alessandro alessia alexander alexandra alexandre alexandria alexandru alexei alexis
+		alfaro alfonso alford alfred alfredo algernon alicia alison alissa alisson alistair alastair alasdair aliyah allan allard allende alleyne
+		allison allman allred almeida almodovar almond alonso alonzo alpert alston althea altman alvarado alvarez alvaro alward alyssa alanna alannah
+		elaine elbert elbright eldridge eleanor elenor eleonora elfman elijah eliana elisabeth elisha elissa elizabeth elkind elkins elliman elliot
+		elliott ellison ellsworth elmore elodie eloise elphick elspeth elston elsworth elvira elwood elyssa elham ellington elvington alton alden`) {
+		m[normalizeArabic(w)] = true
+	}
+	return m
+}()
 
+// bareWord removes a glued article ("el", "al", "ال") from a folded name word when enough of a word remains.
 func bareWord(w string) string {
+	if wholeWord[w] {
+		return w
+	}
 	if isArabic(w) {
+		if b, ok := strings.CutPrefix(w, "ال"); ok && len([]rune(b)) >= 3 {
+			return b
+		}
 		return w
 	}
 	for _, a := range []string{"el", "al"} {
-		if strings.HasPrefix(w, a) && len(w) >= len(a)+4 {
-			return w[len(a):]
+		if rest, ok := strings.CutPrefix(w, a); ok && len(rest) >= 4 && (len(groupsOf[w]) == 0 || groupLevel(w, rest) == 2) {
+			return rest
 		}
 	}
 	return w
 }
 
-// compoundPrefix words that belong to the next word ("Abd" + "Allah").
-var compoundPrefix = map[string]bool{
-	"abd": true, "abdel": true, "abdul": true, "abdal": true, "abu": true, "abo": true, "bin": true, "ibn": true,
-	"عبد": true, "ابو": true, "بن": true, "ابن": true,
+// compoundPrefix are words that belong to the next one ("Abd" + "Allah"), with the spelling they are compared in.
+var compoundPrefix = map[string]string{
+	"abd": "abdel", "abdel": "abdel", "abdul": "abdel", "abdal": "abdel", "abdu": "abdel",
+	"abu": "abu", "abo": "abu", "abou": "abu", "aboul": "abu", "abul": "abu",
+	"عبد": "عبد", "ابو": "ابو",
 }
+
+// lineage words between two names say "son" or "daughter of" and are often left out.
+var lineage = map[string]bool{"bin": true, "ibn": true, "bint": true, "بن": true, "ابن": true, "بنت": true}
+
+// honorific titles written before a name are no part of it.
+var honorific = map[string]bool{"dr": true, "eng": true, "prof": true, "mr": true, "mrs": true, "ms": true, "engr": true,
+	"د": true, "م": true, "ا": true, "دكتور": true, "دكتوره": true, "الدكتور": true, "الدكتوره": true, "مهندس": true, "مهندسه": true, "المهندس": true, "استاذ": true, "الاستاذ": true}
+
+// nameSuffix are degrees and generations written after a name.
+var nameSuffix = map[string]bool{"jr": true, "sr": true, "phd": true, "md": true, "msc": true, "mba": true, "ii": true, "iii": true}
 
 // articles that carry no identity ("El-Sayed", "Al Sayed", "السيد").
 var articles = map[string]bool{"el": true, "al": true, "ال": true}
 
-// nameTokens splits a name into comparable words: diacritics removed,
-// compound prefixes merged with their next word, articles dropped.
-func nameTokens(name string) []string {
+// dinForms are the ways "El Din" is glued to the name before it.
+var dinForms = []string{"eldin", "aldin", "eldeen", "aldeen", "eddine", "eddin", "uddin", "الدين"}
+
+// rawWords splits a name into folded words without its titles ("Dr. Omar", "Prof. Dr. Omar") and suffixes (", PhD").
+func rawWords(name string) []string {
 	var raw []string
 	for _, w := range strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) {
@@ -224,87 +297,120 @@ func nameTokens(name string) []string {
 		}
 		return ' '
 	}, name)) {
-		w = normalizeArabic(strings.ToLower(w))
-		if !isArabic(w) {
-			w = fold(w)
-		}
-		if w != "" {
+		if w = foldWord(w); w != "" {
 			raw = append(raw, w)
 		}
 	}
+	for len(raw) >= 2 && honorific[raw[0]] && (raw[0] != "eng" || len(raw) >= 3) { // Eng is also a given name
+		raw = raw[1:]
+	}
+	for len(raw) > 2 && nameSuffix[raw[len(raw)-1]] {
+		raw = raw[:len(raw)-1]
+	}
+	return raw
+}
+
+// StripTitle removes the titles written before a name ("Dr. Seif Alsayed" -> "Seif Alsayed").
+func StripTitle(name string) string {
+	w := strings.Fields(name)
+	for len(w) >= 2 && honorific[foldWord(strings.Trim(w[0], ".،,"))] && (len(w) >= 3 || foldWord(strings.Trim(w[0], ".")) != "eng") {
+		w = w[1:]
+	}
+	return strings.Join(w, " ")
+}
+
+// nameTokens splits a name into comparable words: diacritics and titles removed, compound prefixes and articles joined to the
+// word they belong to and written one way, "bin" between two names dropped, "El Din" as its own word.
+func nameTokens(name string) []string {
+	raw := rawWords(name)
 	var out []string
 	for i := 0; i < len(raw); i++ {
 		w := raw[i]
-		if articles[w] && i+1 < len(raw) {
+		more := i+1 < len(raw)
+		if lineage[w] && i > 0 && more { // Khalid bin Fahd = Khalid Fahd; a leading "Bin" is a name
 			continue
 		}
-		if compoundPrefix[w] && i+1 < len(raw) {
-			next := raw[i+1]
-			if articles[next] && i+2 < len(raw) { // "abd el rahman"
-				next = raw[i+2]
+		if articles[w] && more && !(len(raw) == 2 && !arabicName(raw[1])) { // "Al Gore" is a first name and a family name
+			i++
+			w += raw[i]
+		} else if pre := compoundPrefix[w]; pre != "" && more {
+			i++
+			if articles[raw[i]] && i+1 < len(raw) { // "abd el rahman"
 				i++
 			}
-			w += next
-			i++
+			next := raw[i]
+			switch {
+			case next == "allah" || next == "الله":
+				if pre == "abdel" {
+					pre = "abd"
+				}
+			case pre == "عبد": // Arabic writes the article: عبدالرحمن
+				if !strings.HasPrefix(next, "ال") {
+					next = "ال" + next
+				}
+			default: // "abd elrahman", "abu elmagd", "ابو المجد"
+				next = bareWord(next)
+			}
+			w = pre + next
 		}
-		for _, art := range []string{"el", "al"} { // "elsayed" -> "sayed"
-			if strings.HasPrefix(w, art) && len(w) >= len(art)+4 && !isArabic(w) && groupID(w) == 0 {
-				w = strings.TrimPrefix(w, art)
-				break
+		if len(groupsOf[w]) == 0 {
+			for _, p := range [][2]string{{"abdul", "abdel"}, {"abdal", "abdel"}, {"aboul", "abu"}, {"abou", "abu"}, {"abo", "abu"}} {
+				if rest, ok := strings.CutPrefix(w, p[0]); ok && len(rest) >= 4 { // one spelling for abdul/abdal/abdel + X and abou/abo/abu + X
+					w = p[1] + rest
+					break
+				}
+			}
+			cut := false
+			for _, suf := range dinForms { // Salaheldin = Salah El Din = Salah Eldin
+				if rest, ok := strings.CutSuffix(w, suf); ok && (rest == "" || len([]rune(rest)) >= 3) {
+					if rest != "" {
+						out = append(out, rest)
+					}
+					out = append(out, "din")
+					cut = true
+					break
+				}
+			}
+			if cut {
+				continue
 			}
 		}
-		out = append(out, strings.TrimPrefix(w, "ال"))
+		if groupLevel(w, bareWord(w)) == 2 || len(groupsOf[w]) == 0 {
+			w = bareWord(w)
+		}
+		out = append(out, w)
 	}
 	return out
 }
 
-// LatinVariants returns up to n alternative spellings of a name to search
-// for: other common Latin spellings of its words, and the Latin form of
-// Arabic words that appear in the dictionary. The original is not included.
-func LatinVariants(name string, n int) []string {
-	words := strings.Fields(name)
-	if len(words) == 0 || n <= 0 {
-		return nil
-	}
-	type alt struct{ list []string }
-	alts := make([]alt, len(words))
-	changed := false
-	for i, w := range words {
-		alts[i].list = []string{w}
-		g := groupID(w)
-		if g == 0 {
-			continue
-		}
-		var latin []string
-		for _, f := range strings.Fields(nameGroups[g-1]) {
-			if !isArabic(f) && !strings.EqualFold(f, w) {
-				latin = append(latin, strings.ToUpper(f[:1])+f[1:])
-			}
-		}
-		if isArabic(w) && len(latin) > 0 {
-			alts[i].list = latin[:min(2, len(latin))]
-			changed = true
-		} else if len(latin) > 0 {
-			alts[i].list = append([]string{w}, latin[:min(2, len(latin))]...)
-			changed = true
-		}
-	}
-	if !changed {
-		return nil
-	}
+// NameWords counts the words of a name that can tell people apart: "El Sayed" and "Dr. Seif" are one, "Omar El Sayed" is two.
+func NameWords(name string) int { return len(nameTokens(name)) }
+
+// NameKeys are index keys such that two names MatchNames calls strong share at least one.
+func NameKeys(name string) []string {
 	var out []string
-	seen := map[string]bool{strings.ToLower(name): true}
-	for k := 0; k < 3 && len(out) < n; k++ {
-		parts := make([]string, len(words))
-		for i := range words {
-			l := alts[i].list
-			parts[i] = l[min(k, len(l)-1)]
-		}
-		v := strings.Join(parts, " ")
-		if !seen[strings.ToLower(v)] {
-			seen[strings.ToLower(v)] = true
-			out = append(out, v)
+	for _, w := range nameTokens(name) {
+		out = append(out, w)
+		for _, x := range []string{w, bareWord(w)} {
+			out = append(out, x)
+			for _, g := range groupsOf[x] {
+				if !isTranslation(g) {
+					out = append(out, "#"+strconv.Itoa(g))
+				}
+			}
 		}
 	}
 	return out
+}
+
+// NameInText reports whether text (a headline, a picture title, a snippet) holds every word of one of the names, each as a whole
+// word and in a spelling that counts as the same name.
+func NameInText(text string, names ...string) bool {
+	have := nameTokens(text)
+	for _, n := range names {
+		if want := nameTokens(n); len(want) > 0 && tokensCover(want, have) == 2 {
+			return true
+		}
+	}
+	return false
 }

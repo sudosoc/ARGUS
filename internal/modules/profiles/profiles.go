@@ -19,6 +19,7 @@ import (
 	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
+	"github.com/sudosoc/argus/internal/siteid"
 )
 
 // Scanner is the profile-enrichment module.
@@ -142,15 +143,7 @@ func siteEnt(s string, strong bool) (models.Entity, bool) {
 }
 
 // isPlatformDomain filters links that only point at another social network.
-func isPlatformDomain(d string) bool {
-	for _, p := range []string{"twitter.com", "x.com", "github.com", "linkedin.com", "facebook.com", "instagram.com",
-		"youtube.com", "youtu.be", "t.me", "reddit.com", "medium.com", "gitlab.com", "keybase.io", "mastodon.social"} {
-		if d == p || strings.HasSuffix(d, "."+p) {
-			return true
-		}
-	}
-	return false
-}
+func isPlatformDomain(d string) bool { return siteid.Platform(d) }
 
 func userEnt(u string, strong bool) (models.Entity, bool) {
 	u = strings.TrimPrefix(strings.TrimSpace(u), "@")

@@ -24,10 +24,12 @@ func SearchNotes(t models.Target) []string {
 	if t.Phone != "" {
 		region, how := phone.RegionFor(t)
 		switch {
+		case how == "code":
+			out = append(out, "The phone number starts with the country code of "+region+" (read from the number itself).")
 		case how != "" && how != "stated":
 			out = append(out, "The phone number has no country code; "+region+" is assumed ("+how+"). Add a + and the code to be sure.")
 		case how == "":
-			out = append(out, "The phone number has no country code and fits several countries; add a + and the code (for example +20) or a place to narrow it.")
+			out = append(out, "The phone number has no country code and its country could not be told; add a + and the code (for example +20) or a place to narrow it.")
 		}
 	}
 	return out
