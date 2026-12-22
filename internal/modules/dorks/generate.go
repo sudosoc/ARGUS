@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sudosoc/argus/internal/identity"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -60,6 +61,11 @@ func Generate(t models.Target) []Dork {
 		add("name", `"%s"`, n)
 		if loc != "" {
 			add("name", `"%s" "%s"`, n, loc)
+		}
+		// other usual spellings (Elsayed / Alsayed / El Sayed): a person is often written differently in the sources
+		for _, v := range identity.SearchVariants(n, 2) {
+			add("name", `"%s"`, v)
+			add("profile", `"%s" (site:linkedin.com/in OR site:facebook.com)`, v)
 		}
 		for _, site := range []string{"linkedin.com/in", "facebook.com", "twitter.com", "instagram.com", "github.com"} {
 			add("profile", `"%s" site:%s`, n, site)

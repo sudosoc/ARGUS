@@ -66,13 +66,12 @@ func parsePhone(p string) phoneInfo {
 
 // parsePhoneFor reads a number with libphonenumber (all countries), using the operator's location to understand a national-format
 // number. It falls back to parsePhone's table when libphonenumber cannot parse it.
-func parsePhoneFor(p, location string) phoneInfo {
-	region := ""
-	if !strings.HasPrefix(p, "+") {
-		region = phone.GuessRegion(location)
-		if region == "" {
-			return parsePhone(p)
-		}
+func parsePhoneFor(t models.Target) phoneInfo {
+	p := phone.Normalize(t.Phone)
+	t.Phone = p
+	region, _ := phone.RegionFor(t)
+	if !strings.HasPrefix(p, "+") && region == "" {
+		return parsePhone(p)
 	}
 	num, err := phonenumbers.Parse(p, region)
 	if err != nil || !phonenumbers.IsPossibleNumber(num) {

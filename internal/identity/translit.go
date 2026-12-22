@@ -168,10 +168,41 @@ func tokenLevel(a, b string) int {
 	if ga, gb := groupID(na), groupID(nb); ga != 0 && ga == gb {
 		return 2
 	}
-	if sa, sb := skeleton(na), skeleton(nb); len(sa) >= 3 && sa == sb {
+	// a glued article is no part of the word: Elsayed = Alsayed = Sayed, whether or not a
+	// dictionary lists one of the forms
+	if ba, bb := bareWord(na), bareWord(nb); len(ba) >= 4 && ba == bb {
+		return 2
+	}
+	if ga, gb := groupID(bareWord(na)), groupID(bareWord(nb)); ga != 0 && ga == gb {
+		return 2
+	}
+	sa, sb := skeleton(bareWord(na)), skeleton(bareWord(nb))
+	if len(sa) >= 3 && sa == sb {
+		return 1
+	}
+	// short names (Seif / Saif / Sayf) have a two-letter skeleton: weak, and only when the
+	// words are long enough and start with the same letter
+	if len(sa) == 2 && sa == sb && len([]rune(na)) >= 4 && len([]rune(nb)) >= 4 && !isArabic(na) && !isArabic(nb) && bareWord(na)[0] == bareWord(nb)[0] {
 		return 1
 	}
 	return 0
+}
+
+// bareWord removes a glued Latin article ("el", "al") from a folded name word when
+// at least four letters remain.
+// BareWord is bareWord for other packages (a folded name word without a glued article).
+func BareWord(w string) string { return bareWord(strings.ToLower(w)) }
+
+func bareWord(w string) string {
+	if isArabic(w) {
+		return w
+	}
+	for _, a := range []string{"el", "al"} {
+		if strings.HasPrefix(w, a) && len(w) >= len(a)+4 {
+			return w[len(a):]
+		}
+	}
+	return w
 }
 
 // compoundPrefix words that belong to the next word ("Abd" + "Allah").

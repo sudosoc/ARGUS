@@ -113,6 +113,7 @@
         el("div", { class: "plan-q0" }, el("label", { for: "planGoal", class: "muted", text: "Question" }), goalSel, el("p", { class: "hint", text: goalNow.question })),
         el("p", { class: "hint", text: "Using what you entered (" + (sup || "nothing") + "). Collectors that need something you did not enter are not listed." }),
         ...(plan.warnings || []).map((w) => el("div", { class: "callout warn" }, UI.icon("alert"), el("span", { text: w }))),
+        ...(plan.notes || []).map((w) => el("div", { class: "callout" }, UI.icon("help"), el("span", { text: w }))),
         el("div", { class: "plan-find" }, find),
         noHit,
         el("h3", { class: "fsec-h" }, "Will run (" + need.length + ")", el("span", { class: "grow" }), need.length ? bulk(need) : null),

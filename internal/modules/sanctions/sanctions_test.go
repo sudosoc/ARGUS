@@ -172,3 +172,16 @@ func TestParseUKFindsHeaderAfterDateLine(t *testing.T) {
 		t.Fatal("a file without the expected headers must read nothing")
 	}
 }
+
+func TestMatchingSpellingVariants(t *testing.T) {
+	ix := buildIndex([]Entry{{List: "t", ID: "1", Name: "Seif Alsayed", Kind: "individual"}, {List: "t", ID: "2", Name: "Omar Hassan", Kind: "individual"}})
+	if h := ix.matchPerson("Seif Elsayed"); len(h) != 1 || h[0].ID != "1" {
+		t.Errorf("Elsayed must reach Alsayed: %+v", h)
+	}
+	if h := ix.matchPerson("Seif El Sayed"); len(h) != 1 {
+		t.Errorf("spaced article: %+v", h)
+	}
+	if h := ix.matchPerson("Seif Hassan"); len(h) != 0 {
+		t.Errorf("a different family name must not match: %+v", h)
+	}
+}

@@ -37,3 +37,27 @@ func TestNationalNumberNeedsRegionHint(t *testing.T) {
 		t.Fatalf("location hint should resolve the region: %+v", fs)
 	}
 }
+
+func TestRegionInference(t *testing.T) {
+	if n := Normalize("0020 10 1234 5678"); n != "+20 10 1234 5678" {
+		t.Errorf("00 prefix: %q", n)
+	}
+	if r, how := Region("+201012345678", ""); r != "" || how != "stated" {
+		t.Errorf("stated: %q %q", r, how)
+	}
+	if r, how := Region("01012345678", "القاهرة"); r != "EG" || how != "location" {
+		t.Errorf("Arabic city: %q %q", r, how)
+	}
+	if r, how := RegionFor(models.Target{Phone: "01012345678", FullName: "سيف السيد"}); r != "EG" || how != "script" {
+		t.Errorf("an Arabic name and an Egyptian-only number: %q %q", r, how)
+	}
+	if r, how := RegionFor(models.Target{Phone: "01012345678", Email: "a@b.com.eg"}); r != "EG" || how != "domain" {
+		t.Errorf("an .eg address: %q %q", r, how)
+	}
+	if r, _ := Region("01012345678", ""); r != "" {
+		t.Errorf("without any hint the country stays unknown: %q", r)
+	}
+	if r, _ := Region("12345", ""); r != "" {
+		t.Errorf("a number that fits nowhere stays unknown: %q", r)
+	}
+}
