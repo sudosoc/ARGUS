@@ -99,3 +99,12 @@ func TestAvatarsFallBackToThePlatformsOwnAddressesWhenTheResolverLimits(t *testi
 		t.Errorf("after the first 429 the resolver is left alone, got %d requests for %d services", n, len(avatarServices))
 	}
 }
+
+func TestWordInSpellings(t *testing.T) {
+	if !wordIn("seif alsayed at work", "elsayed") || !wordIn("seif sayed", "elsayed") {
+		t.Fatal("another spelling of the family name must pass the title check")
+	}
+	if wordIn("seif hassan", "elsayed") {
+		t.Fatal("a different name must not pass")
+	}
+}

@@ -210,6 +210,9 @@ type bingMeta struct {
 // whose page title contains every word of the name.
 func bingImages(ctx context.Context, c *httpx.Client, t models.Target, emit func(models.Finding)) {
 	q := `"` + t.FullName + `"`
+	if v := identity.SearchVariants(t.FullName, 1); len(v) > 0 { // Elsayed / Alsayed: one search for both spellings
+		q = `(` + q + ` OR "` + v[0] + `")`
+	}
 	if t.Company != "" {
 		q += " " + t.Company
 	}
@@ -230,7 +233,7 @@ func bingImages(ctx context.Context, c *httpx.Client, t models.Target, emit func
 		title := strings.Join(identity.Words(meta.T), " ")
 		ok := true
 		for _, w := range words {
-			if !strings.Contains(title, w) {
+			if !wordIn(title, w) {
 				ok = false
 				break
 			}
