@@ -47,7 +47,7 @@ type article struct {
 
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
 	names := []string{t.FullName}
-	names = append(names, identity.LatinVariants(t.FullName, 1)...)
+	names = append(names, identity.SearchVariants(t.FullName, 1)...)
 	var all []article
 	seen := map[string]bool{}
 	for i, n := range names {

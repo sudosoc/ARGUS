@@ -6,6 +6,8 @@ package plan
 import (
 	"strings"
 	"testing"
+
+	"github.com/sudosoc/argus/internal/models"
 )
 
 func TestUsernameWarnings(t *testing.T) {
@@ -17,5 +19,16 @@ func TestUsernameWarnings(t *testing.T) {
 	}
 	if got := UsernameWarnings("bob", "Bob"); len(got) != 1 {
 		t.Errorf("the same name is warned about once: %v", got)
+	}
+}
+
+func TestSearchNotes(t *testing.T) {
+	n := SearchNotes(models.Target{FullName: "Seif Elsayed", Phone: "01012345678"})
+	all := strings.Join(n, "\n")
+	if !strings.Contains(all, "Seif Alsayed") || !strings.Contains(all, "fits several countries") {
+		t.Fatalf("%v", n)
+	}
+	if got := SearchNotes(models.Target{Phone: "+201012345678"}); len(got) != 0 {
+		t.Fatalf("a stated country needs no note: %v", got)
 	}
 }

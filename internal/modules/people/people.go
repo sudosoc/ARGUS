@@ -109,7 +109,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	for _, j := range jobs {
 		runs = append(runs, run{j, t})
 	}
-	for _, v := range identity.LatinVariants(t.FullName, 2) {
+	for _, v := range identity.SearchVariants(t.FullName, 3) {
 		tv := t
 		tv.FullName = v
 		for _, j := range jobs {

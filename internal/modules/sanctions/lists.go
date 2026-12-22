@@ -199,8 +199,13 @@ func buildIndex(entries []Entry) *index {
 func (ix *index) candidates(words []string) []int {
 	seen := map[int]bool{}
 	var out []int
-	for _, w := range words {
-		for _, i := range ix.byWord[w] {
+	var all []string
+	for _, w := range words { // the word as typed, without a glued article, and its usual other spellings
+		all = append(all, w, identity.BareWord(w))
+		all = append(all, identity.WordVariants(w)...)
+	}
+	for _, w := range all {
+		for _, i := range ix.byWord[strings.ToLower(w)] {
 			if !seen[i] {
 				seen[i] = true
 				out = append(out, i)

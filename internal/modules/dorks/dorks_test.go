@@ -113,3 +113,13 @@ func TestParseBraveKeepsURLAndTitleOfOneNode(t *testing.T) {
 		t.Errorf("the engine's own page must be dropped: %+v", kept)
 	}
 }
+
+func TestGenerateSpellingVariants(t *testing.T) {
+	var qs []string
+	for _, d := range Generate(models.Target{FullName: "Seif Elsayed"}) {
+		qs = append(qs, d.Query)
+	}
+	if all := strings.Join(qs, "\n"); !strings.Contains(all, `"Seif Alsayed"`) {
+		t.Errorf("the Alsayed spelling must be searched too:\n%s", all)
+	}
+}

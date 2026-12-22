@@ -76,7 +76,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		}
 	}
 	if t.Phone != "" {
-		pi := parsePhoneFor(t.Phone, t.Location)
+		pi := parsePhoneFor(t)
 		m, is := pi.matcher(), phoneTest(pi)
 		for _, v := range pi.variants() {
 			jobs = append(jobs, func() { s.mentions(ctx, d.HTTP, "phone", `"`+v+`"`, m, is, seen, stPhone, emit) })
