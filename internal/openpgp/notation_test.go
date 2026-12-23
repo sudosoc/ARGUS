@@ -123,3 +123,51 @@ func TestV6FingerprintAndBrokenSignatures(t *testing.T) {
 		t.Errorf("broken signatures: %v %+v", err, key)
 	}
 }
+
+// A key server answer holding two keys must still give the first key's notations (Parse used to return before reading them).
+func TestNotationsKeptWhenASecondPrimaryKeyFollows(t *testing.T) {
+	fpr := fprOf(t)
+	self := subpacket(subIssuerFpr, append([]byte{4}, fpr...))
+	var k []byte
+	k = append(k, packet(6, keyBody())...)
+	k = append(k, packet(13, []byte("Jane <jane@example.org>"))...)
+	k = append(k, sigPacket(0x13, append(created(100), notationSub("proof@ariadne.id", "https://fosstodon.org/@jane", true)...), self)...)
+	k = append(k, packet(6, []byte{4, 0x5E, 0x0B, 0xE1, 0x01, 22, 0, 0})...) // a second, different primary key
+	k = append(k, packet(13, []byte("Other <other@example.org>"))...)
+	key, err := Parse(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := key.Proofs(); len(p) != 1 || p[0] != "https://fosstodon.org/@jane" {
+		t.Errorf("first key's proofs lost: %q", p)
+	}
+}
+
+// A revoked key's claims no longer stand, whatever its self-certifications say.
+func TestRevokedKeyHasNoProofs(t *testing.T) {
+	fpr := fprOf(t)
+	self := subpacket(subIssuerFpr, append([]byte{4}, fpr...))
+	var k []byte
+	k = append(k, packet(6, keyBody())...)
+	k = append(k, sigPacket(0x20, created(500), self)...)
+	k = append(k, packet(13, []byte("Jane <jane@example.org>"))...)
+	k = append(k, sigPacket(0x13, append(created(100), notationSub("proof@ariadne.id", "https://fosstodon.org/@jane", true)...), self)...)
+	key, err := Parse(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := key.Proofs(); len(p) != 0 {
+		t.Errorf("a revoked key still claims: %q", p)
+	}
+	// a revocation made by another key proves nothing
+	other := subpacket(subIssuerFpr, append([]byte{4}, make([]byte, 20)...))
+	k = nil
+	k = append(k, packet(6, keyBody())...)
+	k = append(k, sigPacket(0x20, created(500), other)...)
+	k = append(k, packet(13, []byte("Jane <jane@example.org>"))...)
+	k = append(k, sigPacket(0x13, append(created(100), notationSub("proof@ariadne.id", "https://fosstodon.org/@jane", true)...), self)...)
+	key, _ = Parse(k)
+	if p := key.Proofs(); len(p) != 1 {
+		t.Errorf("a foreign revocation must be ignored: %q", p)
+	}
+}

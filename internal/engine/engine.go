@@ -177,6 +177,8 @@ type Engine struct {
 	// collector starts, whenever it checks something, and when it ends. It may be
 	// called from many goroutines at once and must be cheap.
 	OnModule func(ModuleLive)
+	// Journal, when set, receives every kept finding as it arrives so a crash keeps them (journal.go). Set before Run.
+	Journal *Journal
 
 	// Meta is copied into Report.Settings (set by the application so reports
 	// record how they were produced).
@@ -697,8 +699,10 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	rep.Interrupted = ctx.Err() != nil
 	rep.FinishedAt = time.Now().UTC()
 	rep.Settings = e.settings()
+	rep.HostThrottle = hostThrottles(e.http)
 	// Insights and dossiers read ManualLeads, Coverage and FinishedAt, so they are built after them.
 	rep.Insights = insights.Build(rep)
+	rep.Analysis = insights.BuildAnalysis(rep)
 	rep.Dossiers = dossier.Build(rep)
 	rep.Phases = append(rep.Phases, models.Phase{Name: PhaseAnalysis, Start: analysisStart, End: rep.FinishedAt})
 
@@ -821,6 +825,7 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 		for f := range findings {
 			if f.Category == moduleDone {
 				delete(running, f.Module)
+				e.Journal.Done(f.Module, via)
 				if watch != nil {
 					still := make(map[string]bool, len(running))
 					for k := range running {
@@ -858,6 +863,7 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 			positive := f.Status == models.StatusFound || f.Status == models.StatusUncertain
 			if positive || e.cfg.KeepAll || f.Details["why not"] != "" { // a collector that says why it found nothing is kept: silence would read as "not tried"
 				kept = append(kept, f)
+				e.Journal.Kept(f)
 				if hooks.kept != nil {
 					hooks.kept(f)
 				}
@@ -890,6 +896,7 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 				e.OnModule(snap)
 			}
 			report(nil)
+			e.Journal.Start(m.Name(), via)
 			var sitesMu sync.Mutex
 			var sites []models.SiteTime
 			emit := func(f models.Finding) {
@@ -940,7 +947,7 @@ func (e *Engine) runTargetHooked(ctx context.Context, t models.Target, mods []sc
 				}
 				scanErr = m.Scan(ctx, t, md, emit)
 			}()
-			if watch != nil { // after every finding of this collector, so the watcher sees them all
+			if watch != nil || e.Journal != nil { // after every finding of this collector, so the watcher sees them all
 				findings <- models.Finding{Module: m.Name(), Category: moduleDone}
 			}
 			runs[i] = models.ModuleRun{Name: m.Name(), Via: via, DurationMS: time.Since(start).Milliseconds(), StartedAt: start.UTC()}

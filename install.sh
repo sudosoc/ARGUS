@@ -496,10 +496,13 @@ install_extras() {
   elif pm_install whatweb 2>/dev/null; then ok "installed whatweb"
   else warn "whatweb not available from the package manager (optional)"; fi
 
+  # docs/TOOLS.lock gives the version of each go-installed tool ("latest" until the owner pins it).
+  tool_ver() { local v; v="$(awk -v n="$1" '$1==n && $1!~/^#/ {print $2; exit}' "$SRC_DIR/docs/TOOLS.lock" 2>/dev/null)"; echo "${v:-latest}"; }
+
   if have subfinder; then ok "subfinder already installed"
   elif [[ -n "$GO_BIN" ]]; then
     info "installing subfinder with go install (optional, may take a minute)"
-    if PATH="$(dirname "$GO_BIN"):$PATH" GOBIN="$TMP/gobin" retry 2 "$GO_BIN" install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest >/dev/null 2>&1 \
+    if PATH="$(dirname "$GO_BIN"):$PATH" GOBIN="$TMP/gobin" retry 2 "$GO_BIN" install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@"$(tool_ver subfinder)" >/dev/null 2>&1 \
        && $PRIV install -m 0755 "$TMP/gobin/subfinder" "$BIN_DIR/subfinder"; then note_extra subfinder; ok "installed subfinder"
     else warn "could not install subfinder (optional: go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest)"; fi
   fi
@@ -507,7 +510,7 @@ install_extras() {
   # ProjectDiscovery tools (MIT, Go): dnsx resolves the typed domain, httpx probes its web front, katana crawls a little of it; amass lists subdomains from public sources (passive, pinned v4.2.0).
   local pd mod ver
   for pd in dnsx:github.com/projectdiscovery/dnsx/cmd/dnsx httpx:github.com/projectdiscovery/httpx/cmd/httpx katana:github.com/projectdiscovery/katana/cmd/katana amass:github.com/owasp-amass/amass/v4/...@v4.2.0 gitleaks:github.com/zricethezav/gitleaks/v8@v8.18.4; do
-    mod="${pd#*:}"; pd="${pd%%:*}"; ver="@latest"; [[ "$mod" == *@* ]] && ver=""
+    mod="${pd#*:}"; pd="${pd%%:*}"; ver="@$(tool_ver "$pd")"; [[ "$mod" == *@* ]] && ver=""
     if have "$pd"; then ok "$pd already installed"
     elif [[ -n "$GO_BIN" ]]; then
       info "installing $pd with go install (optional, may take a few minutes)"

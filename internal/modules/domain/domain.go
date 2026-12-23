@@ -35,7 +35,7 @@ func New(cfg Config) *Scanner { return &Scanner{cfg: cfg} }
 
 func (s *Scanner) Name() string { return "domain" }
 func (s *Scanner) Description() string {
-	return "DNS, RDAP/WHOIS, subdomains, website tech & contacts, TLS, archive, exposure"
+	return "DNS, RDAP/WHOIS, subdomains, certificate history, website tech & contacts, related sites by shared IDs, Microsoft 365 tenant, TLS, archive, exposure"
 }
 func (s *Scanner) CanRun(t models.Target) bool { return t.Domain != "" }
 
@@ -54,6 +54,10 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		{"website", webJob},
 		{"tls", tlsJob},
 		{"exposure", exposureJob},
+		{"trackers", trackersJob}, // other sites that show the same analytics / AdSense ID (graded relations)
+		{"ct-history", ctJob},     // certificate history, sibling domains on one certificate, organisation of OV certificates
+		{"tenant", tenantJob},     // Microsoft 365 tenant domains (only when the mail records point at Exchange Online)
+		{"operator", operatorJob}, // what the site says about its operator in its own files
 	}
 	if s.cfg.Wayback {
 		jobs = append(jobs, job{"wayback", waybackJob})

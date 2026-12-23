@@ -1,0 +1,12 @@
+# Versions of the external tools install.sh installs with `go install`. One line per tool: NAME VERSION.
+# VERSION is a release tag such as v2.6.6, or "latest" (not pinned: the newest release at install time).
+#
+# Pinned here and in install.sh/update.sh (reviewed): amass v4.2.0, gitleaks v8.18.4, x-tweet-fetcher at a reviewed commit.
+# The four ProjectDiscovery tools below are NOT pinned yet: the sandbox this change was written in could not read their release
+# lists, and a version that was not read from the project's own releases must not be invented. To pin one, set its tag
+# (check the release notes first), run ./update.sh, then re-check the flags the wrappers use against `TOOL -h`.
+# `argus -doctor` warns about every entry that is still "latest".
+subfinder latest
+dnsx latest
+httpx latest
+katana latest

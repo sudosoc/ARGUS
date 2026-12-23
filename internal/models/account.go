@@ -91,10 +91,11 @@ type Account struct {
 
 // CorrSignal is one reason two accounts may belong to the same person.
 type CorrSignal struct {
-	Kind   string  `json:"kind"`   // username | related-username | image | link | cross-reference | writing | identifier | name | cross-post | against
-	Weight float64 `json:"weight"` // how convincing it would be alone (0-1); for "against", how much it lowers the result
-	Source string  `json:"source"` // where each side was read: finding sources and evidence ids
-	Reason string  `json:"reason"` // in words
+	Kind   string  `json:"kind"`            // username | related-username | image | link | cross-reference | writing | identifier | name | cross-post | against
+	Weight float64 `json:"weight"`          // how convincing it would be alone (0-1); for "against", how much it lowers the result
+	Class  string  `json:"class,omitempty"` // owner | copyable | behaviour (SignalClass): how it combines with the others
+	Source string  `json:"source"`          // where each side was read: finding sources and evidence ids
+	Reason string  `json:"reason"`          // in words
 }
 
 // Correlation says how likely two accounts are one person's, and why. Similarity alone is not proof of identity.
@@ -105,6 +106,7 @@ type Correlation struct {
 	Verdict string       `json:"verdict"` // same | likely | possible | weak
 	Signals []CorrSignal `json:"signals"`
 	Caveat  string       `json:"caveat"`
+	Caps    []ScoreCap   `json:"caps,omitempty"` // ceilings applied to groups of signals a copier could also produce
 }
 
 // Relation is a public connection between accounts or channels: one mentions, replies to, forwards, tags or links to the other.

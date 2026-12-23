@@ -96,6 +96,7 @@ func Parse(data []byte) (*Key, error) {
 		switch tag {
 		case 6: // public key
 			if seenKey {
+				k.Notations = sigs.notations(k) // a second primary key ends the first key's packets: its notations must be kept
 				return finish(k)
 			}
 			seenKey = true

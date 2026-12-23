@@ -7,13 +7,11 @@ import (
 	"crypto/sha1"
 	"encoding/csv"
 	"encoding/hex"
-	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/sudosoc/argus/internal/models"
 )
@@ -153,79 +151,4 @@ func writeEntitiesCSV(w io.Writer, r *models.Report) error {
 	}
 	cw.Flush()
 	return cw.Error()
-}
-
-// writeSTIX emits a STIX 2.1 bundle: observables (email-addr, domain-name,
-// ipv4/6-addr, url, user-account) plus an identity SDO per resolved person.
-func writeSTIX(w io.Writer, r *models.Report) error {
-	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
-	uuidOf := func(key string) string {
-		h := sha1.Sum([]byte("argus:" + key))
-		x := hex.EncodeToString(h[:16])
-		return x[0:8] + "-" + x[8:12] + "-5" + x[13:16] + "-a" + x[17:20] + "-" + x[20:32]
-	}
-	objs := []map[string]any{}
-	seen := map[string]bool{}
-	obs := func(typ, val string) {
-		var o map[string]any
-		switch typ {
-		case models.EntEmail:
-			o = map[string]any{"type": "email-addr", "value": val}
-		case models.EntDomain:
-			o = map[string]any{"type": "domain-name", "value": val}
-		case models.EntIP:
-			kind := "ipv4-addr"
-			if strings.Contains(val, ":") {
-				kind = "ipv6-addr"
-			}
-			o = map[string]any{"type": kind, "value": val}
-		case models.EntURL, models.EntImage:
-			o = map[string]any{"type": "url", "value": val}
-		case models.EntUsername:
-			o = map[string]any{"type": "user-account", "account_login": val}
-		default:
-			return
-		}
-		o["spec_version"] = "2.1"
-		id := fmt.Sprintf("%s--%s", o["type"], uuidOf(typ+"|"+strings.ToLower(val)))
-		o["id"] = id
-		if !seen[id] {
-			seen[id] = true
-			objs = append(objs, o)
-		}
-	}
-	for _, e := range r.Entities {
-		obs(e.Type, e.Value)
-	}
-	for _, f := range r.Hits() {
-		if f.URL != "" {
-			obs(models.EntURL, f.URL)
-		}
-	}
-	for _, id := range r.Identities {
-		if id.Weak {
-			continue
-		}
-		o := map[string]any{"type": "identity", "spec_version": "2.1", "id": "identity--" + uuidOf(fmt.Sprintf("person|%d|%s", id.ID, id.Label)),
-			"created": now, "modified": now, "name": id.Label, "identity_class": "individual",
-			"confidence": int(id.Score * 100)}
-		var contact []string
-		for _, f := range id.Emails {
-			contact = append(contact, "email:"+f.Value)
-		}
-		for _, f := range id.Phones {
-			contact = append(contact, "phone:"+f.Value)
-		}
-		if len(contact) > 0 {
-			o["contact_information"] = strings.Join(contact, "; ")
-		}
-		if id.Bio != "" {
-			o["description"] = id.Bio
-		}
-		objs = append(objs, o)
-	}
-	bundle := map[string]any{"type": "bundle", "id": "bundle--" + uuidOf("bundle|"+now+"|"+r.Target.FullName+r.Target.Username+r.Target.Email), "objects": objs}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(bundle)
 }

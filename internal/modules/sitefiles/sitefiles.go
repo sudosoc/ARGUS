@@ -35,7 +35,7 @@ func New() *Scanner { return &Scanner{} }
 
 func (s *Scanner) Name() string { return "sitefiles" }
 func (s *Scanner) Description() string {
-	return "people and accounts a site publishes about itself: humans.txt, ads.txt, WordPress authors, feed authors"
+	return "people, accounts and apps a site publishes about itself: humans.txt, ads.txt, WordPress authors, feed authors, app links and handle files under /.well-known/"
 }
 func (s *Scanner) CanRun(t models.Target) bool { return strings.TrimSpace(t.Domain) != "" }
 
@@ -46,6 +46,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		func() { adsTxt(ctx, d.HTTP, base, emit) },
 		func() { wpUsers(ctx, d.HTTP, base, emit) },
 		func() { feeds(ctx, d.HTTP, base, emit) },
+		func() { wellKnown(ctx, d.HTTP, strings.TrimSpace(t.Domain), base, emit) },
 	}
 	var wg sync.WaitGroup
 	for _, j := range jobs {
@@ -147,7 +148,9 @@ func adsTxt(ctx context.Context, c *httpx.Client, base string, emit func(models.
 	if len(owner) > 0 {
 		det["declared owner / contact"] = strings.Join(owner, "; ")
 	}
-	emit(models.Finding{Source: "ads.txt", Category: "site-people", URL: base + "/ads.txt", Status: models.StatusFound, Confidence: 0.7, Details: det})
+	f := models.Finding{Source: "ads.txt", Category: "site-people", URL: base + "/ads.txt", Status: models.StatusFound, Confidence: 0.7, Details: det}
+	models.EncodeInfraLinks(&f, adsOwnerLinks(strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://"), owner))
+	emit(f)
 }
 
 // wpUsers reads the public WordPress REST author list (the same data every

@@ -51,7 +51,9 @@ func TestWebFingerAndNIP05(t *testing.T) {
 	defer srv.Close()
 	old := baseFor
 	baseFor = func(string) string { return srv.URL }
-	defer func() { baseFor = old }()
+	oldDoH := dohBase
+	dohBase = srv.URL + "/resolve"
+	defer func() { baseFor, dohBase = old, oldDoH }()
 
 	c, _ := httpx.New(httpx.Options{Retries: 0})
 	p := pool.New(4, 4)

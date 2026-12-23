@@ -1,0 +1,16 @@
+{
+  "kind": "synthetic",
+  "recorded": "written by hand from the documented og: tag structure of a public Instagram profile page; not recorded from the live site (the sandbox cannot reach it)",
+  "source": "https://www.instagram.com/lhassan/ (fictional account)",
+  "responses": [
+    {
+      "host": "www.instagram.com",
+      "path": "/lhassan/",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/html; charset=utf-8"
+      },
+      "body": "<html><head><title>Layla Hassan (@lhassan) • Instagram photos and videos</title><meta property=\"og:title\" content=\"Layla Hassan (@lhassan) • Instagram photos and videos\" /><meta property=\"og:description\" content=\"1,234 Followers, 321 Following, 87 Posts - Layla Hassan (@lhassan) on Instagram: &quot;Security engineer. Cairo.&quot;\" /><meta property=\"og:image\" content=\"https://cdn.example/ig/lhassan.jpg\" /></head><body></body></html>"
+    }
+  ]
+}

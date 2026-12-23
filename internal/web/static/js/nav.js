@@ -31,7 +31,7 @@
   const PAGE_DEFS = [
     { id: "pg-summary", label: "Summary", icon: "layers", parts: [{ tab: "summary" }, { tab: "overview", label: "Counts" }, { tab: "insights", only: ["brief", "actions"], label: "Next steps" }] },
     { id: "pg-person", label: "Person", icon: "id", title: "people found", count: sumCount("identity"), map: true,
-      parts: [{ tab: "identity" }, { tab: "insights", only: ["persona", "authenticity", "life", "hidden", "explain", "hypotheses"], label: "Insights" }] },
+      parts: [{ tab: "review" }, { tab: "identity" }, { tab: "insights", only: ["persona", "authenticity", "life", "hidden", "explain", "hypotheses"], label: "Insights" }] },
     { id: "pg-accounts", label: "Accounts", icon: "at", title: "accounts found", count: sumCount("accounts"), map: true,
       parts: [{ tab: "accounts" }, { tab: "footprint", label: "Web footprint" }] },
     // Posts get a page of their own: one feed for every place and account, their sources, and what they add up to.

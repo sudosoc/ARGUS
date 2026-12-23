@@ -40,6 +40,7 @@ func (c *ctx) own() []string {
 }
 
 // Build derives the insights of a finished report. It never fails and never changes the report.
+// The near-miss ledger, the contradictions and the case health are BuildAnalysis, called by the engine after this.
 func Build(rep *models.Report) *models.Insights {
 	c := &ctx{rep: rep, hits: rep.Hits()}
 	for i := range rep.Identities {

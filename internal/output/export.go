@@ -65,6 +65,17 @@ func Export(r *models.Report, dir, base string, formats []string) ([]string, err
 			write = writeTimelineCSV
 		case "brief":
 			write = writeBriefPDF
+		case "case", "casemd":
+			f = "case"
+			write = writeCaseMD
+		case "casehtml":
+			write = writeCaseHTML
+		case "casepdf":
+			write = writeCasePDF
+		case "privacy":
+			write = writePrivacyJSON
+		case "privacymd":
+			write = writePrivacyMD
 		case "":
 			continue
 		default:
@@ -355,12 +366,22 @@ func Render(w io.Writer, r *models.Report, format string) error {
 		return writeTimelineCSV(w, r)
 	case "brief":
 		return writeBriefPDF(w, r)
+	case "case", "casemd":
+		return writeCaseMD(w, r)
+	case "casehtml":
+		return writeCaseHTML(w, r)
+	case "casepdf":
+		return writeCasePDF(w, r)
+	case "privacy":
+		return writePrivacyJSON(w, r)
+	case "privacymd":
+		return writePrivacyMD(w, r)
 	}
 	return fmt.Errorf("unknown format %q (%s)", format, Formats)
 }
 
 // Formats lists the report formats.
-const Formats = "json, csv, txt, html, pdf, graphml, stix, entities, misp, spiderfoot, maltego, md, sql, evidence, accounts, timeline, brief"
+const Formats = "json, csv, txt, html, pdf, graphml, stix, entities, misp, spiderfoot, maltego, md, sql, evidence, accounts, timeline, brief, case, casehtml, casepdf, privacy, privacymd"
 
 // ContentType returns the MIME type and file extension for a format.
 func ContentType(format string) (mime, ext string, ok bool) {
@@ -399,6 +420,16 @@ func ContentType(format string) (mime, ext string, ok bool) {
 		return "text/csv", "timeline.csv", true
 	case "brief":
 		return "application/pdf", "brief.pdf", true
+	case "case", "casemd":
+		return "text/markdown", "case.md", true
+	case "casehtml":
+		return "text/html", "case.html", true
+	case "casepdf":
+		return "application/pdf", "case.pdf", true
+	case "privacy":
+		return "application/json", "privacy.json", true
+	case "privacymd":
+		return "text/markdown", "privacy.md", true
 	}
 	return "", "", false
 }

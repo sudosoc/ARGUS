@@ -45,6 +45,51 @@ Independent signals combine; contrary evidence lowers the result; the score neve
 without something the owner stated (a cross-reference, a shared identifier, a shared personal site or link page) a pair is never "likely" or "the same"; writing
 style alone never lists a pair; **a pair that shares a username and no picture, link, mention, identifier or cross-post is not listed at all** (a name or writing habit does not make up for it); a lone likeness stays "possible" or "weak". When people are compared, a pair of their accounts that is only alike (not "likely" or "the same") adds its weight as "Their accounts look alike", which is not a strong signal. Every correlation carries this caveat.
 
+## Dependence-aware scoring (December 2026)
+
+Signals are not all independent evidence. A name, a picture, a handle, a bio and a link to a public page are things anyone can copy in a
+minute, and an impersonator copies them together. So every signal has a **class** (`CorrSignal.class`, `models.SignalClass`):
+
+| class | kinds | meaning |
+|---|---|---|
+| `owner` | `cross-reference`, `identifier` | something only the owner can set up: each account naming the other, a shared key or e-mail |
+| `copyable` | `username`, `related-username`, `image`, `link`, `name` | anyone can duplicate it |
+| `behaviour` | `writing`, `cross-post` | a habit visible in the posts; a reposting account reproduces them together |
+
+`correlate.combine` multiplies inside each class as before (noisy-OR, **the weights are unchanged**), then holds the `copyable` group at
+**0.55** and the `behaviour` group at **0.5**, combines the three groups and applies the signals against. When a ceiling applied, the
+correlation lists it in `Correlation.caps` (`code` `copy-cap` / `behaviour-cap`, `args` = kinds, uncapped %, capped %, plus an English
+sentence). Consequence: a copied profile (same name, picture, handle, bio and site) is at most **0.55 and "possible"**, whatever the
+number of likenesses; an owner's own statement is not capped, so a pair that also names each other still reads "same".
+
+Name weight: two matching full names are worth 0.3 as before, but 0.2 when three or more accounts of the same scan carry the same name
+or the name is very common by shape (`intel.CommonName`), and 0.1 when six or more do (a namesake storm; the `-u Seif` run). The weight is
+never raised for a rare name.
+
+### Calibration corpus (`internal/correlate/testdata/calib`)
+
+`calibgen_test.go` generates (seeded, reproducible) 115 labelled scenarios of invented accounts: hand-written stories from real failures
+(handle noise, a common first name, owner-stated links, an impersonator, coworkers, default avatars, a namesake storm) and seeded families
+(namesakes, impersonators, owner links both ways / one way, shared identifiers, likeness only, repost bots, cross-posting owners, strangers).
+`corpus.json` holds them, `calib.golden` holds every pair's score and verdict. `go test ./internal/correlate -run Calibration -v` prints the
+reliability curve (score bucket against the share that really is one person), the Brier score, the expected calibration error and the false
+"same"/"likely" counts; **a change that makes two different people read "same" or "likely" fails the build**, and a diff of `calib.golden`
+shows which pairs moved. After an intended change run it with `-update-calib` and review the diff.
+
+Measured on the corpus: before the dependence ceilings 9 impostor pairs read "same" (Brier 0.1952, ECE 0.2406); after, 0 (Brier 0.1518,
+ECE 0.1957). The corpus is synthetic and flatters nothing it cannot see: the remaining error is in the 0.5-0.6 bucket, where an
+impersonator and a real person who has only likenesses to show look exactly alike (the evidence cannot tell them apart, and the verdict
+says so: "possible").
+
+## Not linked: the near-miss ledger (`Report.Analysis.NearMisses`)
+
+`correlate.NearMisses` lists up to 60 pairs that share something but were **not** listed (handle only, or under the 0.3 listing score),
+closest to a verdict first. Each carries the signals found, the reason (`dropped`: `handle-only` | `below-listing`) and up to three `needs`:
+the pieces of evidence that would raise it (a matching picture 0.5, one profile naming the other 0.55, a shared personal site 0.5, a shared
+identifier 0.85). `gain`, `score` and `reaches` come from running `combine` and `verdictFor` again with that signal added, so they cannot
+drift from the real rules. Order: evidence that changes the verdict first, then the easiest to find (picture, cross-reference, link,
+identifier). A pair with a signal against it is not listed (nothing is missing), and three-letter handles are noise.
+
 ## Connections (`Relations`)
 
 Who mentions, replies to, forwards (Telegram, Mastodon, Bluesky), tags or names whom, with how many times and the last date. The other end need not have been

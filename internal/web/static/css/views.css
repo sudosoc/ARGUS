@@ -581,3 +581,10 @@ mark.hl { background: var(--sel); color: inherit; border-radius: 2px; padding: 0
 @media (prefers-reduced-motion: reduce) { .post, .acct-tile { transition: none; } .acct-tile:hover { transform: none; } }
 .post-nav { display: flex; gap: var(--sp-2); align-items: center; margin: var(--sp-1) 0; }
 .post-nav .btn:disabled { opacity: .35; cursor: default; }
+
+/* ---- design pass (b1): rhythm inside panels, the Summary hero's confidence bar, tabs that do not clip */
+.panel > :is(p, ul, .sum-hero, .sum-bar) + :is(p, ul, .hint, .actions, details, .sum-bar) { margin-top: var(--sp-2); }
+.sum-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin: var(--sp-2) 0; }
+.sum-bar > span { display: block; height: 100%; background: var(--chart-mark); border-radius: 3px; }
+:root[dir="rtl"] .sum-bar > span { margin-inline-start: auto; }
+.sum-line { font-size: var(--fs-md); color: var(--text); }

@@ -16,7 +16,7 @@ func TestRetryAfterParsing(t *testing.T) {
 	for in, want := range map[string]time.Duration{
 		"2": 2 * time.Second, " 3 ": 3 * time.Second, "0": 0, "-4": 0, "": 0, "soon": 0,
 		"600":                           6 * time.Second, // capped
-		"Wed, 21 Oct 2026 07:28:00 GMT": 0,               // the date form is not read; the normal back-off applies
+		"Wed, 21 Oct 2026 07:28:00 GMT": 0,               // an HTTP-date in the past
 	} {
 		h := http.Header{}
 		if in != "" {
@@ -47,5 +47,17 @@ func TestDoObeysRetryAfterOn429(t *testing.T) {
 	}
 	if d := time.Since(t0); d < 900*time.Millisecond {
 		t.Fatalf("did not wait for Retry-After: %v", d)
+	}
+}
+
+func TestRetryAfterHTTPDate(t *testing.T) {
+	h := http.Header{}
+	h.Set("Retry-After", time.Now().Add(4500*time.Millisecond).UTC().Format(http.TimeFormat))
+	if got := retryAfter(h); got < 2*time.Second || got > 5*time.Second {
+		t.Fatalf("the date form must be read (second resolution): %v", got)
+	}
+	h.Set("Retry-After", time.Now().Add(time.Hour).UTC().Format(http.TimeFormat))
+	if got := retryAfter(h); got != 6*time.Second {
+		t.Fatalf("in-request wait stays capped: %v", got)
 	}
 }

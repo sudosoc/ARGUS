@@ -17,12 +17,12 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/sudosoc/argus/internal/hostgov"
 	"github.com/sudosoc/argus/internal/netguard"
 )
 
@@ -77,6 +77,8 @@ type Request struct {
 	// URLs that came from target-controlled content). Leave it off for hosts the operator typed. It cannot apply
 	// when a proxy is configured, because then the proxy resolves the host.
 	PublicOnly bool
+	// Spaced says the caller has already waited for the host governor's turn (internal/fetch does), so Do must not wait again.
+	Spaced bool
 }
 
 // Response is the (body-capped) result of a Request.
@@ -103,6 +105,9 @@ type Client struct {
 	// Shared holds per-client state that other packages keep next to the client (the page reader's cache), so it is
 	// released with the client instead of living in a global registry for the life of the process.
 	Shared sync.Map
+
+	// Gov remembers which hosts asked for fewer requests and spaces later requests to them out. Never nil.
+	Gov *hostgov.Gov
 }
 
 // perHost bounds simultaneous requests to a single host. Many site definitions share one platform (forums, Discourse
@@ -159,6 +164,7 @@ func New(o Options) (*Client, error) {
 		return nil
 	}
 	return &Client{
+		Gov:       hostgov.New(),
 		gFollow:   &http.Client{Transport: gt, CheckRedirect: checkRedirect},
 		gNoFollow: &http.Client{Transport: gt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		opts:      o,
@@ -238,6 +244,18 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	for attempt := 0; ; attempt++ {
 		var resp *Response
 		var err error
+		host := hostKey(req.URL)
+		if !req.Spaced && host != "" {
+			if w := c.Gov.Reserve(host, 0); w > 0 {
+				t := time.NewTimer(w)
+				select {
+				case <-ctx.Done():
+					t.Stop()
+					return nil, ctx.Err()
+				case <-t.C:
+				}
+			}
+		}
 		if hs := c.hostSlot(req.URL); hs != nil {
 			select {
 			case hs <- struct{}{}:
@@ -250,6 +268,9 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 			resp, err = c.once(ctx, req)
 		}
 
+		if err == nil && host != "" {
+			c.Gov.Report(host, SignalFor(resp.StatusCode), retryAfterRaw(resp.Header))
+		}
 		retryable := err != nil ||
 			resp.StatusCode == http.StatusTooManyRequests ||
 			(resp.StatusCode >= 502 && resp.StatusCode <= 504)
@@ -379,14 +400,37 @@ func limitedDial(d *net.Dialer, max int) func(ctx context.Context, network, addr
 	}
 }
 
-// retryAfter reads a Retry-After header given in seconds; it is capped so one slow site cannot stall a scan.
+// hostKey is the name the governor knows a host by.
+func hostKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
+}
+
+// SignalFor maps an HTTP status to what the host governor learns from it. 404 and the like are normal answers.
+func SignalFor(status int) hostgov.Signal {
+	switch {
+	case status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable:
+		return hostgov.RateLimit
+	case status == http.StatusForbidden:
+		return hostgov.Refusal
+	}
+	return hostgov.OK
+}
+
+// retryAfterRaw is the host's own Retry-After (seconds or HTTP-date), not capped: the governor applies its own ceiling.
+func retryAfterRaw(h http.Header) time.Duration {
+	return hostgov.ParseRetryAfter(h.Get("Retry-After"), time.Now())
+}
+
+// retryAfter reads a Retry-After header (seconds or an HTTP-date); the wait inside one request is capped at 6 s so one
+// slow site cannot stall a scan. The governor applies the host's full request (up to its own ceiling) to later requests.
 func retryAfter(h http.Header) time.Duration {
-	n, err := strconv.Atoi(strings.TrimSpace(h.Get("Retry-After")))
-	if err != nil || n <= 0 {
-		return 0
+	d := retryAfterRaw(h)
+	if d > 6*time.Second {
+		d = 6 * time.Second
 	}
-	if n > 6 {
-		n = 6
-	}
-	return time.Duration(n) * time.Second
+	return d
 }

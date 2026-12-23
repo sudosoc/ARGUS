@@ -7,6 +7,7 @@ import (
 	"html"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/sudosoc/argus/internal/extract"
 )
@@ -20,3 +21,6 @@ func stripTags(s string) string {
 }
 
 func emailsIn(s string) []string { return extract.Emails(s) }
+
+// timeFromUnix writes a Unix time as a UTC date.
+func timeFromUnix(sec int64) string { return time.Unix(sec, 0).UTC().Format("2006-01-02") }

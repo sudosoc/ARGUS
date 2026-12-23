@@ -75,6 +75,7 @@ func pypiPackage(ctx context.Context, c *httpx.Client, user string, emit func(mo
 	if linked {
 		conf = 0.75
 		d["attribution"] = "the package links to github.com/" + user
+		d["linked back"] = "github.com/" + user
 		var mails []string
 		for _, k := range []string{"author_email", "maintainer_email"} {
 			// the field is "Name <address>, Name <address>" as often as a bare address

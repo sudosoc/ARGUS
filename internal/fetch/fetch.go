@@ -29,6 +29,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sudosoc/argus/internal/hostgov"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
@@ -111,12 +112,15 @@ type Fetcher struct {
 type cached struct {
 	page Page
 	at   time.Time
+	neg  bool // a refusal (blocked, rate limited, bot check, sign-in): remembered only briefly and only in memory
 }
 
+// NegativeTTL is how long, inside one run, a wall (blocked, bot check, sign-in page) is remembered so the same address is not asked for again at once.
+// Walls are never written to disk, and a rate limit (429) is never remembered at all: both may change by the next try.
+const NegativeTTL = 5 * time.Minute
+
 type hostSlot struct {
-	mu   sync.Mutex
-	next time.Time
-	sem  chan struct{}
+	sem chan struct{}
 }
 
 type sharedKeyType struct{}
@@ -152,10 +156,13 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		key += "\x00" + a
 	}
 	var limit int64
+	var stale *staleCopy
 	if !o.NoCache && CacheTTL > 0 {
 		if p, ok := f.lookup(key); ok {
+			cacheCount.cache.Add(1)
 			return p
 		}
+		stale, _ = diskStale(key) // an old copy that the site can confirm with a 304
 	}
 	cur := rawURL
 	var resp *httpx.Response
@@ -178,13 +185,24 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		for k, v := range o.Headers {
 			hdr[k] = v
 		}
-		r, err := f.c.Do(ctx, httpx.Request{URL: Rewrite(cur), NoRedirect: true, PublicOnly: true, Timeout: t, MaxBody: mb, Headers: hdr})
+		if stale != nil && hop == 0 {
+			for k, v := range stale.conditionalHeaders() {
+				hdr[k] = v
+			}
+		}
+		r, err := f.c.Do(ctx, httpx.Request{URL: Rewrite(cur), NoRedirect: true, PublicOnly: true, Spaced: true, Timeout: t, MaxBody: mb, Headers: hdr})
 		release()
 		if err != nil {
 			if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) || strings.Contains(strings.ToLower(err.Error()), "timeout") || strings.Contains(strings.ToLower(err.Error()), "deadline") {
 				return fail(Timeout, err.Error())
 			}
 			return fail(Network, err.Error())
+		}
+		if r.StatusCode == http.StatusNotModified && stale != nil && hop == 0 {
+			p := stale.confirmed(time.Now())
+			cacheCount.reval.Add(1)
+			f.store(key, p)
+			return p
 		}
 		if r.StatusCode >= 300 && r.StatusCode < 400 {
 			loc := r.Header.Get("Location")
@@ -209,6 +227,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		resp = r
 		break
 	}
+	cacheCount.fetched.Add(1)
 	sum := sha256.Sum256(resp.Body)
 	ev.Final, ev.Status, ev.SHA256, ev.Bytes = cur, resp.StatusCode, hex.EncodeToString(sum[:]), len(resp.Body)
 	truncated := limit > 0 && int64(len(resp.Body)) >= limit
@@ -218,14 +237,22 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 	}
 	access := Classify(resp.StatusCode, cur, cbody)
 	ev.Access = access
+	if access == Challenge && resp.StatusCode < 400 { // a bot check served with 200: tell the governor, the status alone would not
+		f.c.Gov.Report(hostOf(cur), hostgov.Refusal, 0)
+	}
 	if resp.StatusCode >= 600 {
 		ev.Note = fmt.Sprintf("the site answered the non-standard HTTP status %d, which is outside the standard range and is how some sites refuse automated readers%s", resp.StatusCode, bodyHint(resp.Body))
 	}
 	// The evidence hash above covers the bytes as served; what is read and shown is converted to UTF-8.
 	resp.Body = ToUTF8(resp.Body, resp.Header.Get("Content-Type"))
 	p := Page{Body: resp.Body, Status: resp.StatusCode, Final: cur, Access: access, Evidence: ev, Header: resp.Header}
-	if !o.NoCache && CacheTTL > 0 && !truncated && (access == OK || access == NotFound) { // a page cut at this reader's limit must not be served to a reader that wants more
-		f.store(key, p)
+	if !o.NoCache && CacheTTL > 0 && !truncated { // a page cut at this reader's limit must not be served to a reader that wants more
+		switch access {
+		case OK, NotFound:
+			f.store(key, p)
+		case Blocked, SignIn, Challenge: // walls put up on purpose; a rate limit is transient and is never remembered
+			f.storeNeg(key, p)
+		}
 	}
 	return p
 }
@@ -316,7 +343,11 @@ func (f *Fetcher) lookup(key string) (Page, bool) {
 		}
 		return Page{}, false
 	}
-	if time.Since(e.at) > CacheTTL {
+	ttl := CacheTTL
+	if e.neg && NegativeTTL < ttl {
+		ttl = NegativeTTL
+	}
+	if time.Since(e.at) > ttl {
 		f.drop(key)
 		return Page{}, false
 	}
@@ -326,8 +357,15 @@ func (f *Fetcher) lookup(key string) (Page, bool) {
 	return p, true
 }
 
+// storeNeg remembers a refusal in memory only.
+func (f *Fetcher) storeNeg(key string, p Page) { f.keep(key, p, true) }
+
 func (f *Fetcher) store(key string, p Page) {
 	diskStore(key, p)
+	f.keep(key, p, false)
+}
+
+func (f *Fetcher) keep(key string, p Page, neg bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(p.Body) > cacheMaxBytes/4 {
@@ -336,7 +374,7 @@ func (f *Fetcher) store(key string, p Page) {
 	if _, ok := f.cache[key]; ok {
 		f.drop(key)
 	}
-	f.cache[key] = cached{p, time.Now()}
+	f.cache[key] = cached{p, time.Now(), neg}
 	f.order = append(f.order, key)
 	f.bytes += len(p.Body)
 	for (len(f.order) > cacheEntries || f.bytes > cacheMaxBytes) && len(f.order) > 0 {
@@ -380,13 +418,7 @@ func (f *Fetcher) acquire(ctx context.Context, host string) (func(), error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	h.mu.Lock()
-	wait := time.Until(h.next)
-	if wait < 0 {
-		wait = 0
-	}
-	h.next = time.Now().Add(wait + HostInterval)
-	h.mu.Unlock()
+	wait := f.c.Gov.Reserve(host, HostInterval)
 	if wait > 0 {
 		select {
 		case <-time.After(wait):

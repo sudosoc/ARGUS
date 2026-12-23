@@ -178,3 +178,25 @@ func FindSource() (string, error) {
 	}
 	return "", fmt.Errorf("cannot find the source checkout this copy was installed from (no install.conf); run ./update.sh from the source directory")
 }
+
+// ToolState is Result in a form that serialises cleanly.
+type ToolState struct {
+	Name    string `json:"name"`
+	Present bool   `json:"present"`
+	Path    string `json:"path,omitempty"`
+	Adds    string `json:"adds"`
+	Install string `json:"install,omitempty"`
+}
+
+// States converts results for JSON output.
+func States(rs []Result) []ToolState {
+	out := make([]ToolState, 0, len(rs))
+	for _, r := range rs {
+		s := ToolState{Name: r.Name, Present: r.Path != "", Path: r.Path, Adds: r.Adds}
+		if !s.Present {
+			s.Install = r.Install
+		}
+		out = append(out, s)
+	}
+	return out
+}

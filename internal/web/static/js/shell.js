@@ -90,6 +90,8 @@
     ["General", "?", "Show this help"],
     ["General", "Esc", "Close the palette, a menu, the details drawer or this help"],
     ["General", "Home", "Back to the top of the page (when no field has focus)"],
+    ["Review", "y | n | a | s", "In the Review queue: y this is the subject, n it is not, a keep the two apart, s skip"],
+    ["Review", "u | z", "In the Review queue: undo the last decision, redo it"],
     ["General", "t", "Switch between dark and light theme"],
     ["General", "d", "Switch between compact and comfortable density"],
     ["General", "b", "Open or close the notifications"],
@@ -200,6 +202,8 @@
         const name = (UI.tr ? UI.tr(page.label) : page.label) + " › " + (UI.tr ? UI.tr(sec.label) : sec.label);
         add(name, sec.icon || page.icon, () => UI.go(page.id, sec.id), "", "Sections", (empty ? "not collected " : "") + page.label + " " + sec.label + " " + (sec.group || ""));
       }
+      add("What next?", "list", () => UI.go("pg-summary"), "", "Commands", "next steps leads retry guide");
+      if (UI.reviewNext) add("Review the next open question", "check", () => UI.reviewNext(), "", "Commands", "triage confirm reject keep apart decisions queue");
       UI.GROUPS.forEach((g, i) => add("Go to " + g.label, g.icon, () => UI.goGroup(g.id), String(i + 1), "Navigate", "group " + g.tabs.join(" ")));
       UI.legacyViews().forEach((t) => add("Go to " + t.label, t.icon, () => UI.selectTab(t.id), "", "Navigate", "page view " + t.page.replace("pg-", "")));
     }

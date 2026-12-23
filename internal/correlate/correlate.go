@@ -21,6 +21,7 @@ import (
 
 	"github.com/sudosoc/argus/internal/account"
 	"github.com/sudosoc/argus/internal/identity"
+	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
 )
 
@@ -75,6 +76,7 @@ type index struct {
 	per       []accInfo // cheap facts about each account, parallel to Report.Accounts
 	keysOrder []string
 	tokenDF   map[string]int // how many accounts carry each name word: a word on many accounts says nothing
+	nameCount map[string]int // how many accounts of this scan carry exactly this full name (a namesake storm says nothing)
 	cross     map[[2]string]crossPosts
 	nameMatch map[[2]string]identity.NameMatch // MatchNames by pair, remembered for one run
 }
@@ -162,6 +164,12 @@ func newIndex(rep *models.Report) *index {
 		ix.cross[crossKey(a, b)] = cp
 	}
 	ix.tokenDF = map[string]int{}
+	ix.nameCount = map[string]int{}
+	for _, a := range rep.Accounts {
+		if k := nameKey(a.Name); k != "" {
+			ix.nameCount[k]++
+		}
+	}
 	for _, a := range rep.Accounts {
 		seen := map[string]bool{}
 		for _, w := range strings.Fields(strings.ToLower(a.Name)) {
@@ -280,6 +288,35 @@ func (ix *index) related(i, j int) bool {
 	return false
 }
 
+// nameKey is a full name in one spelling for counting: lower case, single spaces, two words or more ("" otherwise).
+func nameKey(n string) string {
+	f := strings.Fields(strings.ToLower(n))
+	if len(f) < 2 {
+		return ""
+	}
+	return strings.Join(f, " ")
+}
+
+// nameWeight is what two matching full names are worth. A name that many accounts of the same scan carry, or that is common by shape
+// (package intel), says little: the same weight is never raised for a rare name, only lowered for a common one.
+func (ix *index) nameWeight(a, b models.Account) (float64, string) {
+	w, note := 0.3, ""
+	n := ix.nameCount[nameKey(a.Name)]
+	if m := ix.nameCount[nameKey(b.Name)]; m > n {
+		n = m
+	}
+	switch {
+	case n >= 6:
+		w, note = 0.1, fmt.Sprintf(": this name is carried by %d accounts in this scan, so it counts for little", n)
+	case n >= 3:
+		w, note = 0.2, fmt.Sprintf(": this name is carried by %d accounts in this scan", n)
+	}
+	if common, _ := intel.CommonName(a.Name); common && w > 0.2 {
+		w, note = 0.2, ": a very common name"
+	}
+	return w, note
+}
+
 func (ix *index) accKey(i int) string { return ix.keysOrder[i] }
 
 // baseKey is the account key without a name@server server part: the form a claim is indexed by.
@@ -341,22 +378,33 @@ func src(a models.Account) string {
 	return a.Platform + " @" + a.Handle + ": " + s
 }
 
+// pair scores two accounts; ok is false when the pair is not worth listing.
 func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
+	c, d := evaluate(ix, a, b)
+	return c, d == dropNone
+}
+
+// dropReason says why a scored pair is not listed.
+type dropReason int
+
+const (
+	dropNone      dropReason = iota // listed
+	dropNoSignals                   // nothing in common
+	dropBelow                       // scored under minListed with no cross-reference
+	dropHandle                      // only a shared username behind it
+)
+
+// evaluate scores a pair and says whether, and why not, it is listed. The score is computed by combine, which the near-miss
+// ledger runs again with a hypothetical signal added, so the counterfactual cannot drift from the real rules.
+func evaluate(ix *index, a, b models.Account) (models.Correlation, dropReason) {
 	c := models.Correlation{A: a.Key, B: b.Key, Caveat: Caveat}
-	forP, againstP := 1.0, 1.0
 	var source string
 	add := func(kind string, w float64, reason string) {
 		if source == "" {
 			source = src(a) + " | " + src(b)
 		}
-		c.Signals = append(c.Signals, models.CorrSignal{Kind: kind, Weight: w, Source: source, Reason: reason})
-		if kind == "against" {
-			againstP *= 1 - w
-		} else {
-			forP *= 1 - w
-		}
+		c.Signals = append(c.Signals, models.CorrSignal{Kind: kind, Weight: w, Class: models.SignalClass(kind), Source: source, Reason: reason})
 	}
-	crossRef := false
 
 	// ---- the owners' own statements
 	ab, abConfirmed := claims(a, b)
@@ -364,14 +412,12 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	switch {
 	case ab != "" && ba != "":
 		add("cross-reference", 0.95, "each account points to the other ("+ab+"; "+ba+"): the owner stated both")
-		crossRef = true
 	case ab != "" || ba != "":
 		w, how := 0.55, "mentioned in the profile text or a link on it"
 		if abConfirmed || baConfirmed {
 			w, how = 0.8, "listed on a personal site that links back to the profile"
 		}
 		add("cross-reference", w, strings.TrimSpace(ab+ba)+": "+how)
-		crossRef = true
 	}
 
 	// ---- shared public identifiers
@@ -477,10 +523,11 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	if a.Name != "" && b.Name != "" && !viaHandle {
 		switch m := ix.matchNames(a.Name, b.Name); {
 		case m == identity.NameStrong:
-			add("name", 0.3, fmt.Sprintf("the names match (“%s”, “%s”)", a.Name, b.Name))
+			w, note := ix.nameWeight(a, b)
+			add("name", w, fmt.Sprintf("the names match (“%s”, “%s”)%s", a.Name, b.Name, note))
 		case m == identity.NamePartial:
 			add("name", 0.15, fmt.Sprintf("the names partly match (“%s”, “%s”)", a.Name, b.Name))
-		case len(strings.Fields(a.Name)) >= 2 && len(strings.Fields(b.Name)) >= 2 && !crossRef:
+		case len(strings.Fields(a.Name)) >= 2 && len(strings.Fields(b.Name)) >= 2 && !crossRefOf(c.Signals):
 			add("against", 0.2, fmt.Sprintf("each states a full name and they share no part (“%s”, “%s”)", a.Name, b.Name))
 		}
 	}
@@ -495,36 +542,16 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	}
 
 	if len(c.Signals) == 0 {
-		return c, false
+		return c, dropNoSignals
 	}
-	c.Score = float64(int((1-forP)*againstP*100+0.5)) / 100
-	if c.Score > 0.99 { // certainty is not on offer: public evidence can make a link very likely, never 100%
-		c.Score = 0.99
-	}
-	// Without something the owner stated (a cross-reference, a shared identifier, a shared personal site or link page), a
-	// likeness (a handle, a picture, a name, a writing style) can raise a lead but never make a pair "likely" or "the same".
-	strong := crossRef
-	for _, s := range c.Signals {
-		if s.Kind == "identifier" || s.Kind == "link" {
-			strong = true
-		}
-	}
-	if c.Score < minListed && !crossRef {
-		return c, false
+	c.Score, c.Caps = combine(c.Signals)
+	c.Verdict = verdictFor(c.Score, c.Signals)
+	if c.Score < minListed && !crossRefOf(c.Signals) {
+		return c, dropBelow
 	}
 	// A shared username with nothing else behind it is not a lead: the same handle belongs to different people on many sites.
 	if handleOnly(c.Signals) {
-		return c, false
-	}
-	switch {
-	case c.Score >= 0.85 && strong:
-		c.Verdict = "same"
-	case c.Score >= 0.6 && strong:
-		c.Verdict = "likely"
-	case c.Score >= 0.35:
-		c.Verdict = "possible"
-	default:
-		c.Verdict = "weak"
+		return c, dropHandle
 	}
 	sort.SliceStable(c.Signals, func(i, j int) bool {
 		if (c.Signals[i].Kind == "against") != (c.Signals[j].Kind == "against") {
@@ -532,7 +559,112 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 		}
 		return c.Signals[i].Weight > c.Signals[j].Weight
 	})
-	return c, true
+	return c, dropNone
+}
+
+// Ceilings for the groups of signals a copier can also produce. The weights themselves are unchanged; the ceilings only stop several
+// copyable likenesses from stacking as if they were independent. They were set against the labelled corpus in
+// testdata/calib (docs/ACCOUNTS.md, "Dependence-aware scoring").
+const (
+	copyCap      = 0.55 // name + picture + handle + link to a public page: all of it can be duplicated in a minute
+	behaviourCap = 0.5  // writing, cross-posting: habits that a repost bot or a copier reproduces together
+)
+
+// combine turns the signals of a pair into its score. Signals are first grouped by what it takes to produce them: what only the
+// owner can set up (owner), what anyone can copy (copyable), what a habit shows (behaviour). Inside a group they combine as
+// independent evidence (noisy-OR); the copyable and behaviour groups are then held at a ceiling, because they usually come from
+// one fact; the groups combine and contrary evidence lowers the result. Caps says which ceilings applied.
+func combine(sigs []models.CorrSignal) (float64, []models.ScoreCap) {
+	owner, copyP, behP, against := 1.0, 1.0, 1.0, 1.0
+	var copyKinds, behKinds []string
+	seenCopy, seenBeh := map[string]bool{}, map[string]bool{}
+	for _, s := range sigs {
+		class := s.Class
+		if class == "" {
+			class = models.SignalClass(s.Kind)
+		}
+		switch {
+		case s.Kind == "against":
+			against *= 1 - s.Weight
+		case class == models.ClassOwner:
+			owner *= 1 - s.Weight
+		case class == models.ClassCopyable:
+			copyP *= 1 - s.Weight
+			if !seenCopy[s.Kind] {
+				seenCopy[s.Kind] = true
+				copyKinds = append(copyKinds, s.Kind)
+			}
+		default:
+			behP *= 1 - s.Weight
+			if !seenBeh[s.Kind] {
+				seenBeh[s.Kind] = true
+				behKinds = append(behKinds, s.Kind)
+			}
+		}
+	}
+	var caps []models.ScoreCap
+	capGroup := func(group string, p, limit float64, kinds []string) float64 {
+		raw := 1 - p
+		if raw <= limit+1e-9 {
+			return raw
+		}
+		code := "copy-cap"
+		if group == models.ClassBehaviour {
+			code = "behaviour-cap"
+		}
+		sort.Strings(kinds)
+		caps = append(caps, models.ScoreCap{Code: code, Group: group, Raw: round2(raw), Capped: limit,
+			Args:    []string{strings.Join(kinds, ", "), pct(raw), pct(limit)},
+			English: fmt.Sprintf("%s (%s) can all be copied or reproduced together, so together they count for at most %s, not %s", groupWords(group), strings.Join(kinds, ", "), pct(limit), pct(raw))})
+		return limit
+	}
+	cp := capGroup(models.ClassCopyable, copyP, copyCap, copyKinds)
+	bp := capGroup(models.ClassBehaviour, behP, behaviourCap, behKinds)
+	score := (1 - (owner * (1 - cp) * (1 - bp))) * against
+	score = float64(int(score*100+0.5)) / 100
+	if score > 0.99 { // certainty is not on offer: public evidence can make a link very likely, never 100%
+		score = 0.99
+	}
+	return score, caps
+}
+
+func round2(f float64) float64 { return float64(int(f*100+0.5)) / 100 }
+func pct(f float64) string     { return fmt.Sprintf("%d%%", int(f*100+0.5)) }
+func groupWords(group string) string {
+	if group == models.ClassBehaviour {
+		return "habits that a reposting account reproduces"
+	}
+	return "likenesses anyone can copy"
+}
+
+// crossRefOf says whether one of the signals is the owner's own statement that the other account is theirs.
+func crossRefOf(sigs []models.CorrSignal) bool {
+	for _, s := range sigs {
+		if s.Kind == "cross-reference" {
+			return true
+		}
+	}
+	return false
+}
+
+// verdictFor names a score. Without something the owner stated (a cross-reference, a shared identifier, a shared personal site or link
+// page), a likeness (a handle, a picture, a name, a writing style) can raise a lead but never make a pair "likely" or "the same".
+func verdictFor(score float64, sigs []models.CorrSignal) string {
+	strong := false
+	for _, s := range sigs {
+		if s.Kind == "cross-reference" || s.Kind == "identifier" || s.Kind == "link" {
+			strong = true
+		}
+	}
+	switch {
+	case score >= 0.85 && strong:
+		return "same"
+	case score >= 0.6 && strong:
+		return "likely"
+	case score >= 0.35:
+		return "possible"
+	}
+	return "weak"
 }
 
 // handleOnly says that a pair shares a username and nothing that ties it to one owner: no picture, link, explicit mention or

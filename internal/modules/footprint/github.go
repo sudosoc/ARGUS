@@ -16,13 +16,42 @@ import (
 	"github.com/sudosoc/argus/internal/models"
 )
 
+// ghBase is the GitHub API root; tests point it at a local server.
+var ghBase = "https://api.github.com"
+
 func ghJSON(ctx context.Context, c *httpx.Client, u string, out any) bool {
+	_, ok := ghJSONStatus(ctx, c, u, out)
+	return ok
+}
+
+// ghJSONStatus is ghJSON that also returns the HTTP status (0 when the request failed), so a refusal can be told from "not found".
+func ghJSONStatus(ctx context.Context, c *httpx.Client, u string, out any) (int, bool) {
 	resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second,
 		Headers: map[string]string{"Accept": "application/vnd.github+json"}})
-	if err != nil || resp.StatusCode != 200 {
-		return false
+	if err != nil {
+		return 0, false
 	}
-	return json.Unmarshal(resp.Body, out) == nil
+	if resp.StatusCode != 200 {
+		return resp.StatusCode, false
+	}
+	return 200, json.Unmarshal(resp.Body, out) == nil
+}
+
+// ghGap is the one coverage line for a GitHub read that was refused, failed or unreachable; a 404 is "nothing there" and stays silent.
+func ghGap(source, what string, code int) (models.Finding, bool) {
+	var why string
+	switch {
+	case code == 0:
+		why = "GitHub could not be reached"
+	case code == 401 || code == 403 || code == 429:
+		why = "GitHub refused the unauthenticated request (HTTP " + strconv.Itoa(code) + ", rate limit)"
+	case code >= 500:
+		why = "GitHub failed (HTTP " + strconv.Itoa(code) + ")"
+	default:
+		return models.Finding{}, false
+	}
+	return models.Finding{Source: source, Category: "email-account", Status: models.StatusError,
+		Details: map[string]string{"error": why + ": " + what + " was not checked; this says nothing about whether such an account exists"}}, true
 }
 
 // githubByEmail finds GitHub accounts that publish this address, and commits
@@ -36,26 +65,42 @@ func githubByEmail(ctx context.Context, c *httpx.Client, email string, emit func
 			HTMLURL string `json:"html_url"`
 		} `json:"items"`
 	}
-	uresp, uerr := c.Do(ctx, httpx.Request{URL: "https://api.github.com/search/users?per_page=10&q=" + url.QueryEscape(email+" in:email"), Timeout: 20 * time.Second,
+	uresp, uerr := c.Do(ctx, httpx.Request{URL: ghBase + "/search/users?per_page=10&q=" + url.QueryEscape(email+" in:email"), Timeout: 20 * time.Second,
 		Headers: map[string]string{"Accept": "application/vnd.github+json"}})
-	if uerr == nil && (uresp.StatusCode == 403 || uresp.StatusCode == 429) {
-		emit(models.Finding{Source: "GitHub account search", Category: "email-account", Status: models.StatusError,
-			Details: map[string]string{"error": "GitHub rate-limited the unauthenticated search (HTTP " + strconv.Itoa(uresp.StatusCode) + "): accounts publishing this address were not checked; try again in a minute"}})
+	scode := 0
+	if uerr == nil {
+		scode = uresp.StatusCode
+	}
+	if gap, ok := ghGap("GitHub account search", "accounts publishing this address", scode); ok {
+		emit(gap)
 	}
 	if uerr == nil && uresp.StatusCode == 200 && json.Unmarshal(uresp.Body, &users) == nil && len(users.Items) > 0 {
 		// GitHub's e-mail search is fuzzy: confirm each hit really publishes
 		// exactly this address before treating it as the owner's account.
 		var logins []string
 		var ents []models.Entity
+		var refused []int
 		for _, u := range users.Items {
 			var prof struct {
 				Email string `json:"email"`
 			}
-			if !ghJSON(ctx, c, "https://api.github.com/users/"+url.PathEscape(u.Login), &prof) || !strings.EqualFold(prof.Email, email) {
+			code, ok := ghJSONStatus(ctx, c, ghBase+"/users/"+url.PathEscape(u.Login), &prof)
+			if !ok {
+				if code == 0 || code == 401 || code == 403 || code == 429 || code >= 500 {
+					refused = append(refused, code)
+				}
+				continue
+			}
+			if !strings.EqualFold(prof.Email, email) {
 				continue
 			}
 			logins = append(logins, u.Login)
 			ents = append(ents, models.Entity{Type: models.EntUsername, Value: u.Login, Strong: true, Basis: "a GitHub account that publishes exactly this e-mail address"})
+		}
+		if len(refused) > 0 { // some search hits could not be confirmed: say so once instead of silently dropping them
+			if gap, ok := ghGap("GitHub account publishing this e-mail (not read)", strconv.Itoa(len(refused))+" of the "+strconv.Itoa(len(users.Items))+" search hits' profiles", refused[0]); ok {
+				emit(gap)
+			}
 		}
 		if len(logins) > 0 {
 			emit(models.Finding{Source: "GitHub account publishing this e-mail", Category: "email-account",
@@ -84,13 +129,16 @@ func githubByEmail(ctx context.Context, c *httpx.Client, email string, emit func
 		} `json:"items"`
 	}
 	resp, err := c.Do(ctx, httpx.Request{
-		URL:     "https://api.github.com/search/commits?per_page=30&q=" + url.QueryEscape("author-email:"+email),
+		URL:     ghBase + "/search/commits?per_page=30&q=" + url.QueryEscape("author-email:"+email),
 		Timeout: 20 * time.Second,
 		Headers: map[string]string{"Accept": "application/vnd.github+json"},
 	})
-	if err == nil && (resp.StatusCode == 403 || resp.StatusCode == 429) {
-		emit(models.Finding{Source: "GitHub commit search", Category: "email-account", Status: models.StatusError,
-			Details: map[string]string{"error": "GitHub rate-limited the unauthenticated commit search (HTTP " + strconv.Itoa(resp.StatusCode) + "): commits authored with this address were not checked; try again in a minute"}})
+	ccode := 0
+	if err == nil {
+		ccode = resp.StatusCode
+	}
+	if gap, ok := ghGap("GitHub commit search", "commits authored with this address", ccode); ok {
+		emit(gap)
 		return
 	}
 	if err != nil || resp.StatusCode != 200 || json.Unmarshal(resp.Body, &commits) != nil || len(commits.Items) == 0 {

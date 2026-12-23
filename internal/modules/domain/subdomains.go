@@ -41,19 +41,13 @@ type subSource struct {
 
 var subSources = []subSource{
 	{"crt.sh", func(ctx context.Context, c *httpx.Client, d string) []string {
-		resp, err := c.Do(ctx, httpx.Request{URL: "https://crt.sh/?q=%25." + d + "&output=json", Timeout: 40 * time.Second})
-		if err != nil || resp.StatusCode != 200 {
-			return nil
-		}
-		var rows []struct {
-			NameValue string `json:"name_value"`
-		}
-		if json.Unmarshal(resp.Body, &rows) != nil {
+		rows, err := crtRows(ctx, c, d) // shared with the Certificate Transparency history job: one request serves both
+		if err != nil {
 			return nil
 		}
 		var out []string
 		for _, r := range rows {
-			out = append(out, strings.Split(r.NameValue, "\n")...)
+			out = append(out, r.names()...)
 		}
 		return out
 	}},
