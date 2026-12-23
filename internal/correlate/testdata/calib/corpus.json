@@ -1,0 +1,6018 @@
+[
+ {
+  "name": "story-handle-noise",
+  "story": "one handle on six sites, six different people; page titles that only repeat the handle",
+  "accounts": [
+   {
+    "key": "github:telegram",
+    "platform": "GitHub",
+    "handle": "telegram",
+    "name": "telegram on GitHub",
+    "bio": "bio 0",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:telegram",
+    "platform": "Reddit",
+    "handle": "telegram",
+    "name": "telegram on Reddit",
+    "bio": "bio 1",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   },
+   {
+    "key": "mastodon:telegram",
+    "platform": "Mastodon",
+    "handle": "telegram",
+    "name": "telegram on Mastodon",
+    "bio": "bio 2",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e3"
+    ]
+   },
+   {
+    "key": "bluesky:telegram",
+    "platform": "Bluesky",
+    "handle": "telegram",
+    "name": "telegram on Bluesky",
+    "bio": "bio 3",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e4"
+    ]
+   },
+   {
+    "key": "deviantart:telegram",
+    "platform": "DeviantArt",
+    "handle": "telegram",
+    "name": "telegram on DeviantArt",
+    "bio": "bio 4",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e5"
+    ]
+   },
+   {
+    "key": "medium:telegram",
+    "platform": "Medium",
+    "handle": "telegram",
+    "name": "telegram on Medium",
+    "bio": "bio 5",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e6"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "story-common-name",
+  "story": "four unrelated people called Seif with different surnames",
+  "accounts": [
+   {
+    "key": "github:seif",
+    "platform": "GitHub",
+    "handle": "seif",
+    "name": "Seif Hassan",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:seif",
+    "platform": "Reddit",
+    "handle": "seif",
+    "name": "Seif Ahmed",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   },
+   {
+    "key": "mastodon:seif",
+    "platform": "Mastodon",
+    "handle": "seif",
+    "name": "Seif Khaled",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e3"
+    ]
+   },
+   {
+    "key": "bluesky:seif",
+    "platform": "Bluesky",
+    "handle": "seif",
+    "name": "Seif Nabil",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e4"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "story-owner-xref",
+  "story": "an owner who lists each account on the other",
+  "accounts": [
+   {
+    "key": "github:sudosoc2",
+    "platform": "GitHub",
+    "handle": "sudosoc2",
+    "name": "Seif S",
+    "claimed": [
+     {
+      "platform": "mastodon",
+      "handle": "sudosoc2",
+      "via": "bio",
+      "confirmed": true
+     }
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "mastodon:sudosoc2",
+    "platform": "Mastodon",
+    "handle": "sudosoc2",
+    "name": "Seif S",
+    "claimed": [
+     {
+      "platform": "github",
+      "handle": "sudosoc2",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "github:sudosoc2",
+    "mastodon:sudosoc2"
+   ]
+  ]
+ },
+ {
+  "name": "story-impersonator",
+  "story": "a copy of a profile on another platform: same name, picture, handle, bio and site link, nothing the owner set up",
+  "accounts": [
+   {
+    "key": "medium:layla_hassan_eg",
+    "platform": "Medium",
+    "handle": "layla_hassan_eg",
+    "name": "Layla Hassan",
+    "photo": "https://img.invalid/story-impersonator/1.jpg",
+    "links": [
+     {
+      "url": "https://layla-hassan.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:layla_hassan_eg",
+    "platform": "Twitch",
+    "handle": "layla_hassan_eg",
+    "name": "Layla Hassan",
+    "photo": "https://img.invalid/story-impersonator/2.jpg",
+    "links": [
+     {
+      "url": "https://layla-hassan.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/story-impersonator/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d8e765ef4a10f1b2"
+   },
+   {
+    "url": "https://img.invalid/story-impersonator/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d8e765ef4a10f1b3"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "story-coworkers",
+  "story": "two people who list the same employer site, different names",
+  "accounts": [
+   {
+    "key": "github:dev_mansour",
+    "platform": "GitHub",
+    "handle": "dev_mansour",
+    "name": "Karim Mansour",
+    "links": [
+     {
+      "url": "https://acme-corp.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:dev_saleh",
+    "platform": "Medium",
+    "handle": "dev_saleh",
+    "name": "Nadia Saleh",
+    "links": [
+     {
+      "url": "https://acme-corp.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "story-default-avatar",
+  "story": "five accounts with the same placeholder picture",
+  "accounts": [
+   {
+    "key": "github:user100",
+    "platform": "GitHub",
+    "handle": "user100",
+    "photo": "https://img.invalid/story-default-avatar/1.jpg",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:user107",
+    "platform": "Reddit",
+    "handle": "user107",
+    "photo": "https://img.invalid/story-default-avatar/1.jpg",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   },
+   {
+    "key": "mastodon:user114",
+    "platform": "Mastodon",
+    "handle": "user114",
+    "photo": "https://img.invalid/story-default-avatar/1.jpg",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e3"
+    ]
+   },
+   {
+    "key": "bluesky:user121",
+    "platform": "Bluesky",
+    "handle": "user121",
+    "photo": "https://img.invalid/story-default-avatar/1.jpg",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e4"
+    ]
+   },
+   {
+    "key": "deviantart:user128",
+    "platform": "DeviantArt",
+    "handle": "user128",
+    "photo": "https://img.invalid/story-default-avatar/1.jpg",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e5"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/story-default-avatar/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "005b368b0190470e"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-00",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "github:hzaki75",
+    "platform": "GitHub",
+    "handle": "hzaki75",
+    "name": "Hana Zaki",
+    "photo": "https://img.invalid/namesake-00/1.jpg",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:hzaki75",
+    "platform": "DeviantArt",
+    "handle": "hzaki75",
+    "name": "Mariam Habib",
+    "photo": "https://img.invalid/namesake-00/2.jpg",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-00/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "758561f5773ee9aa"
+   },
+   {
+    "url": "https://img.invalid/namesake-00/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "01253413423ffbd5"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-01",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "vimeo:sfouad68",
+    "platform": "Vimeo",
+    "handle": "sfouad68",
+    "name": "Salma Fouad",
+    "photo": "https://img.invalid/namesake-01/1.jpg",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:sfouad68",
+    "platform": "Lichess",
+    "handle": "sfouad68",
+    "name": "Hana Mansour",
+    "photo": "https://img.invalid/namesake-01/2.jpg",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-01/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0b757ab570a9856f"
+   },
+   {
+    "url": "https://img.invalid/namesake-01/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "70944b190a43e260"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-02",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "medium:laylamansour14",
+    "platform": "Medium",
+    "handle": "laylamansour14",
+    "name": "Layla Mansour",
+    "photo": "https://img.invalid/namesake-02/1.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:laylamansour14",
+    "platform": "Reddit",
+    "handle": "laylamansour14",
+    "name": "Hana Habib",
+    "photo": "https://img.invalid/namesake-02/2.jpg",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-02/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "182370e5197e8f2d"
+   },
+   {
+    "url": "https://img.invalid/namesake-02/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "bc3c9984f1e7dea4"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-03",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "medium:nadiamansour37",
+    "platform": "Medium",
+    "handle": "nadiamansour37",
+    "name": "Nadia Mansour",
+    "photo": "https://img.invalid/namesake-03/1.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:nadiamansour37",
+    "platform": "Twitch",
+    "handle": "nadiamansour37",
+    "name": "Adel Nasser",
+    "photo": "https://img.invalid/namesake-03/2.jpg",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-03/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "289b2b0ec9d6c90e"
+   },
+   {
+    "url": "https://img.invalid/namesake-03/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "da20ebcd723f3c70"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-04",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "tumblr:fadihabib76",
+    "platform": "Tumblr",
+    "handle": "fadihabib76",
+    "name": "Fadi Habib",
+    "photo": "https://img.invalid/namesake-04/1.jpg",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "pinterest:fadihabib76",
+    "platform": "Pinterest",
+    "handle": "fadihabib76",
+    "name": "Salma Farouk",
+    "photo": "https://img.invalid/namesake-04/2.jpg",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-04/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f6bf5db7142aecf7"
+   },
+   {
+    "url": "https://img.invalid/namesake-04/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0d3fbc53bb3b7b13"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-05",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "pinterest:sfouad33",
+    "platform": "Pinterest",
+    "handle": "sfouad33",
+    "name": "Salma Fouad",
+    "photo": "https://img.invalid/namesake-05/1.jpg",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:sfouad33",
+    "platform": "Keybase",
+    "handle": "sfouad33",
+    "name": "Adel Nasser",
+    "photo": "https://img.invalid/namesake-05/2.jpg",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-05/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "cecbdd3356173300"
+   },
+   {
+    "url": "https://img.invalid/namesake-05/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "a6df27921c09b84b"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-06",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "vimeo:tarekzaki70",
+    "platform": "Vimeo",
+    "handle": "tarekzaki70",
+    "name": "Tarek Zaki",
+    "photo": "https://img.invalid/namesake-06/1.jpg",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:tarekzaki70",
+    "platform": "Lichess",
+    "handle": "tarekzaki70",
+    "name": "Karim Nasser",
+    "photo": "https://img.invalid/namesake-06/2.jpg",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-06/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "3ff3ed8447f1f88d"
+   },
+   {
+    "url": "https://img.invalid/namesake-06/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "1ba20eacd4091e0d"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-07",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "deviantart:ysaleh26",
+    "platform": "DeviantArt",
+    "handle": "ysaleh26",
+    "name": "Youssef Saleh",
+    "photo": "https://img.invalid/namesake-07/1.jpg",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "vimeo:ysaleh26",
+    "platform": "Vimeo",
+    "handle": "ysaleh26",
+    "name": "Dina Ismail",
+    "photo": "https://img.invalid/namesake-07/2.jpg",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-07/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "7888f4ecb15f4826"
+   },
+   {
+    "url": "https://img.invalid/namesake-07/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d8d6985b9a416769"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-08",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "lichess:mariamfouad10",
+    "platform": "Lichess",
+    "handle": "mariamfouad10",
+    "name": "Mariam Fouad",
+    "photo": "https://img.invalid/namesake-08/1.jpg",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:mariamfouad10",
+    "platform": "Medium",
+    "handle": "mariamfouad10",
+    "name": "Dina Fouad",
+    "photo": "https://img.invalid/namesake-08/2.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-08/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "106aff24e1ee89bf"
+   },
+   {
+    "url": "https://img.invalid/namesake-08/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "2ecbf1f56515775a"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-09",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "medium:nhabib59",
+    "platform": "Medium",
+    "handle": "nhabib59",
+    "name": "Nadia Habib",
+    "photo": "https://img.invalid/namesake-09/1.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:nhabib59",
+    "platform": "Twitch",
+    "handle": "nhabib59",
+    "name": "Fadi Ismail",
+    "photo": "https://img.invalid/namesake-09/2.jpg",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-09/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "2cae17c7b7e803f2"
+   },
+   {
+    "url": "https://img.invalid/namesake-09/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "5f9872fa1a7eda1e"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-10",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "twitch:mkamal72",
+    "platform": "Twitch",
+    "handle": "mkamal72",
+    "name": "Mariam Kamal",
+    "photo": "https://img.invalid/namesake-10/1.jpg",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "github:mkamal72",
+    "platform": "GitHub",
+    "handle": "mkamal72",
+    "name": "Fadi Hassan",
+    "photo": "https://img.invalid/namesake-10/2.jpg",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-10/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "7be320c57027f650"
+   },
+   {
+    "url": "https://img.invalid/namesake-10/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "ead0af4cbbbaf0bd"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "namesake-11",
+  "story": "different people who chose the same handle",
+  "accounts": [
+   {
+    "key": "keybase:fadifarouk30",
+    "platform": "Keybase",
+    "handle": "fadifarouk30",
+    "name": "Fadi Farouk",
+    "photo": "https://img.invalid/namesake-11/1.jpg",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:fadifarouk30",
+    "platform": "DeviantArt",
+    "handle": "fadifarouk30",
+    "name": "Layla Hassan",
+    "photo": "https://img.invalid/namesake-11/2.jpg",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/namesake-11/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "7724b0d9b3da9253"
+   },
+   {
+    "url": "https://img.invalid/namesake-11/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "a1bf2c1416dc0048"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-00",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "github:obarakat55",
+    "platform": "GitHub",
+    "handle": "obarakat55",
+    "name": "Omar Barakat",
+    "bio": "Engineer. Writes about Barakat",
+    "photo": "https://img.invalid/impersonator-00/1.jpg",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:obarakat55",
+    "platform": "Medium",
+    "handle": "obarakat55",
+    "name": "Omar Barakat",
+    "bio": "Engineer. Writes about Farouk",
+    "photo": "https://img.invalid/impersonator-00/2.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-00/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f7e5b76fbd191276"
+   },
+   {
+    "url": "https://img.invalid/impersonator-00/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f7e5b76fbd191276"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-01",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "tumblr:fadinasser67",
+    "platform": "Tumblr",
+    "handle": "fadinasser67",
+    "name": "Fadi Nasser",
+    "bio": "Engineer. Writes about Nasser",
+    "photo": "https://img.invalid/impersonator-01/1.jpg",
+    "links": [
+     {
+      "url": "https://fadi-nasser.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:fadinasser67",
+    "platform": "Reddit",
+    "handle": "fadinasser67",
+    "name": "Fadi Nasser",
+    "bio": "Engineer. Writes about Barakat",
+    "photo": "https://img.invalid/impersonator-01/2.jpg",
+    "links": [
+     {
+      "url": "https://fadi-nasser.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-01/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "ff5580d1c538467a"
+   },
+   {
+    "url": "https://img.invalid/impersonator-01/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "ff5580d1c538467b"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-02",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "deviantart:dinasabry18",
+    "platform": "DeviantArt",
+    "handle": "dinasabry18",
+    "name": "Dina Sabry",
+    "bio": "Engineer. Writes about Kamal",
+    "photo": "https://img.invalid/impersonator-02/1.jpg",
+    "links": [
+     {
+      "url": "https://dina-sabry.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:dinasabry18",
+    "platform": "Reddit",
+    "handle": "dinasabry18",
+    "name": "Dina Sabry",
+    "bio": "Engineer. Writes about Fouad",
+    "photo": "https://img.invalid/impersonator-02/2.jpg",
+    "links": [
+     {
+      "url": "https://dina-sabry.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-02/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0523a6cd351dbbce"
+   },
+   {
+    "url": "https://img.invalid/impersonator-02/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0523a6cd351dbbef"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-03",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "github:fadifarouk75",
+    "platform": "GitHub",
+    "handle": "fadifarouk75",
+    "name": "Fadi Farouk",
+    "bio": "Engineer. Writes about Kamal",
+    "photo": "https://img.invalid/impersonator-03/1.jpg",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "mastodon:fadifarouk75",
+    "platform": "Mastodon",
+    "handle": "fadifarouk75",
+    "name": "Fadi Farouk",
+    "bio": "Engineer. Writes about Habib",
+    "photo": "https://img.invalid/impersonator-03/2.jpg",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-03/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d393da93566446ba"
+   },
+   {
+    "url": "https://img.invalid/impersonator-03/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d393da93566446ba"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-04",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "reddit:hhabib31",
+    "platform": "Reddit",
+    "handle": "hhabib31",
+    "name": "Hana Habib",
+    "bio": "Engineer. Writes about Mansour",
+    "photo": "https://img.invalid/impersonator-04/1.jpg",
+    "links": [
+     {
+      "url": "https://hana-habib.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:hhabib31",
+    "platform": "DeviantArt",
+    "handle": "hhabib31",
+    "name": "Hana Habib",
+    "bio": "Engineer. Writes about Barakat",
+    "photo": "https://img.invalid/impersonator-04/2.jpg",
+    "links": [
+     {
+      "url": "https://hana-habib.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-04/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "a29a65bd8ca1b37d"
+   },
+   {
+    "url": "https://img.invalid/impersonator-04/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "a29a65bd8ca1b37c"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-05",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "deviantart:hananasser11",
+    "platform": "DeviantArt",
+    "handle": "hananasser11",
+    "name": "Hana Nasser",
+    "bio": "Engineer. Writes about Farouk",
+    "photo": "https://img.invalid/impersonator-05/1.jpg",
+    "links": [
+     {
+      "url": "https://hana-nasser.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "pinterest:hananasser11",
+    "platform": "Pinterest",
+    "handle": "hananasser11",
+    "name": "Hana Nasser",
+    "bio": "Engineer. Writes about Zaki",
+    "photo": "https://img.invalid/impersonator-05/2.jpg",
+    "links": [
+     {
+      "url": "https://hana-nasser.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-05/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "8541dbefd4cf813f"
+   },
+   {
+    "url": "https://img.invalid/impersonator-05/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "8541dbefd4cf811e"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-06",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "lichess:youssefbarakat65",
+    "platform": "Lichess",
+    "handle": "youssefbarakat65",
+    "name": "Youssef Barakat",
+    "bio": "Engineer. Writes about Fouad",
+    "photo": "https://img.invalid/impersonator-06/1.jpg",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:youssefbarakat65",
+    "platform": "Medium",
+    "handle": "youssefbarakat65",
+    "name": "Youssef Barakat",
+    "bio": "Engineer. Writes about Barakat",
+    "photo": "https://img.invalid/impersonator-06/2.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-06/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "99306519b0ce728a"
+   },
+   {
+    "url": "https://img.invalid/impersonator-06/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "99306519b0ce728a"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-07",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "github:oismail86",
+    "platform": "GitHub",
+    "handle": "oismail86",
+    "name": "Omar Ismail",
+    "bio": "Engineer. Writes about Ismail",
+    "photo": "https://img.invalid/impersonator-07/1.jpg",
+    "links": [
+     {
+      "url": "https://omar-ismail.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:oismail86",
+    "platform": "Lichess",
+    "handle": "oismail86",
+    "name": "Omar Ismail",
+    "bio": "Engineer. Writes about Sabry",
+    "photo": "https://img.invalid/impersonator-07/2.jpg",
+    "links": [
+     {
+      "url": "https://omar-ismail.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-07/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "1ea8bbd446e2adef"
+   },
+   {
+    "url": "https://img.invalid/impersonator-07/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "1ea8bbd446e2adee"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-08",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "vimeo:nadiamansour65",
+    "platform": "Vimeo",
+    "handle": "nadiamansour65",
+    "name": "Nadia Mansour",
+    "bio": "Engineer. Writes about Kamal",
+    "photo": "https://img.invalid/impersonator-08/1.jpg",
+    "links": [
+     {
+      "url": "https://nadia-mansour.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "bluesky:nadiamansour65",
+    "platform": "Bluesky",
+    "handle": "nadiamansour65",
+    "name": "Nadia Mansour",
+    "bio": "Engineer. Writes about Fouad",
+    "photo": "https://img.invalid/impersonator-08/2.jpg",
+    "links": [
+     {
+      "url": "https://nadia-mansour.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-08/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "390abfdee8289415"
+   },
+   {
+    "url": "https://img.invalid/impersonator-08/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "390abfdee8289434"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-09",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "keybase:ahassan58",
+    "platform": "Keybase",
+    "handle": "ahassan58",
+    "name": "Adel Hassan",
+    "bio": "Engineer. Writes about Fouad",
+    "photo": "https://img.invalid/impersonator-09/1.jpg",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:ahassan58",
+    "platform": "Reddit",
+    "handle": "ahassan58",
+    "name": "Adel Hassan",
+    "bio": "Engineer. Writes about Barakat",
+    "photo": "https://img.invalid/impersonator-09/2.jpg",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-09/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0a1fc99da85b0338"
+   },
+   {
+    "url": "https://img.invalid/impersonator-09/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0a1fc99da85b0338"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-10",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "tumblr:tarekkamal52",
+    "platform": "Tumblr",
+    "handle": "tarekkamal52",
+    "name": "Tarek Kamal",
+    "bio": "Engineer. Writes about Saleh",
+    "photo": "https://img.invalid/impersonator-10/1.jpg",
+    "links": [
+     {
+      "url": "https://tarek-kamal.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:tarekkamal52",
+    "platform": "Twitch",
+    "handle": "tarekkamal52",
+    "name": "Tarek Kamal",
+    "bio": "Engineer. Writes about Farouk",
+    "photo": "https://img.invalid/impersonator-10/2.jpg",
+    "links": [
+     {
+      "url": "https://tarek-kamal.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-10/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f620a792e680876d"
+   },
+   {
+    "url": "https://img.invalid/impersonator-10/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f620a792e680876c"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "impersonator-11",
+  "story": "profile material copied to another platform",
+  "accounts": [
+   {
+    "key": "bluesky:ofarouk52",
+    "platform": "Bluesky",
+    "handle": "ofarouk52",
+    "name": "Omar Farouk",
+    "bio": "Engineer. Writes about Kamal",
+    "photo": "https://img.invalid/impersonator-11/1.jpg",
+    "links": [
+     {
+      "url": "https://omar-farouk.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:ofarouk52",
+    "platform": "Tumblr",
+    "handle": "ofarouk52",
+    "name": "Omar Farouk",
+    "bio": "Engineer. Writes about Hassan",
+    "photo": "https://img.invalid/impersonator-11/2.jpg",
+    "links": [
+     {
+      "url": "https://omar-farouk.example/",
+      "kind": "own-site"
+     }
+    ],
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/impersonator-11/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "c50d6264a17762ca"
+   },
+   {
+    "url": "https://img.invalid/impersonator-11/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "c50d6264a17762eb"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "owner-both-00",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "medium:laylazaki53",
+    "platform": "Medium",
+    "handle": "laylazaki53",
+    "name": "Layla Zaki",
+    "claimed": [
+     {
+      "platform": "lichess",
+      "handle": "Laylazaki53_",
+      "via": "bio",
+      "confirmed": true
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:laylazaki53_",
+    "platform": "Lichess",
+    "handle": "Laylazaki53_",
+    "name": "Layla",
+    "claimed": [
+     {
+      "platform": "medium",
+      "handle": "laylazaki53",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "medium:laylazaki53",
+    "lichess:laylazaki53_"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-01",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "bluesky:mnasser43",
+    "platform": "Bluesky",
+    "handle": "mnasser43",
+    "name": "Mariam Nasser",
+    "claimed": [
+     {
+      "platform": "lichess",
+      "handle": "mnasser43",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:mnasser43",
+    "platform": "Lichess",
+    "handle": "mnasser43",
+    "name": "Mariam Nasser",
+    "claimed": [
+     {
+      "platform": "bluesky",
+      "handle": "mnasser43",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "bluesky:mnasser43",
+    "lichess:mnasser43"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-02",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "keybase:salmasabry15",
+    "platform": "Keybase",
+    "handle": "salmasabry15",
+    "name": "Salma Sabry",
+    "claimed": [
+     {
+      "platform": "medium",
+      "handle": "Salmasabry15_",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:salmasabry15_",
+    "platform": "Medium",
+    "handle": "Salmasabry15_",
+    "name": "Salma Sabry",
+    "claimed": [
+     {
+      "platform": "keybase",
+      "handle": "salmasabry15",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "keybase:salmasabry15",
+    "medium:salmasabry15_"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-03",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "lichess:thassan34",
+    "platform": "Lichess",
+    "handle": "thassan34",
+    "name": "Tarek Hassan",
+    "claimed": [
+     {
+      "platform": "reddit",
+      "handle": "thassan34",
+      "via": "bio",
+      "confirmed": true
+     }
+    ],
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:thassan34",
+    "platform": "Reddit",
+    "handle": "thassan34",
+    "name": "Tarek Hassan",
+    "claimed": [
+     {
+      "platform": "lichess",
+      "handle": "thassan34",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "lichess:thassan34",
+    "reddit:thassan34"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-04",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "mastodon:fadisaleh33",
+    "platform": "Mastodon",
+    "handle": "fadisaleh33",
+    "name": "Fadi Saleh",
+    "claimed": [
+     {
+      "platform": "deviantart",
+      "handle": "Fadisaleh33_",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:fadisaleh33_",
+    "platform": "DeviantArt",
+    "handle": "Fadisaleh33_",
+    "name": "Fadi",
+    "claimed": [
+     {
+      "platform": "mastodon",
+      "handle": "fadisaleh33",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "mastodon:fadisaleh33",
+    "deviantart:fadisaleh33_"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-05",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "medium:karimzaki63",
+    "platform": "Medium",
+    "handle": "karimzaki63",
+    "name": "Karim Zaki",
+    "claimed": [
+     {
+      "platform": "lichess",
+      "handle": "karimzaki63",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:karimzaki63",
+    "platform": "Lichess",
+    "handle": "karimzaki63",
+    "name": "Karim Zaki",
+    "claimed": [
+     {
+      "platform": "medium",
+      "handle": "karimzaki63",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "medium:karimzaki63",
+    "lichess:karimzaki63"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-06",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "medium:fadihabib29",
+    "platform": "Medium",
+    "handle": "fadihabib29",
+    "name": "Fadi Habib",
+    "claimed": [
+     {
+      "platform": "vimeo",
+      "handle": "Fadihabib29_",
+      "via": "bio",
+      "confirmed": true
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "vimeo:fadihabib29_",
+    "platform": "Vimeo",
+    "handle": "Fadihabib29_",
+    "name": "Fadi Habib",
+    "claimed": [
+     {
+      "platform": "medium",
+      "handle": "fadihabib29",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "medium:fadihabib29",
+    "vimeo:fadihabib29_"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-07",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "lichess:fadizaki28",
+    "platform": "Lichess",
+    "handle": "fadizaki28",
+    "name": "Fadi Zaki",
+    "claimed": [
+     {
+      "platform": "keybase",
+      "handle": "fadizaki28",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:fadizaki28",
+    "platform": "Keybase",
+    "handle": "fadizaki28",
+    "name": "Fadi Zaki",
+    "claimed": [
+     {
+      "platform": "lichess",
+      "handle": "fadizaki28",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "lichess:fadizaki28",
+    "keybase:fadizaki28"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-08",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "tumblr:mfarouk64",
+    "platform": "Tumblr",
+    "handle": "mfarouk64",
+    "name": "Mariam Farouk",
+    "claimed": [
+     {
+      "platform": "twitch",
+      "handle": "Mfarouk64_",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:mfarouk64_",
+    "platform": "Twitch",
+    "handle": "Mfarouk64_",
+    "name": "Mariam",
+    "claimed": [
+     {
+      "platform": "tumblr",
+      "handle": "mfarouk64",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "tumblr:mfarouk64",
+    "twitch:mfarouk64_"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-09",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "vimeo:nadiaismail58",
+    "platform": "Vimeo",
+    "handle": "nadiaismail58",
+    "name": "Nadia Ismail",
+    "claimed": [
+     {
+      "platform": "twitch",
+      "handle": "nadiaismail58",
+      "via": "bio",
+      "confirmed": true
+     }
+    ],
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:nadiaismail58",
+    "platform": "Twitch",
+    "handle": "nadiaismail58",
+    "name": "Nadia Ismail",
+    "claimed": [
+     {
+      "platform": "vimeo",
+      "handle": "nadiaismail58",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "vimeo:nadiaismail58",
+    "twitch:nadiaismail58"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-10",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "bluesky:mariamzaki28",
+    "platform": "Bluesky",
+    "handle": "mariamzaki28",
+    "name": "Mariam Zaki",
+    "claimed": [
+     {
+      "platform": "tumblr",
+      "handle": "Mariamzaki28_",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:mariamzaki28_",
+    "platform": "Tumblr",
+    "handle": "Mariamzaki28_",
+    "name": "Mariam Zaki",
+    "claimed": [
+     {
+      "platform": "bluesky",
+      "handle": "mariamzaki28",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "bluesky:mariamzaki28",
+    "tumblr:mariamzaki28_"
+   ]
+  ]
+ },
+ {
+  "name": "owner-both-11",
+  "story": "each profile names the other",
+  "accounts": [
+   {
+    "key": "mastodon:nnasser42",
+    "platform": "Mastodon",
+    "handle": "nnasser42",
+    "name": "Nadia Nasser",
+    "claimed": [
+     {
+      "platform": "keybase",
+      "handle": "nnasser42",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:nnasser42",
+    "platform": "Keybase",
+    "handle": "nnasser42",
+    "name": "Nadia Nasser",
+    "claimed": [
+     {
+      "platform": "mastodon",
+      "handle": "nnasser42",
+      "via": "link"
+     }
+    ],
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "mastodon:nnasser42",
+    "keybase:nnasser42"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-00",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "tumblr:nbarakat72",
+    "platform": "Tumblr",
+    "handle": "nbarakat72",
+    "name": "Nadia Barakat",
+    "emails": [
+     "barakat@mail.invalid"
+    ],
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:dnasser12x",
+    "platform": "Keybase",
+    "handle": "dnasser12x",
+    "emails": [
+     "barakat@mail.invalid"
+    ],
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "tumblr:nbarakat72",
+    "keybase:dnasser12x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-01",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "github:hhabib88",
+    "platform": "GitHub",
+    "handle": "hhabib88",
+    "name": "Hana Habib",
+    "ids": {
+     "ssh key AbC1": "SHA256:AbC1"
+    },
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "pinterest:tarekkamal18x",
+    "platform": "Pinterest",
+    "handle": "tarekkamal18x",
+    "ids": {
+     "ssh key AbC1": "SHA256:AbC1"
+    },
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "github:hhabib88",
+    "pinterest:tarekkamal18x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-02",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "bluesky:hzaki74",
+    "platform": "Bluesky",
+    "handle": "hzaki74",
+    "name": "Hana Zaki",
+    "emails": [
+     "zaki@mail.invalid"
+    ],
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:ksabry70x",
+    "platform": "Reddit",
+    "handle": "ksabry70x",
+    "emails": [
+     "zaki@mail.invalid"
+    ],
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "bluesky:hzaki74",
+    "reddit:ksabry70x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-03",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "keybase:hnasser74",
+    "platform": "Keybase",
+    "handle": "hnasser74",
+    "name": "Hana Nasser",
+    "ids": {
+     "ssh key AbC3": "SHA256:AbC3"
+    },
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:kbarakat26x",
+    "platform": "Lichess",
+    "handle": "kbarakat26x",
+    "ids": {
+     "ssh key AbC3": "SHA256:AbC3"
+    },
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "keybase:hnasser74",
+    "lichess:kbarakat26x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-04",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "tumblr:karimfouad13",
+    "platform": "Tumblr",
+    "handle": "karimfouad13",
+    "name": "Karim Fouad",
+    "emails": [
+     "fouad@mail.invalid"
+    ],
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:sfouad65x",
+    "platform": "DeviantArt",
+    "handle": "sfouad65x",
+    "emails": [
+     "fouad@mail.invalid"
+    ],
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "tumblr:karimfouad13",
+    "deviantart:sfouad65x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-05",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "medium:fadisaleh14",
+    "platform": "Medium",
+    "handle": "fadisaleh14",
+    "name": "Fadi Saleh",
+    "ids": {
+     "ssh key AbC5": "SHA256:AbC5"
+    },
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "pinterest:adelsaleh88x",
+    "platform": "Pinterest",
+    "handle": "adelsaleh88x",
+    "ids": {
+     "ssh key AbC5": "SHA256:AbC5"
+    },
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "medium:fadisaleh14",
+    "pinterest:adelsaleh88x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-06",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "lichess:dinanasser22",
+    "platform": "Lichess",
+    "handle": "dinanasser22",
+    "name": "Dina Nasser",
+    "emails": [
+     "nasser@mail.invalid"
+    ],
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:ohabib69x",
+    "platform": "Keybase",
+    "handle": "ohabib69x",
+    "emails": [
+     "nasser@mail.invalid"
+    ],
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "lichess:dinanasser22",
+    "keybase:ohabib69x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-07",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "medium:fismail40",
+    "platform": "Medium",
+    "handle": "fismail40",
+    "name": "Fadi Ismail",
+    "ids": {
+     "ssh key AbC7": "SHA256:AbC7"
+    },
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:karimmansour68x",
+    "platform": "Keybase",
+    "handle": "karimmansour68x",
+    "ids": {
+     "ssh key AbC7": "SHA256:AbC7"
+    },
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "medium:fismail40",
+    "keybase:karimmansour68x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-08",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "github:laylanasser68",
+    "platform": "GitHub",
+    "handle": "laylanasser68",
+    "name": "Layla Nasser",
+    "emails": [
+     "nasser@mail.invalid"
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "bluesky:omarismail56x",
+    "platform": "Bluesky",
+    "handle": "omarismail56x",
+    "emails": [
+     "nasser@mail.invalid"
+    ],
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "github:laylanasser68",
+    "bluesky:omarismail56x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-09",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "medium:hananasser59",
+    "platform": "Medium",
+    "handle": "hananasser59",
+    "name": "Hana Nasser",
+    "ids": {
+     "ssh key AbC9": "SHA256:AbC9"
+    },
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "mastodon:nadiafarouk78x",
+    "platform": "Mastodon",
+    "handle": "nadiafarouk78x",
+    "ids": {
+     "ssh key AbC9": "SHA256:AbC9"
+    },
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "medium:hananasser59",
+    "mastodon:nadiafarouk78x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-10",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "pinterest:fadihabib22",
+    "platform": "Pinterest",
+    "handle": "fadihabib22",
+    "name": "Fadi Habib",
+    "emails": [
+     "habib@mail.invalid"
+    ],
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:nhassan20x",
+    "platform": "DeviantArt",
+    "handle": "nhassan20x",
+    "emails": [
+     "habib@mail.invalid"
+    ],
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "pinterest:fadihabib22",
+    "deviantart:nhassan20x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-identifier-11",
+  "story": "the same public e-mail or key on two accounts with different handles",
+  "accounts": [
+   {
+    "key": "reddit:karimzaki12",
+    "platform": "Reddit",
+    "handle": "karimzaki12",
+    "name": "Karim Zaki",
+    "ids": {
+     "ssh key AbC11": "SHA256:AbC11"
+    },
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:tarekkamal82x",
+    "platform": "Twitch",
+    "handle": "tarekkamal82x",
+    "ids": {
+     "ssh key AbC11": "SHA256:AbC11"
+    },
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "reddit:karimzaki12",
+    "twitch:tarekkamal82x"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-00",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "medium:okamal29",
+    "platform": "Medium",
+    "handle": "okamal29",
+    "name": "Omar Kamal",
+    "photo": "https://img.invalid/owner-oneway-00/1.jpg",
+    "claimed": [
+     {
+      "platform": "reddit",
+      "handle": "fbarakat35",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:fbarakat35",
+    "platform": "Reddit",
+    "handle": "fbarakat35",
+    "name": "Omar Kamal",
+    "photo": "https://img.invalid/owner-oneway-00/2.jpg",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-00/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d08a10101d290d08"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-00/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d08a10101d290d29"
+   }
+  ],
+  "truth": [
+   [
+    "medium:okamal29",
+    "reddit:fbarakat35"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-01",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "twitch:akamal72",
+    "platform": "Twitch",
+    "handle": "akamal72",
+    "name": "Adel Kamal",
+    "photo": "https://img.invalid/owner-oneway-01/1.jpg",
+    "claimed": [
+     {
+      "platform": "vimeo",
+      "handle": "mnasser29",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "vimeo:mnasser29",
+    "platform": "Vimeo",
+    "handle": "mnasser29",
+    "name": "Adel Kamal",
+    "photo": "https://img.invalid/owner-oneway-01/2.jpg",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-01/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "9de008e2a18e47bf"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-01/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "9de008e2a18e479e"
+   }
+  ],
+  "truth": [
+   [
+    "twitch:akamal72",
+    "vimeo:mnasser29"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-02",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "reddit:akamal68",
+    "platform": "Reddit",
+    "handle": "akamal68",
+    "name": "Adel Kamal",
+    "photo": "https://img.invalid/owner-oneway-02/1.jpg",
+    "claimed": [
+     {
+      "platform": "medium",
+      "handle": "youssefismail76",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:youssefismail76",
+    "platform": "Medium",
+    "handle": "youssefismail76",
+    "name": "Adel Kamal",
+    "photo": "https://img.invalid/owner-oneway-02/2.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-02/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "8b268a59bfdc4033"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-02/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "8b268a59bfdc4012"
+   }
+  ],
+  "truth": [
+   [
+    "reddit:akamal68",
+    "medium:youssefismail76"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-03",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "medium:omarmansour52",
+    "platform": "Medium",
+    "handle": "omarmansour52",
+    "name": "Omar Mansour",
+    "photo": "https://img.invalid/owner-oneway-03/1.jpg",
+    "claimed": [
+     {
+      "platform": "tumblr",
+      "handle": "adelmansour88",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:adelmansour88",
+    "platform": "Tumblr",
+    "handle": "adelmansour88",
+    "name": "Omar Mansour",
+    "photo": "https://img.invalid/owner-oneway-03/2.jpg",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-03/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "9eb6174ee0b0c32c"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-03/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "9eb6174ee0b0c30d"
+   }
+  ],
+  "truth": [
+   [
+    "medium:omarmansour52",
+    "tumblr:adelmansour88"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-04",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "github:hbarakat37",
+    "platform": "GitHub",
+    "handle": "hbarakat37",
+    "name": "Hana Barakat",
+    "photo": "https://img.invalid/owner-oneway-04/1.jpg",
+    "claimed": [
+     {
+      "platform": "mastodon",
+      "handle": "omansour49",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "mastodon:omansour49",
+    "platform": "Mastodon",
+    "handle": "omansour49",
+    "name": "Hana Barakat",
+    "photo": "https://img.invalid/owner-oneway-04/2.jpg",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-04/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "532746509048c22b"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-04/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "532746509048c20a"
+   }
+  ],
+  "truth": [
+   [
+    "github:hbarakat37",
+    "mastodon:omansour49"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-05",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "github:hfouad10",
+    "platform": "GitHub",
+    "handle": "hfouad10",
+    "name": "Hana Fouad",
+    "photo": "https://img.invalid/owner-oneway-05/1.jpg",
+    "claimed": [
+     {
+      "platform": "tumblr",
+      "handle": "khassan87",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:khassan87",
+    "platform": "Tumblr",
+    "handle": "khassan87",
+    "name": "Hana Fouad",
+    "photo": "https://img.invalid/owner-oneway-05/2.jpg",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-05/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0befb3f91cdfe4ff"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-05/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "0befb3f91cdfe4de"
+   }
+  ],
+  "truth": [
+   [
+    "github:hfouad10",
+    "tumblr:khassan87"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-06",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "medium:msaleh42",
+    "platform": "Medium",
+    "handle": "msaleh42",
+    "name": "Mariam Saleh",
+    "photo": "https://img.invalid/owner-oneway-06/1.jpg",
+    "claimed": [
+     {
+      "platform": "keybase",
+      "handle": "tarekhabib58",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:tarekhabib58",
+    "platform": "Keybase",
+    "handle": "tarekhabib58",
+    "name": "Mariam Saleh",
+    "photo": "https://img.invalid/owner-oneway-06/2.jpg",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-06/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "1f9a3be37322cb2f"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-06/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "1f9a3be37322cb0e"
+   }
+  ],
+  "truth": [
+   [
+    "medium:msaleh42",
+    "keybase:tarekhabib58"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-07",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "github:nsabry17",
+    "platform": "GitHub",
+    "handle": "nsabry17",
+    "name": "Nadia Sabry",
+    "photo": "https://img.invalid/owner-oneway-07/1.jpg",
+    "claimed": [
+     {
+      "platform": "keybase",
+      "handle": "mariamfarouk61",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:mariamfarouk61",
+    "platform": "Keybase",
+    "handle": "mariamfarouk61",
+    "name": "Nadia Sabry",
+    "photo": "https://img.invalid/owner-oneway-07/2.jpg",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-07/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "ffa8cceefdfb8e13"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-07/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "ffa8cceefdfb8e32"
+   }
+  ],
+  "truth": [
+   [
+    "github:nsabry17",
+    "keybase:mariamfarouk61"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-08",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "keybase:hanasabry78",
+    "platform": "Keybase",
+    "handle": "hanasabry78",
+    "name": "Hana Sabry",
+    "photo": "https://img.invalid/owner-oneway-08/1.jpg",
+    "claimed": [
+     {
+      "platform": "medium",
+      "handle": "mariamhabib14",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:mariamhabib14",
+    "platform": "Medium",
+    "handle": "mariamhabib14",
+    "name": "Hana Sabry",
+    "photo": "https://img.invalid/owner-oneway-08/2.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-08/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "3ce3fb22a35bd406"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-08/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "3ce3fb22a35bd427"
+   }
+  ],
+  "truth": [
+   [
+    "keybase:hanasabry78",
+    "medium:mariamhabib14"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-09",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "mastodon:dinaismail15",
+    "platform": "Mastodon",
+    "handle": "dinaismail15",
+    "name": "Dina Ismail",
+    "photo": "https://img.invalid/owner-oneway-09/1.jpg",
+    "claimed": [
+     {
+      "platform": "tumblr",
+      "handle": "oismail21",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:oismail21",
+    "platform": "Tumblr",
+    "handle": "oismail21",
+    "name": "Dina Ismail",
+    "photo": "https://img.invalid/owner-oneway-09/2.jpg",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-09/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "cc89ff51723c2280"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-09/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "cc89ff51723c22a1"
+   }
+  ],
+  "truth": [
+   [
+    "mastodon:dinaismail15",
+    "tumblr:oismail21"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-10",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "deviantart:laylazaki31",
+    "platform": "DeviantArt",
+    "handle": "laylazaki31",
+    "name": "Layla Zaki",
+    "photo": "https://img.invalid/owner-oneway-10/1.jpg",
+    "claimed": [
+     {
+      "platform": "reddit",
+      "handle": "salmasaleh52",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:salmasaleh52",
+    "platform": "Reddit",
+    "handle": "salmasaleh52",
+    "name": "Layla Zaki",
+    "photo": "https://img.invalid/owner-oneway-10/2.jpg",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-10/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "6a3e67afccb81b00"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-10/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "6a3e67afccb81b21"
+   }
+  ],
+  "truth": [
+   [
+    "deviantart:laylazaki31",
+    "reddit:salmasaleh52"
+   ]
+  ]
+ },
+ {
+  "name": "owner-oneway-11",
+  "story": "one profile names the other; the same picture",
+  "accounts": [
+   {
+    "key": "keybase:karimnasser75",
+    "platform": "Keybase",
+    "handle": "karimnasser75",
+    "name": "Karim Nasser",
+    "photo": "https://img.invalid/owner-oneway-11/1.jpg",
+    "claimed": [
+     {
+      "platform": "lichess",
+      "handle": "ffarouk36",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:ffarouk36",
+    "platform": "Lichess",
+    "handle": "ffarouk36",
+    "name": "Karim Nasser",
+    "photo": "https://img.invalid/owner-oneway-11/2.jpg",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/owner-oneway-11/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "269f86403b57788d"
+   },
+   {
+    "url": "https://img.invalid/owner-oneway-11/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "269f86403b5778ac"
+   }
+  ],
+  "truth": [
+   [
+    "keybase:karimnasser75",
+    "lichess:ffarouk36"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-00",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "vimeo:msaleh38",
+    "platform": "Vimeo",
+    "handle": "msaleh38",
+    "name": "Mariam Saleh",
+    "photo": "https://img.invalid/likeness-only-00/1.jpg",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:msaleh38",
+    "platform": "Lichess",
+    "handle": "msaleh38",
+    "name": "Mariam Saleh",
+    "photo": "https://img.invalid/likeness-only-00/2.jpg",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-00/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "e3592fe15f1e746d"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-00/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "e3592fe15f1e704c"
+   }
+  ],
+  "truth": [
+   [
+    "vimeo:msaleh38",
+    "lichess:msaleh38"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-01",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "github:abarakat51",
+    "platform": "GitHub",
+    "handle": "abarakat51",
+    "name": "Adel Barakat",
+    "photo": "https://img.invalid/likeness-only-01/1.jpg",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "mastodon:abarakat51",
+    "platform": "Mastodon",
+    "handle": "abarakat51",
+    "name": "Adel Barakat",
+    "photo": "https://img.invalid/likeness-only-01/2.jpg",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-01/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "32c610173e2fa43a"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-01/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "32c610173e2fa01b"
+   }
+  ],
+  "truth": [
+   [
+    "github:abarakat51",
+    "mastodon:abarakat51"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-02",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "pinterest:ahabib73",
+    "platform": "Pinterest",
+    "handle": "ahabib73",
+    "name": "Adel Habib",
+    "photo": "https://img.invalid/likeness-only-02/1.jpg",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "mastodon:ahabib73",
+    "platform": "Mastodon",
+    "handle": "ahabib73",
+    "name": "Adel Habib",
+    "photo": "https://img.invalid/likeness-only-02/2.jpg",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-02/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "b3c1fa1d8617a5c6"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-02/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "b3c1fa1d8617a1e7"
+   }
+  ],
+  "truth": [
+   [
+    "pinterest:ahabib73",
+    "mastodon:ahabib73"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-03",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "pinterest:dinasaleh42",
+    "platform": "Pinterest",
+    "handle": "dinasaleh42",
+    "name": "Dina Saleh",
+    "photo": "https://img.invalid/likeness-only-03/1.jpg",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:dinasaleh42",
+    "platform": "Keybase",
+    "handle": "dinasaleh42",
+    "name": "Dina Saleh",
+    "photo": "https://img.invalid/likeness-only-03/2.jpg",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-03/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "8275457694e9155e"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-03/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "8275457694e9117f"
+   }
+  ],
+  "truth": [
+   [
+    "pinterest:dinasaleh42",
+    "keybase:dinasaleh42"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-04",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "bluesky:abarakat38",
+    "platform": "Bluesky",
+    "handle": "abarakat38",
+    "name": "Adel Barakat",
+    "photo": "https://img.invalid/likeness-only-04/1.jpg",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:abarakat38",
+    "platform": "DeviantArt",
+    "handle": "abarakat38",
+    "name": "Adel Barakat",
+    "photo": "https://img.invalid/likeness-only-04/2.jpg",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-04/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "1fe9b5104429befb"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-04/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "1fe9b5104429bada"
+   }
+  ],
+  "truth": [
+   [
+    "bluesky:abarakat38",
+    "deviantart:abarakat38"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-05",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "medium:mariamhassan48",
+    "platform": "Medium",
+    "handle": "mariamhassan48",
+    "name": "Mariam Hassan",
+    "photo": "https://img.invalid/likeness-only-05/1.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:mariamhassan48",
+    "platform": "DeviantArt",
+    "handle": "mariamhassan48",
+    "name": "Mariam Hassan",
+    "photo": "https://img.invalid/likeness-only-05/2.jpg",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-05/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "71010aec4ca7f650"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-05/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "71010aec4ca7f271"
+   }
+  ],
+  "truth": [
+   [
+    "medium:mariamhassan48",
+    "deviantart:mariamhassan48"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-06",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "medium:nsabry19",
+    "platform": "Medium",
+    "handle": "nsabry19",
+    "name": "Nadia Sabry",
+    "photo": "https://img.invalid/likeness-only-06/1.jpg",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:nsabry19",
+    "platform": "Reddit",
+    "handle": "nsabry19",
+    "name": "Nadia Sabry",
+    "photo": "https://img.invalid/likeness-only-06/2.jpg",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-06/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "08fdb45390019441"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-06/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "08fdb45390019060"
+   }
+  ],
+  "truth": [
+   [
+    "medium:nsabry19",
+    "reddit:nsabry19"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-07",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "bluesky:adelkamal88",
+    "platform": "Bluesky",
+    "handle": "adelkamal88",
+    "name": "Adel Kamal",
+    "photo": "https://img.invalid/likeness-only-07/1.jpg",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:adelkamal88",
+    "platform": "Lichess",
+    "handle": "adelkamal88",
+    "name": "Adel Kamal",
+    "photo": "https://img.invalid/likeness-only-07/2.jpg",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-07/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f16cdbeb88feb5ea"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-07/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f16cdbeb88feb1cb"
+   }
+  ],
+  "truth": [
+   [
+    "bluesky:adelkamal88",
+    "lichess:adelkamal88"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-08",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "tumblr:salmafarouk15",
+    "platform": "Tumblr",
+    "handle": "salmafarouk15",
+    "name": "Salma Farouk",
+    "photo": "https://img.invalid/likeness-only-08/1.jpg",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "mastodon:salmafarouk15",
+    "platform": "Mastodon",
+    "handle": "salmafarouk15",
+    "name": "Salma Farouk",
+    "photo": "https://img.invalid/likeness-only-08/2.jpg",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-08/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d07cf9168d99dfa3"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-08/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "d07cf9168d99db82"
+   }
+  ],
+  "truth": [
+   [
+    "tumblr:salmafarouk15",
+    "mastodon:salmafarouk15"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-09",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "pinterest:hanasaleh27",
+    "platform": "Pinterest",
+    "handle": "hanasaleh27",
+    "name": "Hana Saleh",
+    "photo": "https://img.invalid/likeness-only-09/1.jpg",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:hanasaleh27",
+    "platform": "Twitch",
+    "handle": "hanasaleh27",
+    "name": "Hana Saleh",
+    "photo": "https://img.invalid/likeness-only-09/2.jpg",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-09/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f65a6620d75e3d64"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-09/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "f65a6620d75e3945"
+   }
+  ],
+  "truth": [
+   [
+    "pinterest:hanasaleh27",
+    "twitch:hanasaleh27"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-10",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "github:hfarouk56",
+    "platform": "GitHub",
+    "handle": "hfarouk56",
+    "name": "Hana Farouk",
+    "photo": "https://img.invalid/likeness-only-10/1.jpg",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:hfarouk56",
+    "platform": "Tumblr",
+    "handle": "hfarouk56",
+    "name": "Hana Farouk",
+    "photo": "https://img.invalid/likeness-only-10/2.jpg",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-10/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "94d9d0907c5313d1"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-10/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "94d9d0907c5317f0"
+   }
+  ],
+  "truth": [
+   [
+    "github:hfarouk56",
+    "tumblr:hfarouk56"
+   ]
+  ]
+ },
+ {
+  "name": "likeness-only-11",
+  "story": "same handle, name and picture, nothing stated",
+  "accounts": [
+   {
+    "key": "twitch:mariamhassan59",
+    "platform": "Twitch",
+    "handle": "mariamhassan59",
+    "name": "Mariam Hassan",
+    "photo": "https://img.invalid/likeness-only-11/1.jpg",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "pinterest:mariamhassan59",
+    "platform": "Pinterest",
+    "handle": "mariamhassan59",
+    "name": "Mariam Hassan",
+    "photo": "https://img.invalid/likeness-only-11/2.jpg",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "photos": [
+   {
+    "url": "https://img.invalid/likeness-only-11/1.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "9fefce720d2c20d2"
+   },
+   {
+    "url": "https://img.invalid/likeness-only-11/2.jpg",
+    "sources": null,
+    "bytes": 0,
+    "width": 0,
+    "height": 0,
+    "sha256": "",
+    "dhash": "9fefce720d2c24f3"
+   }
+  ],
+  "truth": [
+   [
+    "twitch:mariamhassan59",
+    "pinterest:mariamhassan59"
+   ]
+  ]
+ },
+ {
+  "name": "repost-bot-00",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "tumblr:osaleh74",
+    "platform": "Tumblr",
+    "handle": "osaleh74",
+    "name": "Omar Saleh",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "keybase:osaleh74_news",
+    "platform": "Keybase",
+    "handle": "osaleh74_news",
+    "name": "Omar Saleh Bot",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "tumblr:osaleh74",
+     "account b": "keybase:osaleh74_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-01",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "reddit:hnasser83",
+    "platform": "Reddit",
+    "handle": "hnasser83",
+    "name": "Hana Nasser",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:hnasser83_news",
+    "platform": "Tumblr",
+    "handle": "hnasser83_news",
+    "name": "Hana Nasser Bot",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "reddit:hnasser83",
+     "account b": "tumblr:hnasser83_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-02",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "lichess:tarekfarouk64",
+    "platform": "Lichess",
+    "handle": "tarekfarouk64",
+    "name": "Tarek Farouk",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:tarekfarouk64_news",
+    "platform": "Medium",
+    "handle": "tarekfarouk64_news",
+    "name": "Tarek Farouk Bot",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "lichess:tarekfarouk64",
+     "account b": "medium:tarekfarouk64_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-03",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "mastodon:hanahabib53",
+    "platform": "Mastodon",
+    "handle": "hanahabib53",
+    "name": "Hana Habib",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "pinterest:hanahabib53_news",
+    "platform": "Pinterest",
+    "handle": "hanahabib53_news",
+    "name": "Hana Habib Bot",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "mastodon:hanahabib53",
+     "account b": "pinterest:hanahabib53_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-04",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "bluesky:dismail65",
+    "platform": "Bluesky",
+    "handle": "dismail65",
+    "name": "Dina Ismail",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:dismail65_news",
+    "platform": "Lichess",
+    "handle": "dismail65_news",
+    "name": "Dina Ismail Bot",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "bluesky:dismail65",
+     "account b": "lichess:dismail65_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-05",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "reddit:hanahassan53",
+    "platform": "Reddit",
+    "handle": "hanahassan53",
+    "name": "Hana Hassan",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "pinterest:hanahassan53_news",
+    "platform": "Pinterest",
+    "handle": "hanahassan53_news",
+    "name": "Hana Hassan Bot",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "reddit:hanahassan53",
+     "account b": "pinterest:hanahassan53_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-06",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "vimeo:adelsaleh88",
+    "platform": "Vimeo",
+    "handle": "adelsaleh88",
+    "name": "Adel Saleh",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:adelsaleh88_news",
+    "platform": "Lichess",
+    "handle": "adelsaleh88_news",
+    "name": "Adel Saleh Bot",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "vimeo:adelsaleh88",
+     "account b": "lichess:adelsaleh88_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-07",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "pinterest:fzaki33",
+    "platform": "Pinterest",
+    "handle": "fzaki33",
+    "name": "Fadi Zaki",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "bluesky:fzaki33_news",
+    "platform": "Bluesky",
+    "handle": "fzaki33_news",
+    "name": "Fadi Zaki Bot",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "pinterest:fzaki33",
+     "account b": "bluesky:fzaki33_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-08",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "lichess:karimhabib69",
+    "platform": "Lichess",
+    "handle": "karimhabib69",
+    "name": "Karim Habib",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:karimhabib69_news",
+    "platform": "Twitch",
+    "handle": "karimhabib69_news",
+    "name": "Karim Habib Bot",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "lichess:karimhabib69",
+     "account b": "twitch:karimhabib69_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-09",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "medium:anasser58",
+    "platform": "Medium",
+    "handle": "anasser58",
+    "name": "Adel Nasser",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:anasser58_news",
+    "platform": "Twitch",
+    "handle": "anasser58_news",
+    "name": "Adel Nasser Bot",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "medium:anasser58",
+     "account b": "twitch:anasser58_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-10",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "bluesky:mbarakat16",
+    "platform": "Bluesky",
+    "handle": "mbarakat16",
+    "name": "Mariam Barakat",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:mbarakat16_news",
+    "platform": "Medium",
+    "handle": "mbarakat16_news",
+    "name": "Mariam Barakat Bot",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "bluesky:mbarakat16",
+     "account b": "medium:mbarakat16_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "repost-bot-11",
+  "story": "an account that reposts another account's posts",
+  "accounts": [
+   {
+    "key": "deviantart:ahassan11",
+    "platform": "DeviantArt",
+    "handle": "ahassan11",
+    "name": "Adel Hassan",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:ahassan11_news",
+    "platform": "Medium",
+    "handle": "ahassan11_news",
+    "name": "Adel Hassan Bot",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "deviantart:ahassan11",
+     "account b": "medium:ahassan11_news",
+     "same link": "2",
+     "same text": "3"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "crosspost-owner-00",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "tumblr:laylazaki28",
+    "platform": "Tumblr",
+    "handle": "laylazaki28",
+    "name": "Layla Zaki",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "github:laylazaki28",
+    "platform": "GitHub",
+    "handle": "laylazaki28",
+    "name": "Layla Zaki",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "tumblr:laylazaki28",
+     "account b": "github:laylazaki28",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "tumblr:laylazaki28",
+    "github:laylazaki28"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-01",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "mastodon:tarekfouad37",
+    "platform": "Mastodon",
+    "handle": "tarekfouad37",
+    "name": "Tarek Fouad",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:tarekfouad37",
+    "platform": "Reddit",
+    "handle": "tarekfouad37",
+    "name": "Tarek Fouad",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "mastodon:tarekfouad37",
+     "account b": "reddit:tarekfouad37",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "mastodon:tarekfouad37",
+    "reddit:tarekfouad37"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-02",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "pinterest:nadianasser22",
+    "platform": "Pinterest",
+    "handle": "nadianasser22",
+    "name": "Nadia Nasser",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "vimeo:nadianasser22",
+    "platform": "Vimeo",
+    "handle": "nadianasser22",
+    "name": "Nadia Nasser",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "pinterest:nadianasser22",
+     "account b": "vimeo:nadianasser22",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "pinterest:nadianasser22",
+    "vimeo:nadianasser22"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-03",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "bluesky:youssefsaleh59",
+    "platform": "Bluesky",
+    "handle": "youssefsaleh59",
+    "name": "Youssef Saleh",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:youssefsaleh59",
+    "platform": "Tumblr",
+    "handle": "youssefsaleh59",
+    "name": "Youssef Saleh",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "bluesky:youssefsaleh59",
+     "account b": "tumblr:youssefsaleh59",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "bluesky:youssefsaleh59",
+    "tumblr:youssefsaleh59"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-04",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "keybase:laylaismail20",
+    "platform": "Keybase",
+    "handle": "laylaismail20",
+    "name": "Layla Ismail",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:laylaismail20",
+    "platform": "DeviantArt",
+    "handle": "laylaismail20",
+    "name": "Layla Ismail",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "keybase:laylaismail20",
+     "account b": "deviantart:laylaismail20",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "keybase:laylaismail20",
+    "deviantart:laylaismail20"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-05",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "deviantart:dinasaleh19",
+    "platform": "DeviantArt",
+    "handle": "dinasaleh19",
+    "name": "Dina Saleh",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:dinasaleh19",
+    "platform": "Tumblr",
+    "handle": "dinasaleh19",
+    "name": "Dina Saleh",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "deviantart:dinasaleh19",
+     "account b": "tumblr:dinasaleh19",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "deviantart:dinasaleh19",
+    "tumblr:dinasaleh19"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-06",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "tumblr:dinamansour55",
+    "platform": "Tumblr",
+    "handle": "dinamansour55",
+    "name": "Dina Mansour",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:dinamansour55",
+    "platform": "Reddit",
+    "handle": "dinamansour55",
+    "name": "Dina Mansour",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "tumblr:dinamansour55",
+     "account b": "reddit:dinamansour55",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "tumblr:dinamansour55",
+    "reddit:dinamansour55"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-07",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "vimeo:adelmansour59",
+    "platform": "Vimeo",
+    "handle": "adelmansour59",
+    "name": "Adel Mansour",
+    "sources": [
+     "Vimeo profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:adelmansour59",
+    "platform": "Twitch",
+    "handle": "adelmansour59",
+    "name": "Adel Mansour",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "vimeo:adelmansour59",
+     "account b": "twitch:adelmansour59",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "vimeo:adelmansour59",
+    "twitch:adelmansour59"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-08",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "keybase:salmafouad59",
+    "platform": "Keybase",
+    "handle": "salmafouad59",
+    "name": "Salma Fouad",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:salmafouad59",
+    "platform": "DeviantArt",
+    "handle": "salmafouad59",
+    "name": "Salma Fouad",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "keybase:salmafouad59",
+     "account b": "deviantart:salmafouad59",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "keybase:salmafouad59",
+    "deviantart:salmafouad59"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-09",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "mastodon:yhabib75",
+    "platform": "Mastodon",
+    "handle": "yhabib75",
+    "name": "Youssef Habib",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:yhabib75",
+    "platform": "DeviantArt",
+    "handle": "yhabib75",
+    "name": "Youssef Habib",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "mastodon:yhabib75",
+     "account b": "deviantart:yhabib75",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "mastodon:yhabib75",
+    "deviantart:yhabib75"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-10",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "lichess:fnasser24",
+    "platform": "Lichess",
+    "handle": "fnasser24",
+    "name": "Fadi Nasser",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:fnasser24",
+    "platform": "Medium",
+    "handle": "fnasser24",
+    "name": "Fadi Nasser",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "lichess:fnasser24",
+     "account b": "medium:fnasser24",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "lichess:fnasser24",
+    "medium:fnasser24"
+   ]
+  ]
+ },
+ {
+  "name": "crosspost-owner-11",
+  "story": "one person posting the same things on two platforms with one handle",
+  "accounts": [
+   {
+    "key": "bluesky:szaki21",
+    "platform": "Bluesky",
+    "handle": "szaki21",
+    "name": "Salma Zaki",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "tumblr:szaki21",
+    "platform": "Tumblr",
+    "handle": "szaki21",
+    "name": "Salma Zaki",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "findings": [
+   {
+    "module": "postscross",
+    "source": "cross-posting",
+    "category": "cross-posting",
+    "status": "found",
+    "confidence": 0,
+    "details": {
+     "account a": "bluesky:szaki21",
+     "account b": "tumblr:szaki21",
+     "same link": "1",
+     "same text": "4"
+    },
+    "timestamp": "0001-01-01T00:00:00Z"
+   }
+  ],
+  "truth": [
+   [
+    "bluesky:szaki21",
+    "tumblr:szaki21"
+   ]
+  ]
+ },
+ {
+  "name": "strangers-00",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "reddit:omarhassan32",
+    "platform": "Reddit",
+    "handle": "omarhassan32",
+    "name": "Omar Hassan",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "deviantart:omarhassan32_official",
+    "platform": "DeviantArt",
+    "handle": "omarhassan32_official",
+    "name": "Fadi Hassan",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-01",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "reddit:mariamsabry59",
+    "platform": "Reddit",
+    "handle": "mariamsabry59",
+    "name": "Mariam Sabry",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:mariamsabry59_official",
+    "platform": "Twitch",
+    "handle": "mariamsabry59_official",
+    "name": "Karim Zaki",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-02",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "medium:szaki36",
+    "platform": "Medium",
+    "handle": "szaki36",
+    "name": "Salma Zaki",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:szaki36_official",
+    "platform": "Lichess",
+    "handle": "szaki36_official",
+    "name": "Youssef Mansour",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-03",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "keybase:tarekhassan27",
+    "platform": "Keybase",
+    "handle": "tarekhassan27",
+    "name": "Tarek Hassan",
+    "sources": [
+     "Keybase profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:tarekhassan27_official",
+    "platform": "Medium",
+    "handle": "tarekhassan27_official",
+    "name": "Omar Habib",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-04",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "twitch:ahabib76",
+    "platform": "Twitch",
+    "handle": "ahabib76",
+    "name": "Adel Habib",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "bluesky:ahabib76_official",
+    "platform": "Bluesky",
+    "handle": "ahabib76_official",
+    "name": "Layla Barakat",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-05",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "twitch:mhassan31",
+    "platform": "Twitch",
+    "handle": "mhassan31",
+    "name": "Mariam Hassan",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:mhassan31_official",
+    "platform": "Reddit",
+    "handle": "mhassan31_official",
+    "name": "Mariam Ismail",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-06",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "twitch:youssefhassan67",
+    "platform": "Twitch",
+    "handle": "youssefhassan67",
+    "name": "Youssef Hassan",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:youssefhassan67_official",
+    "platform": "Reddit",
+    "handle": "youssefhassan67_official",
+    "name": "Omar Habib",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-07",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "pinterest:osabry58",
+    "platform": "Pinterest",
+    "handle": "osabry58",
+    "name": "Omar Sabry",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "lichess:osabry58_official",
+    "platform": "Lichess",
+    "handle": "osabry58_official",
+    "name": "Fadi Ismail",
+    "sources": [
+     "Lichess profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-08",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "pinterest:sbarakat26",
+    "platform": "Pinterest",
+    "handle": "sbarakat26",
+    "name": "Salma Barakat",
+    "sources": [
+     "Pinterest profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "medium:sbarakat26_official",
+    "platform": "Medium",
+    "handle": "sbarakat26_official",
+    "name": "Nadia Farouk",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-09",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "mastodon:hananasser45",
+    "platform": "Mastodon",
+    "handle": "hananasser45",
+    "name": "Hana Nasser",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "github:hananasser45_official",
+    "platform": "GitHub",
+    "handle": "hananasser45_official",
+    "name": "Adel Nasser",
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-10",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "tumblr:dinanasser60",
+    "platform": "Tumblr",
+    "handle": "dinanasser60",
+    "name": "Dina Nasser",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "twitch:dinanasser60_official",
+    "platform": "Twitch",
+    "handle": "dinanasser60_official",
+    "name": "Fadi Zaki",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "strangers-11",
+  "story": "different people with similar handles",
+  "accounts": [
+   {
+    "key": "medium:hanakamal13",
+    "platform": "Medium",
+    "handle": "hanakamal13",
+    "name": "Hana Kamal",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "bluesky:hanakamal13_official",
+    "platform": "Bluesky",
+    "handle": "hanakamal13_official",
+    "name": "Hana Mansour",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   }
+  ],
+  "truth": null
+ },
+ {
+  "name": "story-namesake-storm",
+  "story": "eight accounts carrying the name Mohamed Ahmed, only two of them one person (the owner names one account on the other)",
+  "accounts": [
+   {
+    "key": "github:mo_git_40",
+    "platform": "GitHub",
+    "handle": "mo_git_40",
+    "name": "Mohamed Ahmed",
+    "claimed": [
+     {
+      "platform": "reddit",
+      "handle": "mo_red_43",
+      "via": "bio"
+     }
+    ],
+    "sources": [
+     "GitHub profile card"
+    ],
+    "evidence": [
+     "e1"
+    ]
+   },
+   {
+    "key": "reddit:mo_red_43",
+    "platform": "Reddit",
+    "handle": "mo_red_43",
+    "name": "Mohamed Ahmed",
+    "sources": [
+     "Reddit profile card"
+    ],
+    "evidence": [
+     "e2"
+    ]
+   },
+   {
+    "key": "mastodon:mo_mas_46",
+    "platform": "Mastodon",
+    "handle": "mo_mas_46",
+    "name": "Mohamed Ahmed",
+    "sources": [
+     "Mastodon profile card"
+    ],
+    "evidence": [
+     "e3"
+    ]
+   },
+   {
+    "key": "bluesky:mo_blu_49",
+    "platform": "Bluesky",
+    "handle": "mo_blu_49",
+    "name": "Mohamed Ahmed",
+    "sources": [
+     "Bluesky profile card"
+    ],
+    "evidence": [
+     "e4"
+    ]
+   },
+   {
+    "key": "deviantart:mo_dev_52",
+    "platform": "DeviantArt",
+    "handle": "mo_dev_52",
+    "name": "Mohamed Ahmed",
+    "sources": [
+     "DeviantArt profile card"
+    ],
+    "evidence": [
+     "e5"
+    ]
+   },
+   {
+    "key": "medium:mo_med_55",
+    "platform": "Medium",
+    "handle": "mo_med_55",
+    "name": "Mohamed Ahmed",
+    "sources": [
+     "Medium profile card"
+    ],
+    "evidence": [
+     "e6"
+    ]
+   },
+   {
+    "key": "twitch:mo_twi_58",
+    "platform": "Twitch",
+    "handle": "mo_twi_58",
+    "name": "Mohamed Ahmed",
+    "sources": [
+     "Twitch profile card"
+    ],
+    "evidence": [
+     "e7"
+    ]
+   },
+   {
+    "key": "tumblr:mo_tum_61",
+    "platform": "Tumblr",
+    "handle": "mo_tum_61",
+    "name": "Mohamed Ahmed",
+    "sources": [
+     "Tumblr profile card"
+    ],
+    "evidence": [
+     "e8"
+    ]
+   }
+  ],
+  "truth": [
+   [
+    "github:mo_git_40",
+    "reddit:mo_red_43"
+   ]
+  ]
+ }
+]

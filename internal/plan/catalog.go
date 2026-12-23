@@ -27,7 +27,7 @@ var catalog = map[string]Entry{
 	"footprint":   {Group: "Identity", Label: "E-mail and phone footprint"},
 	"keys":        {Group: "Identity", Label: "Published OpenPGP keys"},
 	"keyed":       {Group: "Domains & infrastructure", Label: "Keyed services (Shodan, Censys, VirusTotal, Hunter, HIBP…)", Key: "needs key", Offers: "each service runs only when you save its key in Settings and switch it on"},
-	"idproofs":    {Group: "Identity", Label: "Identity statements of a domain (WebFinger, NIP-05)"},
+	"idproofs":    {Group: "Identity", Label: "Identity statements of a domain (WebFinger, NIP-05, Bluesky handle)"},
 	"iddecode":    {Group: "Identity", Label: "Dates inside IDs and links"},
 	"crypto":      {Group: "Identity", Label: "Wallet activity"},
 	"ens":         {Group: "Identity", Label: "ENS names and Farcaster"},

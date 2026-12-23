@@ -31,6 +31,17 @@ jobs:
           sudo apt-get install -y shellcheck >/dev/null && shellcheck -S warning install.sh update.sh uninstall.sh scripts/*.sh || true
           bash scripts/test-delivery.sh
 
+  reproducible:
+    # The same commit must give the same bytes: no build date, -trimpath, no VCS stamp, no build id. Two builds are compared.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build twice and compare
+        run: bash scripts/repro-check.sh
+
   docker:
     runs-on: ubuntu-latest
     steps:

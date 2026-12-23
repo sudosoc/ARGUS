@@ -151,13 +151,17 @@ type Report struct {
 	Relations    []Relation        `json:"relations,omitempty"`    // who mentions, replies to, forwards or links to whom
 	Evidence     []Evidence        `json:"evidence,omitempty"`     // every page fetched: when, status, access result, hash
 	PostSources  []PostSource      `json:"post_sources,omitempty"`
-	Dossiers     []Dossier         `json:"dossiers,omitempty"`   // one merged, sourced fact list per resolved person (a view, no new information)
-	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"` // the analyst's own working claims, each with evidence for and against
-	Offers       []Offer           `json:"offers,omitempty"`     // leads found but not followed, each with a reason and the collector that would follow it
-	Wrapped      *WrappedSummary   `json:"wrapped,omitempty"`    // how many username hits reported by outside tools ARGUS checked itself
-	Inferences   []Inference       `json:"inferences,omitempty"` // conclusions drawn from the evidence, each with its evidence ids and confidence
-	Discovery    *Discovery        `json:"discovery,omitempty"`  // the log of the automatic discovery rounds: what was followed, held back, and why the run stopped
-	Phases       []Phase           `json:"phases,omitempty"`     // when each stage of the run started and ended (the run timeline)
+	Dossiers     []Dossier         `json:"dossiers,omitempty"`      // one merged, sourced fact list per resolved person (a view, no new information)
+	Decisions    []Decision        `json:"decisions,omitempty"`     // the analyst's own verdicts on open questions (confirm, reject, keep apart); never used for scoring
+	Hypotheses   []Hypothesis      `json:"hypotheses,omitempty"`    // the analyst's own working claims, each with evidence for and against
+	Offers       []Offer           `json:"offers,omitempty"`        // leads found but not followed, each with a reason and the collector that would follow it
+	Wrapped      *WrappedSummary   `json:"wrapped,omitempty"`       // how many username hits reported by outside tools ARGUS checked itself
+	Inferences   []Inference       `json:"inferences,omitempty"`    // conclusions drawn from the evidence, each with its evidence ids and confidence
+	Discovery    *Discovery        `json:"discovery,omitempty"`     // the log of the automatic discovery rounds: what was followed, held back, and why the run stopped
+	HostThrottle []HostThrottle    `json:"host_throttle,omitempty"` // hosts that asked to be slowed down, and how the spacing answered (see hostthrottle.go)
+	Phases       []Phase           `json:"phases,omitempty"`        // when each stage of the run started and ended (the run timeline)
+	Analysis     *Analysis         `json:"analysis,omitempty"`      // near-miss ledger, contradictions and case health (set by insights.Build)
+	InfraLinks   []InfraLink       `json:"infra_links,omitempty"`   // relations between domains and other assets with the shared value, a grade and a caveat (see infra.go)
 }
 
 // Discovery is the complete record of the automatic following of leads. Every decision is a step with its reason, so the way from

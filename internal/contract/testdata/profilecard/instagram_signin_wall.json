@@ -1,0 +1,16 @@
+{
+  "kind": "synthetic",
+  "recorded": "hand-written: the sign-in page a visitor gets",
+  "source": "fictional",
+  "responses": [
+    {
+      "host": "www.instagram.com",
+      "path": "/lhassan/",
+      "status": 200,
+      "headers": {
+        "Content-Type": "text/html"
+      },
+      "body": "<html><head><title>Login • Instagram</title></head><body></body></html>"
+    }
+  ]
+}

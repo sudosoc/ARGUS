@@ -3,7 +3,7 @@
 
 // Package idproofs reads the identity statements a domain publishes on purpose about an address on it: WebFinger
 // (the fediverse and OpenID discovery document: the profile and account pages the domain's owner linked to the address)
-// and Nostr NIP-05 (the public key the address is bound to). Both are plain public files at well-known paths of the
+// Nostr NIP-05 (the public key the address is bound to) and the AT protocol handle proof (_atproto TXT / atproto-did, checked against the network's profile). Both are plain public files at well-known paths of the
 // address's own domain; nothing is signed in to and nothing is sent anywhere else. Free mail providers are skipped:
 // they do not publish such files for their users.
 package idproofs
@@ -34,7 +34,7 @@ func New() *Scanner { return &Scanner{} }
 
 func (s *Scanner) Name() string { return "idproofs" }
 func (s *Scanner) Description() string {
-	return "identity statements published by the domain of an address: WebFinger profile links and the Nostr NIP-05 public key"
+	return "identity statements published by the domain of an address: WebFinger profile links, the Nostr NIP-05 public key and Bluesky (AT protocol) handle proofs"
 }
 
 // addresses lists the user@domain forms in the target worth asking about: the e-mail and a typed name@server handle, on a domain of their own.
@@ -54,7 +54,8 @@ func addresses(t models.Target) []string {
 }
 
 func (s *Scanner) CanRun(t models.Target) bool {
-	return len(addresses(t)) > 0 || strings.Contains(t.Email, "@")
+	doms, _ := atprotoDomains(t)
+	return len(addresses(t)) > 0 || strings.Contains(t.Email, "@") || len(doms) > 0
 }
 
 // baseFor is where a domain's well-known files live; tests point it at a local server.
@@ -76,6 +77,14 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		wg.Add(1)
 		if err := d.Pool.Submit(ctx, func() { defer wg.Done(); libravatar(ctx, d.HTTP, e, emit) }); err != nil {
 			wg.Done()
+		}
+	}
+	doms, own := atprotoDomains(t)
+	for _, dom := range doms {
+		wg.Add(1)
+		if err := d.Pool.Submit(ctx, func() { defer wg.Done(); atprotoJob(ctx, d.HTTP, dom, own[dom], emit) }); err != nil {
+			wg.Done()
+			break
 		}
 	}
 	wg.Wait()

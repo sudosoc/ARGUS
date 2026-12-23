@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -32,8 +33,6 @@ import (
 	"github.com/sudosoc/argus/internal/modules/social"
 	"github.com/sudosoc/argus/internal/output"
 	"github.com/sudosoc/argus/internal/plan"
-	"github.com/sudosoc/argus/internal/scanner"
-	"github.com/sudosoc/argus/internal/sensitive"
 	"github.com/sudosoc/argus/internal/settings"
 	"github.com/sudosoc/argus/internal/snapshot"
 	"github.com/sudosoc/argus/internal/web"
@@ -134,6 +133,11 @@ func run() int {
 		toolsFile  = flag.String("tools-file", "", "JSON file defining extra external-tool wrappers")
 		toolCap    = flag.Duration("tool-timeout", 0, "cap on any external tool runtime (0 = per-tool default)")
 		noColor    = flag.Bool("no-color", false, "disable colour output")
+		quiet      = flag.Bool("quiet", false, "print only the final result: with -o the written paths, otherwise one summary line (errors still go to standard error)")
+		jsonOut    = flag.Bool("json", false, "with -plan or -doctor: print JSON instead of text (a plan lists collectors, what each reads and where it sends; typed values are never included)")
+		exitCodes  = flag.Bool("exit-codes", false, "stable exit codes for scripts (or ARGUS_EXIT_CODES=1): 0 ok, 1 failed, 2 bad input, 3 finished with real coverage gaps, 4 several people match, 130 interrupted")
+		complete   = flag.String("completion", "", "print a shell completion script (bash, zsh or fish) generated from this program's flags, then exit")
+		netCheck   = flag.Bool("net", false, "with -doctor: also check name resolution, HTTPS through your proxy and the clock (sends two DNS lookups and one HEAD request to api.github.com; nothing about any investigation)")
 	)
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: argus [options]\n       argus -web 127.0.0.1:8080\n\nAll identifiers are optional; with none given on a terminal you are prompted.\n\n")
@@ -145,6 +149,13 @@ func run() int {
 		_ = os.Setenv("ARGUS_CONTACT", *contact)
 	}
 
+	if *complete != "" {
+		if err := writeCompletion(os.Stdout, *complete, "argus", flag.CommandLine, completionValues()); err != nil {
+			fmt.Fprintln(os.Stderr, "argus:", err)
+			return exitInput
+		}
+		return 0
+	}
 	if *showVer {
 		v := "SUDOSOC ARGUS " + engine.Version
 		if engine.Commit != "" {
@@ -158,8 +169,11 @@ func run() int {
 		fmt.Println("Copyright (C) 2026 Seif, SUDOSOC. Licensed under the GNU AGPL-3.0-only. Source: https://github.com/sudosoc/ARGUS")
 		return 0
 	}
+	if code, ok := trustCommands(); ok {
+		return code
+	}
 	if *doctorFlag {
-		return runDoctor()
+		return runDoctor(*netCheck, *jsonOut, *webAddr)
 	}
 	if *cacheDir != "" {
 		fetch.DiskDir = *cacheDir
@@ -221,7 +235,12 @@ func run() int {
 
 	opts.HistoryPath = history.DefaultPath() // earlier readings of public profiles, on this machine only (ARGUS_NO_HISTORY=1 turns it off)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// A closed terminal sends SIGHUP: stop cleanly so what was found is kept. A program started with nohup ignores it on purpose.
+	sigs := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) {
+		sigs = append(sigs, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), sigs...)
 	defer stop()
 
 	opts.AllSites = *allSites
@@ -288,56 +307,66 @@ func run() int {
 			ui.Error("%v", perr)
 			return 2
 		}
-		printPlan(run, skipped)
-		for _, n := range plan.StageNotes(target, plan.StageOptions{Pivot: !*noPivot, NoArchive: *noWayback, FollowPosts: !*noFollow}) {
-			fmt.Println("Also: " + n)
+		doc := buildPlanDoc(target, run, skipped, plan.StageOptions{Pivot: !*noPivot, NoArchive: *noWayback, FollowPosts: !*noFollow})
+		if *jsonOut {
+			if err := printPlanJSON(os.Stdout, doc); err != nil {
+				ui.Error("%v", err)
+				return exitFailed
+			}
+			return 0
 		}
-		for _, n := range plan.SearchNotes(target) {
-			fmt.Println("Note: " + n)
-		}
-		for _, w := range plan.UsernameWarnings(target.Username, target.Alias) {
-			fmt.Println("Warning: " + w)
-		}
+		printPlanText(os.Stdout, doc)
 		return 0
 	}
 
-	ui.Banner(engine.Version)
+	if !*quiet {
+		ui.Banner(engine.Version)
+	}
 	for _, w := range plan.UsernameWarnings(target.Username, target.Alias) {
 		fmt.Fprintln(os.Stderr, "Warning: "+w)
 	}
-	eng.OnFinding = ui.Finding
-	eng.OnProgress = ui.Progress
-	eng.OnModule = func(l engine.ModuleLive) {
-		took := time.Duration(0)
-		if !l.Ended.IsZero() {
-			took = l.Ended.Sub(l.Started)
+	if !*quiet {
+		eng.OnFinding = ui.Finding
+		eng.OnProgress = ui.Progress
+		eng.OnModule = func(l engine.ModuleLive) {
+			took := time.Duration(0)
+			if !l.Ended.IsZero() {
+				took = l.Ended.Sub(l.Started)
+			}
+			ui.Module(l.Name, l.State, l.Found, l.Errors, l.Now, l.Error, took)
 		}
-		ui.Module(l.Name, l.State, l.Found, l.Errors, l.Now, l.Error, took)
+		ui.Info("loaded %d social platforms, %d workers, %d proxies", built.SocialSites, *workers, len(proxyList))
 	}
-
-	ui.Info("loaded %d social platforms, %d workers, %d proxies", built.SocialSites, *workers, len(proxyList))
 	rep, err := eng.Run(ctx, target)
 	if err != nil {
 		ui.Error("%v", err)
-		return 1
+		return exitFailed
 	}
-	ui.Summary(rep)
+	if !*quiet {
+		ui.Summary(rep)
+		if st := fetch.Stats(); fetch.DiskDir != "" {
+			ui.Info("pages: %d from the cache, %d confirmed unchanged by the site, %d read in full", st.FromCache, st.Revalidated, st.Fetched)
+		}
+	}
 
 	if *outDir != "" {
 		base := "argus_" + rep.StartedAt.Format("20060102_150405")
-		paths, err := output.Export(rep, *outDir, base, splitCSV(*formats))
+		paths, err := output.Export(trustPrepare(rep), *outDir, base, splitCSV(*formats))
 		for _, p := range paths {
-			ui.Info("wrote %s", p)
+			if *quiet {
+				fmt.Println(p)
+			} else {
+				ui.Info("wrote %s", p)
+			}
 		}
 		if err != nil {
 			ui.Error("export: %v", err)
-			return 1
+			return exitFailed
 		}
+	} else if *quiet {
+		fmt.Println(quietSummary(rep))
 	}
-	if rep.Interrupted {
-		return 130
-	}
-	return 0
+	return exitFor(rep, exitCodesOn(*exitCodes))
 }
 
 // runSelfTest probes each social site with a known account and a random one,
@@ -475,22 +504,75 @@ func readNotes(path string) string {
 // parseTier maps -site-tier (a level name or number) to the social module's strength level.
 func parseTier(s string) int { return social.ParseLevel(s) }
 
-// runDoctor reports the optional tools and the data the binary found.
-func runDoctor() int {
-	fmt.Printf("SUDOSOC ARGUS %s", engine.Version)
-	if engine.Commit != "" {
-		fmt.Printf(" (%s)", engine.Commit)
+// runDoctor reports the optional tools, the data the binary found and, with diagnosis checks, what is wrong with this machine.
+func runDoctor(netCheck, asJSON bool, webAddr string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cache := fetch.DiskDir
+	if cache == "" {
+		cache = os.Getenv("ARGUS_CACHE_DIR")
 	}
-	fmt.Println()
-	if sm, err := social.New(social.Config{SitesFile: app.ResolveSites("")}); err == nil {
-		fmt.Printf("username sites loaded: %d (extended depth; -site-tier all adds the template forums)\n", sm.SiteCount())
+	env := doctor.RealEnv(engine.Version, engine.Commit, web.DefaultCaseDir(), settings.DefaultDir(), cache, webAddr)
+	ds := doctor.RunLocal(ctx, env)
+	if netCheck {
+		ds = append(ds, doctor.RunNet(ctx, env)...)
 	}
-	if src, err := doctor.FindSource(); err == nil {
-		fmt.Println("installed from:       ", src)
+	tools := doctor.Check(doctor.LookPath)
+	if asJSON {
+		out := struct {
+			Version string             `json:"version"`
+			Commit  string             `json:"commit,omitempty"`
+			Checks  []doctor.Diagnosis `json:"checks"`
+			Tools   []doctor.ToolState `json:"tools"`
+		}{engine.Version, engine.Commit, ds, doctor.States(tools)}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(out)
+	} else {
+		fmt.Printf("SUDOSOC ARGUS %s", engine.Version)
+		if engine.Commit != "" {
+			fmt.Printf(" (%s)", engine.Commit)
+		}
+		fmt.Println()
+		if sm, err := social.New(social.Config{SitesFile: app.ResolveSites("")}); err == nil {
+			fmt.Printf("username sites loaded: %d (extended depth; -site-tier all adds the template forums)\n", sm.SiteCount())
+		}
+		if src, err := doctor.FindSource(); err == nil {
+			fmt.Println("installed from:       ", src)
+		}
+		fmt.Println()
+		doctor.PrintDiagnoses(os.Stdout, ds)
+		if !netCheck {
+			fmt.Println("[i] network checks were not run: add -net to check DNS, HTTPS through your proxy and the clock (two lookups and one HEAD request to api.github.com)")
+		}
+		fmt.Println()
+		doctor.Print(os.Stdout, tools)
 	}
-	fmt.Println()
-	doctor.Print(os.Stdout, doctor.Check(doctor.LookPath))
+	if doctor.Worst(ds) == doctor.StatusFail {
+		return exitFailed
+	}
 	return 0
+}
+
+// quietSummary is the one line -quiet prints when nothing is exported.
+func quietSummary(rep *models.Report) string {
+	found := 0
+	for _, f := range rep.Findings {
+		if f.Status == models.StatusFound {
+			found++
+		}
+	}
+	line := fmt.Sprintf("%d findings, %d people, %d accounts", found, len(rep.Identities), len(rep.Accounts))
+	if rep.Coverage != nil && rep.Coverage.Real > 0 {
+		line += fmt.Sprintf(", %d checks failed for real reasons", rep.Coverage.Real)
+	}
+	if rep.Ambiguity != "" {
+		line += ", several people match"
+	}
+	if rep.Interrupted {
+		line += ", interrupted (partial)"
+	}
+	return line
 }
 
 // runUpdate hands over to update.sh in the source checkout recorded at install time.
@@ -518,31 +600,6 @@ type multiFlag []string
 
 func (m *multiFlag) String() string     { return strings.Join(*m, ",") }
 func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
-
-// printPlan lists what a run would do: each collector, the question it answers, where it sends
-// what you entered, and what is left out. Nothing is contacted.
-func printPlan(run []scanner.Scanner, skipped []string) {
-	fmt.Println("What would be collected (nothing has been sent):")
-	for _, sc := range run {
-		m := plan.Of(sc.Name())
-		to := m.SendsTo
-		if to == "" {
-			to = "stays on this machine"
-		}
-		fmt.Printf("  %-10s %s\n             reads: %s · sends to: %s · %s\n", sc.Name(), m.Question, strings.Join(m.Uses, ", "), to, m.Weight)
-	}
-	var chosen []string
-	for _, sc := range run {
-		chosen = append(chosen, sc.Name())
-	}
-	if nm := plan.NamePivotFor(chosen); len(nm) > 0 {
-		fmt.Printf("May also run if a name is found: %s\n  %s\n", strings.Join(nm, ", "), plan.NamePivotNote)
-	}
-	if len(skipped) > 0 {
-		fmt.Printf("Not run (%d): %s\n", len(skipped), strings.Join(skipped, "; "))
-	}
-	fmt.Println("Never analysed, even if it appears in the evidence: " + strings.Join(sensitive.Categories, "; ") + ".")
-}
 
 // runBrandHash prints "hash  source" for every picture given, so the hashes of default or brand pictures can be listed in
 // ARGUS_BRAND_HASHES. Addresses are fetched through the same guarded client as every picture; files are read locally.

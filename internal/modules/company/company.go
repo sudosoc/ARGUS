@@ -41,7 +41,7 @@ func New() *Scanner { return &Scanner{} }
 
 func (s *Scanner) Name() string { return "company" }
 func (s *Scanner) Description() string {
-	return "organisation: likely websites, Wikipedia/Wikidata, GitHub org"
+	return "organisation: likely websites, Wikipedia/Wikidata, GitHub org, registered networks (PeeringDB)"
 }
 func (s *Scanner) CanRun(t models.Target) bool { return t.Company != "" }
 
@@ -132,6 +132,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		func() { wikipedia(ctx, d.HTTP, name, emit) },
 		func() { wikidata(ctx, d.HTTP, name, emit) },
 		func() { gleif(ctx, d.HTTP, name, tokens, emit) },
+		func() { networks(ctx, d.HTTP, name, tokens, emit) },
 	)
 	for _, slug := range slugs(name) {
 		jobs = append(jobs, func() { githubOrg(ctx, d.HTTP, slug, emit) })

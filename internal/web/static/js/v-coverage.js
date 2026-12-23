@@ -81,26 +81,38 @@
   // Leads the run found and did not follow, each with the reason and a one-click "check this" that shows the plan first.
   const OFFER_GOAL = { domain: "infrastructure", ip: "infrastructure", email: "exposure", username: "identify", name: "identify" };
   const OFFER_VERB = { domain: "Check this domain", ip: "Check this address", email: "Check this e-mail", username: "Check this username", name: "Search this name" };
+  /** Start a separate search for a lead the run did not follow. The plan step comes first: nothing is sent until the operator agrees. */
+  UI.followOffer = async function followOffer(o, btn) {
+    const body = { [o.type === "name" ? "full_name" : o.type]: o.value, modules: [], goal: OFFER_GOAL[o.type] || "everything", no_pivot: true };
+    if (btn) btn.disabled = true;
+    try {
+      const ok = await UI.confirmPlan(body, null); // the operator sees what would be collected, and where it goes, before anything is sent
+      if (!ok) { if (btn) btn.disabled = false; return; }
+      const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify({ ...body, modules: ok.modules }) });
+      UI.openScan(s.id);
+    } catch (e) { UI.toast(e.message); if (btn) btn.disabled = false; }
+  };
   UI.offersPanel = function offersPanel(rep) {
     const offers = (rep && rep.offers) || [];
     if (!offers.length) return null;
     const list = el("div", { class: "leadlist" });
     for (const o of offers) {
       const btn = el("button", { type: "button", class: "btn sm", text: OFFER_VERB[o.type] || "Check this" });
-      btn.addEventListener("click", async () => {
-        const body = { [o.type === "name" ? "full_name" : o.type]: o.value, modules: [], goal: OFFER_GOAL[o.type] || "everything", no_pivot: true };
-        btn.disabled = true;
-        try {
-          const ok = await UI.confirmPlan(body, null); // the operator sees what would be collected, and where it goes, before anything is sent
-          if (!ok) { btn.disabled = false; return; }
-          const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify({ ...body, modules: ok.modules }) });
-          UI.openScan(s.id);
-        } catch (e) { UI.toast(e.message); btn.disabled = false; }
-      });
+      btn.addEventListener("click", () => UI.followOffer(o, btn));
       list.append(el("div", { class: "lead" }, el("b", { class: "mono", text: o.value }), el("span", { class: "why", text: o.why }), o.source ? el("small", { class: "why" }, el("b", { text: "Source: " }), o.source) : null, o.collector ? el("small", { class: "why" }, el("b", { text: "Would be followed by: " }), o.collector) : null, btn));
     }
     return el("section", { class: "panel" }, el("h3", { class: "ph" }, UI.icon("external"), "Leads found but not followed", el("span", { class: "count", text: String(offers.length) })),
       el("p", { class: "hint", text: "These were found while looking, but nothing was sent to them. Each button shows what would be collected first, and starts a separate search only when you agree." }), list);
+  };
+
+  /** Ask only these username sites again (a new case). */
+  UI.retrySites = async function retrySites(sites, btn) {
+    const t = (UI.S && UI.S.report && UI.S.report.target) || {};
+    if (btn) btn.disabled = true;
+    try {
+      const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify({ username: t.username || "", alias: t.alias || "", modules: ["social"], no_pivot: true, retry_sites: sites }) });
+      UI.openScan(s.id);
+    } catch (e) { UI.toast(e.message); if (btn) btn.disabled = false; }
   };
 
   function coverage(rootArg) {
@@ -228,13 +240,7 @@
       const t = rep.target || {};
       if (sites.length && (t.username || t.alias)) {
         const btn = el("button", { type: "button", class: "btn", text: "Retry failed checks only (" + UI.n(sites.length) + " sites)" });
-        btn.addEventListener("click", async () => {
-          btn.disabled = true;
-          try {
-            const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify({ username: t.username || "", alias: t.alias || "", modules: ["social"], no_pivot: true, retry_sites: sites }) });
-            UI.openScan(s.id);
-          } catch (e) { UI.toast(e.message); btn.disabled = false; }
-        });
+        btn.addEventListener("click", () => UI.retrySites(sites, btn));
         gp.append(el("div", { class: "gap-retry" }, btn, el("span", { class: "muted", text: "Starts a new search that asks only these sites again. Sign-in walls and bot checks are not retried." })));
       }
     }

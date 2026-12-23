@@ -64,7 +64,7 @@
       copy: ev.sha256 || ev.url,
       nums: [[ev.status || "—", "HTTP status", { lead: true, warn: ev.status >= 400 }], [ev.bytes ? UI.n(ev.bytes) : "—", "bytes read"], [used.length, "findings rest on it"], [ev.cached ? "yes" : "no", "from cache"]],
       rows: { id: ev.id, kind: ev.kind, "access result": ev.access, collector: ev.module, asked: ev.url, "ended at": ev.final && ev.final !== ev.url ? ev.final : "", "read at (UTC)": ev.fetched_at, "SHA-256 of the body": ev.sha256, note: ev.note },
-      sections: [["Findings that rest on it", used.length ? UI.findingChips(used) : null]],
+      sections: [["Findings that rest on it", used.length ? UI.findingChips(used) : null], ["Cited in your notes", UI.citedBySection ? UI.citedBySection(ev.id) : null]],
       links: [{ label: "Open the page", url: ev.final || ev.url, why: "opens the live address, which may have changed since" }],
       noteKey: "evidence:" + ev.id, raw: ev,
     });

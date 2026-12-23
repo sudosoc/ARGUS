@@ -62,6 +62,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			func() { orgsAndLanguages(ctx, d.HTTP, h, emit) },
 			func() { npmMaintainer(ctx, d.HTTP, h, emit) },
 			func() { rubyGems(ctx, d.HTTP, h, emit) },
+			func() { softwareHeritage(ctx, d.HTTP, h, emit) },
 		)
 	}
 	if strings.Contains(t.Email, "@") {

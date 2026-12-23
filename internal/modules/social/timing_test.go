@@ -55,6 +55,9 @@ func TestScanReportsTheTimingOfEverySiteCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, _ := httpx.New(httpx.Options{Retries: 0})
+	// The 429 from the rate-limited site makes the host governor space out later requests to the (shared loopback) host,
+	// on purpose; that politeness would delay the other checks by seconds and make their timings arbitrary here.
+	c.Gov.SetBudget(time.Nanosecond)
 	p := pool.New(4, 4)
 	defer p.Close()
 

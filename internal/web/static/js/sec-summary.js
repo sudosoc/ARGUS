@@ -60,6 +60,8 @@
       page.append(K.panel("Best match", "id",
         el("div", { class: "sum-hero" }, el("b", { class: "sum-name", translate: "no", text: UI.idLabel(best) }),
           el("span", { class: "tag" + (level && level !== "strong" ? " bad" : ""), text: `${pct(best.score)}% match to what you gave` })),
+        el("div", { class: "sum-bar", role: "img", "aria-label": UI.fmt("{}% match to what you gave", pct(best.score)) }, el("span", { style: `width:${Math.max(2, Math.min(100, pct(best.score)))}%` })),
+        I && I.brief && I.brief.headline ? el("p", { class: "sum-line", text: I.brief.headline }) : null,
         (best.names || [])[0] ? el("p", { class: "hint", text: nameFrom(best.names[0]) }) : el("p", { class: "hint", text: "No public source of this person states a name." }),
         why.length ? el("ul", { class: "plain" }, ...why.map((w) => el("li", { text: w }))) : null,
         (M.rep && M.rep.ambiguity) ? K.hint(M.rep.ambiguity) : null,
@@ -69,6 +71,10 @@
       page.append(K.panel("Best match", "id", el("p", { text: "No single person could be identified from the public sources that answered." }),
         K.hint("Give more to narrow it down (a full name plus a place or an e-mail domain), or open the candidates."), link("See candidates", "identity", "profile")));
     }
+
+    // ---- next: leads, retries, ambiguity, walls and insight actions in one ranked list (sec-next.js)
+    const nx = UI.nextPanel && UI.nextPanel(M.rep, M);
+    if (nx) page.append(nx);
 
     // ---- the case at a glance: every page with what it holds, one click away
     if (UI.pageInfo) {
@@ -152,12 +158,6 @@
       if (g.commit_timezone) lines.push(el("p", { class: "muted", text: g.commit_timezone.point ? `Time zone from commit dates: ${g.commit_timezone.label}` : "Commit dates do not agree with the activity hours (see Location)." }));
       if (g.conflict) lines.push(K.hint(g.conflict));
       page.append(K.panel("Where", "map", ...lines, link("Open location", "location", "geo")));
-    }
-
-    // ---- next
-    const acts = I && I.actions ? I.actions.slice(0, 3) : [];
-    if (acts.length) {
-      page.append(K.panel("Do this next", "list", el("div", { class: "sumlist" }, ...acts.map((a) => { const b = el("button", { type: "button", class: "sumrow" }, el("span", { class: "tag", text: String(a.priority) }), el("b", { class: "sv", text: a.title }), el("span", { class: "muted ss", text: a.why })); b.addEventListener("click", () => UI.showAction(a)); return b; })), link("All next actions", "insights", "actions")));
     }
 
     // ---- honesty line: what could not be checked (the same numbers as the header and the coverage page)

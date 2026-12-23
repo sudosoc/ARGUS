@@ -15,6 +15,7 @@ const (
 	sigCertHigh  = 0x13
 	sigDirectKey = 0x1F
 	sigCertRevoc = 0x30
+	sigKeyRevoc  = 0x20 // key revocation (signs the primary key itself)
 )
 
 // Subpacket types.
@@ -65,6 +66,9 @@ func (ss *selfSigs) notations(k *Key) []Notation {
 	for _, r := range ss.raw {
 		if !selfIssued(k, r.s) {
 			continue
+		}
+		if r.s.typ == sigKeyRevoc && r.uid == -1 {
+			return nil // the owner revoked the whole key: what it once claimed is no longer claimed
 		}
 		switch {
 		case r.s.typ == sigCertRevoc && r.uid >= 0:

@@ -24,8 +24,8 @@ jobs:
           VER="${GITHUB_REF_NAME:-dev}"
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
             os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags="-s -w -X github.com/sudosoc/argus/internal/engine.Commit=${GITHUB_SHA::7} -X github.com/sudosoc/argus/internal/engine.BuildDate=$(date -u +%F)" \
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false \
+              -ldflags="-s -w -buildid= -X github.com/sudosoc/argus/internal/engine.Commit=${GITHUB_SHA::7}" \
               -o "dist/argus-$VER-$os-$arch$ext" ./cmd/argus
           done
       - name: SBOM (CycloneDX)

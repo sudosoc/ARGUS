@@ -167,9 +167,38 @@ func wikidata(ctx context.Context, c *httpx.Client, t models.Target, emit func(m
 				rec.Usernames = append(rec.Usernames, x.plat+":"+h)
 			}
 		}
+		wikidataExtraIDs(&rec, func(p string) []string { return claimStrings(q, p) })
 		if img := claimStrings(q, "P18"); len(img) > 0 {
 			rec.Photo = "https://commons.wikimedia.org/wiki/Special:FilePath/" + url.PathEscape(img[0]) + "?width=500"
 		}
 		emit(finding("Wikidata person", "identity", 0.8, rec, t))
+	}
+}
+
+// authorityIDs are identifiers Wikidata holds for a person on authority files and researcher sites, read from the claims the reader
+// already downloaded (no extra request). Each is kept as a Record id so two records that state the same id are joined (a shared id is
+// something only its register can issue). Property numbers are from Wikidata's property list as remembered, covered by a fixture test.
+var authorityIDs = []struct{ prop, kind string }{
+	{"P214", "viaf"}, {"P213", "isni"}, {"P227", "gnd"}, {"P244", "loc authority"}, {"P269", "idref"}, {"P2038", "researchgate"},
+	{"P2397", "youtube channel"},
+}
+
+// accountProps are Wikidata properties holding a handle on a social network ("platform:handle" in Record.Usernames).
+var accountProps = []struct{ prop, plat string }{
+	{"P4033", "mastodon"}, {"P3789", "telegram"}, {"P7085", "tiktok"}, {"P12361", "bluesky"}, {"P3836", "pinterest"}, {"P2984", "snapchat"},
+}
+
+func wikidataExtraIDs(rec *models.Record, claimStrings func(string) []string) {
+	for _, a := range authorityIDs {
+		if v := claimStrings(a.prop); len(v) > 0 && strings.TrimSpace(v[0]) != "" {
+			rec.IDs[a.kind] = strings.TrimSpace(v[0])
+		}
+	}
+	for _, a := range accountProps {
+		for _, h := range claimStrings(a.prop) {
+			if h = strings.TrimPrefix(strings.TrimSpace(h), "@"); h != "" {
+				rec.Usernames = append(rec.Usernames, a.plat+":"+h)
+			}
+		}
 	}
 }

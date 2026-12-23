@@ -52,10 +52,10 @@
         const rm = UI.btn("×", { cls: "sm" }); rm.setAttribute("aria-label", "Remove this evidence");
         rm.addEventListener("click", () => { h.evidence.splice(h.evidence.indexOf(e), 1); save(status); redraw(); });
         const safe = e.ref && UI.safeHref ? UI.safeHref(e.ref) : "";
-        return el("li", {}, el("span", { text: e.text }), safe ? el("a", { href: safe, target: "_blank", rel: "noopener noreferrer", text: " ↗" }) : (e.ref ? el("span", { class: "muted", text: " (" + e.ref + ")" }) : ""), rm);
+        return el("li", {}, el("span", { text: e.text }), UI.citeChips ? UI.citeChips(e.text + " " + (e.ref || "")) : null, safe ? el("a", { href: safe, target: "_blank", rel: "noopener noreferrer", text: " ↗" }) : (e.ref ? el("span", { class: "muted", text: " (" + e.ref + ")" }) : ""), rm);
       }));
       const t = el("input", { type: "text", class: "input", maxlength: "500", placeholder: kind === "for" ? "What supports it…" : "What speaks against it…", "aria-label": label });
-      const r = el("input", { type: "text", class: "input", maxlength: "300", placeholder: "Address or account (optional)", "aria-label": "Reference" });
+      const r = el("input", { type: "text", class: "input", maxlength: "300", placeholder: "Address, account or #e12 (optional)", "aria-label": "Reference" });
       const ad = UI.btn("Add", { cls: "sm" });
       ad.addEventListener("click", () => { if (!t.value.trim()) return; if (h.evidence.length >= 40) { UI.toast("At most 40 items per hypothesis"); return; } h.evidence.push({ side: kind, text: t.value.trim(), ref: r.value.trim() }); save(status); redraw(); });
       return el("div", { class: "hyp-side" }, el("h4", { class: "dsec-title", text: label }), ul, el("div", { class: "sel-row" }, t, r, ad));

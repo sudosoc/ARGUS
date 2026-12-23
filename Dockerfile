@@ -5,7 +5,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/argus ./cmd/argus
+RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-s -w -buildid=" -o /out/argus ./cmd/argus
 RUN mkdir -p /out/data/cases /out/data/settings
 
 FROM gcr.io/distroless/static-debian12:nonroot

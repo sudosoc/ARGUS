@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/sudosoc/argus/internal/models"
@@ -50,6 +51,26 @@ func TestEveryCaseNamesARegisteredModuleAndInput(t *testing.T) {
 	for _, c := range Cases() {
 		if c.Module == "" || c.Target.IsEmpty() || c.Expect == nil {
 			t.Errorf("incomplete case %+v", c)
+		}
+	}
+}
+
+func TestWhyNamesTheLikelyCause(t *testing.T) {
+	cases := []struct {
+		r      Result
+		causes map[string]int
+		want   string
+	}{
+		{Result{Status: "pass"}, nil, ""},
+		{Result{Status: "blocked"}, map[string]int{"dns": 2}, "not reachable"},
+		{Result{Status: "blocked"}, map[string]int{"bot_check": 1}, "on purpose"},
+		{Result{Status: "blocked"}, map[string]int{"tls": 1}, "certificate"},
+		{Result{Status: "empty"}, nil, "parser drift"},
+		{Result{Status: "error", Error: "boom"}, nil, "boom"},
+	}
+	for _, c := range cases {
+		if got := why(c.r, c.causes); !strings.Contains(got, c.want) || (c.want == "" && got != "") {
+			t.Errorf("%+v: %q", c.r, got)
 		}
 	}
 }

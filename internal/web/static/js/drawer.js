@@ -251,6 +251,43 @@
     }).catch(() => synced.delete(id));
   }
   UI.syncAnalysis = syncAnalysis;
+  // Citations: "#e12" in a note or a hypothesis names an evidence record of this case. The text stays the source of truth; chips are
+  // drawn from it, and every evidence record lists the notes that cite it. Ids belong to one run, so a dangling id is marked.
+  const CITE = /#(e\d{1,6})\b/g;
+  const evidenceOf = (id) => ((UI.S && UI.S.report && UI.S.report.evidence) || []).find((e) => e.id === id);
+  /** The evidence ids a text cites, in order, once each. */
+  UI.citedIds = (text) => [...new Set([...String(text || "").matchAll(CITE)].map((m) => m[1]))];
+  /** Chips for the evidence a text cites: each opens the record; an id that is not in this case says so. */
+  UI.citeChips = function citeChips(text) {
+    const ids = UI.citedIds(text);
+    if (!ids.length) return null;
+    const wrap = el("div", { class: "cites" }, el("span", { class: "muted", text: "Cites:" }));
+    for (const id of ids) {
+      const ev = evidenceOf(id);
+      const b = el("button", { type: "button", class: "chip" + (ev ? "" : " weak"), title: ev ? ev.url : "This case has no evidence record with this id" },
+        el("span", { class: "chip-v", translate: "no", text: ev ? `${id} · ${UI.host ? UI.host(ev.url) || ev.url : ev.url}` + (ev.sha256 ? ` · ${ev.sha256.slice(0, 8)}` : "") : id + " (not in this case)" }));
+      if (ev) b.addEventListener("click", () => UI.showEvidence(ev)); else b.disabled = true;
+      wrap.append(b);
+    }
+    return wrap;
+  };
+  /** Where an evidence id is cited: the notes and the hypothesis proofs of this case. [{ where, text, go }] */
+  UI.citedBy = function citedBy(id) {
+    const rep = (UI.S && UI.S.report) || {};
+    const has = (t) => UI.citedIds(t).includes(id);
+    const out = [];
+    for (const [k, t] of Object.entries(rep.notes || {})) if (has(t)) out.push({ where: UI.fmt("Note: {}", k), text: UI.clip(t, 160) });
+    for (const h of rep.hypotheses || []) {
+      if (has(h.title)) out.push({ where: UI.fmt("Hypothesis: {}", UI.clip(h.title, 60)), text: "", go: ["insights", "hypotheses"] });
+      for (const e of h.evidence || []) if (has(e.text) || has(e.ref)) out.push({ where: UI.fmt("Hypothesis: {}", UI.clip(h.title, 60)), text: UI.clip(e.text, 160), go: ["insights", "hypotheses"] });
+    }
+    return out;
+  };
+  UI.citedBySection = function citedBySection(id) {
+    const list = UI.citedBy(id);
+    if (!list.length) return null;
+    return el("ul", { class: "plain" }, ...list.map((c) => { const li = el("li", {}, el("b", { text: c.where }), c.text ? el("span", { class: "muted", text: " · " + c.text }) : null); if (c.go) { const b = UI.btn("Open", { cls: "sm ghost" }); b.addEventListener("click", () => UI.go(c.go[0], c.go[1])); li.append(" ", b); } return li; }));
+  };
   UI.notes = {
     get(key) { const r = UI.S && UI.S.report; return (r && r.notes && r.notes[key]) || ""; },
     ready() { return !!(UI.S && UI.S.report && UI.S.state !== "running"); },
@@ -276,8 +313,11 @@
       const ta = el("textarea", { class: "notebox", maxlength: "4000", "aria-label": "Analyst note", placeholder: placeholder || "Your note (saved with the case and included in the reports)…" });
       ta.value = UI.notes.get(key);
       const st = el("span", { class: "hint" });
-      ta.addEventListener("input", () => { st.textContent = "Saving…"; UI.notes.set(key, ta.value, st); });
-      wrap.append(ta, st);
+      const cites = el("div", { class: "cites-host" });
+      const drawCites = () => { cites.replaceChildren(); const c = UI.citeChips(ta.value); if (c) cites.append(c); };
+      ta.addEventListener("input", () => { st.textContent = "Saving…"; UI.notes.set(key, ta.value, st); drawCites(); });
+      wrap.append(ta, st, cites);
+      drawCites();
       return wrap;
     },
   };

@@ -36,6 +36,7 @@ type Result struct {
 	Causes  string `json:"causes,omitempty"` // why checks failed, e.g. "bot_check ×2, timeout ×1"
 	Error   string `json:"error,omitempty"`
 	MS      int64  `json:"ms"`
+	Why     string `json:"why,omitempty"` // for a result that is not a pass: the likeliest cause, in words
 }
 
 // Runner runs one collector on a target and returns its report.
@@ -78,6 +79,8 @@ func Cases() []Case {
 		{"webhistory", "domain example.org", models.Target{Domain: "example.org"}, atLeast("webhistory", 1), "web archive snapshots are listed"},
 		{"ip", "IP 1.1.1.1", models.Target{IP: "1.1.1.1"}, atLeast("ip", 1), "reverse DNS and ports are read"},
 		{"asn", "ASN AS13335", models.Target{ASN: "AS13335"}, atLeast("asn", 1), "the network registration is read"},
+		{"crypto", "wallet 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa (Bitcoin's first address)", models.Target{Wallet: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"}, atLeast("crypto", 1), "the public ledger answers for the address"},
+		{"ens", "name vitalik.eth", models.Target{Wallet: "vitalik.eth"}, atLeast("ens", 1), "the name resolves on the public name service"},
 		{"breach", "e-mail test@example.org", models.Target{Email: "test@example.org"}, func(*models.Report) bool { return true }, "the breach index answers (a clean answer is a pass)"},
 	}
 }
@@ -140,7 +143,29 @@ func runOne(ctx context.Context, run Runner, c Case) Result {
 	default:
 		r.Status = "empty"
 	}
+	r.Why = why(r, causes)
 	return r
+}
+
+// why names the likeliest reason a case did not pass, from the failure causes the collector reported. It is a hint, never a verdict.
+func why(r Result, causes map[string]int) string {
+	switch r.Status {
+	case "pass":
+		return ""
+	case "error":
+		return "the collector could not run: " + r.Error
+	case "blocked":
+		switch {
+		case causes[models.CauseDNS]+causes[models.CauseConnection]+causes[models.CauseTimeout] > 0:
+			return "the source was not reachable from this network (DNS, connection or timeout): check -doctor -net, a proxy or a firewall"
+		case causes[models.CauseBotCheck]+causes[models.CauseSignIn]+causes[models.CauseForbidden] > 0:
+			return "the source refused an automated reader on purpose (bot check, sign-in or 403); ARGUS does not get past that"
+		case causes[models.CauseTLS] > 0:
+			return "a certificate problem on this network (a proxy that inspects traffic?): run -doctor -net"
+		}
+		return "the source answered with errors; try again later"
+	}
+	return "the source answered but nothing matched what was expected: the page or API layout may have changed (parser drift), or the sample subject no longer exists"
 }
 
 func itoa(n int) string {

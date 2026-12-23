@@ -309,7 +309,7 @@ button.sn-group[aria-expanded="false"] .caret { transform: none; }
 button.sn-group .count { font: 600 10px var(--mono); color: var(--text-3); letter-spacing: 0; }
 .sn-items { display: grid; gap: 1px; }
 .sn-items.folded:not(.searching) { display: none; }
-.sn-filter { margin: 0 4px 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-1); color: var(--text); font: var(--fs-sm) var(--sans); }
+.sn-filter { box-sizing: border-box; width: calc(100% - 8px); margin: 0 4px 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-1); color: var(--text); font: var(--fs-sm) var(--sans); }
 .sub { transition: background .15s, color .15s; }
 @media (max-width: 1100px) {
   .sn-items, .sn-items.folded:not(.searching) { display: contents; }
@@ -363,4 +363,16 @@ button.sn-group .count { font: 600 10px var(--mono); color: var(--text-3); lette
   input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
   input, select, textarea, input.mono-in { font-size: 16px; }
   .fact .btn.icon-btn.xs, .fitem .btn.icon-btn.xs { opacity: 1; }
+}
+
+/* the eight page tabs must fit beside the case panel: tighter padding on mid-size screens */
+@media (max-width: 1440px) and (min-width: 721px) { .tab { padding: 9px 7px; gap: 5px; } }
+
+/* phones: the case header must not push the answer below the fold: no breadcrumb (the tabs and rail already say where you are), chips on one scrolling line */
+@media (max-width: 700px) {
+  .crumbs { display: none; }
+  #targetChips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  #targetChips::-webkit-scrollbar { display: none; }
+  #targetChips > * { flex: none; }
+  .ch-title h1 { font-size: var(--fs-lg); }
 }

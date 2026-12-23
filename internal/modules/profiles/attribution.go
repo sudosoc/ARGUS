@@ -208,6 +208,12 @@ func attribute(user string, fs []models.Finding, t models.Target) []models.Findi
 			why = append(why, "matches supplied email/domain/company/location")
 		}
 
+		// 1b. the listing itself links to the typed GitHub handle: only its owner writes that link
+		if lb := f.Details["linked back"]; lb != "" {
+			score += 0.35
+			why = append(why, "the page links back to the typed handle ("+lb+")")
+		}
+
 		// 2. agreement with profiles on other platforms
 		peer := false
 		for j := range fs {

@@ -81,6 +81,35 @@ From pictures that carry GPS and a date, and from the location evidence. Sightin
 
 For each fact about the best-matching person: **confirmed** (two or more independent platforms), **self-reported** (only the person's own profile), **single source** (one third-party record) or **contested** (sources disagree), with the sources, the source reliability and the earliest dated trace.
 
+## Case health (`Report.Analysis.Health`)
+
+How much does the case know about its best-matching person, and what is the cheapest way to know more? Ten slots with weights that add
+up to 100: a name the owner stated (14), a personal picture that is not site artwork (10), a second independent platform (12), an
+owner-stated link between two accounts (14), an e-mail or phone tied to the person (10), a stated place (8), a time-zone range of three
+hours or less (8), an employer (8), a dated history of a year or more (8), public posts read (8). Each slot is `known`, `weak` (counts
+half) or `unknown`. `score` is the weighted share; `trust` is the share of the known weight backed by two or more sources.
+`next` lists up to five steps ordered by slot weight divided by cost (plan weight light = 1, medium = 2, heavy = 4): the collector that
+could fill the slot and has not run yet, what it reads and where it sends, whether it is opt-in (posts collectors are, and stay so),
+and whether the report already holds it among the offers. A slot behind a sign-in wall says so (`blocked`); ARGUS never signs in.
+Protected topics are never slots. Golden scores: `analysis_test.go` (the real `sudosoc` run scores 34, trust 0).
+
+## Contradictions (`Report.Analysis.Contradictions`)
+
+Rule checks over the accounts of the best-matching person. A contradiction is a question for the analyst, never a verdict, and each one
+carries the likely harmless explanation and what to look at. No score is changed.
+
+| code | severity | rule |
+|---|---|---|
+| `contra-creation-after-claim` | low | the account was created after the year its own bio says "since" |
+| `contra-post-before-creation` | medium | a post is dated before the account's creation date |
+| `contra-timezone-clash` | medium | two accounts with 100+ events each whose activity ranges (`geo.InferRange`) do not meet at the widest sleep assumption |
+| `contra-script-clash` | low | two accounts with 200+ letters each written (90%+) in different scripts; a writing script only, never a statement about origin or belief |
+| `contra-copresence` | medium | two geotagged, dated pictures farther apart than 900 km/h allows after removing the local-time difference (longitude / 15 h) and 2 h of slack |
+| `contra-name-handle-email` | low | the name, the address and the handle share no word |
+
+Each has `code` + `args` (the interface words it in any language), the English `why`, `innocent` and `check`, and evidence ids.
+`insights.BuildAnalysis(rep)` produces the whole `Analysis`; the engine stores it in `Report.Analysis` after `insights.Build`.
+
 ## Protected characteristics
 
 ARGUS never derives anything about **religion or belief, health, sexual orientation or gender identity, or political and

@@ -76,6 +76,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		{"wikidata", wikidata},
 		{"openalex", openAlex},
 		{"dblp", dblp},
+		{"openlibrary", openLibrary},
 		{"semanticscholar", semanticScholar},
 		{"zenodo", zenodo},
 		{"github", githubPeople},

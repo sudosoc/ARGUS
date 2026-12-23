@@ -340,6 +340,9 @@ func dockerHub(ctx context.Context, c *httpx.Client, user string, emit func(mode
 	emit(profile("Docker Hub profile", "https://hub.docker.com/u/"+user, 0.85, d))
 }
 
+// mastodonLookup is the account lookup URL up to the name; tests point it at a local server.
+var mastodonLookup = "https://mastodon.social/api/v1/accounts/lookup?acct="
+
 func mastodon(ctx context.Context, c *httpx.Client, user string, emit func(models.Finding)) {
 	var r struct {
 		DisplayName string `json:"display_name"`
@@ -350,12 +353,17 @@ func mastodon(ctx context.Context, c *httpx.Client, user string, emit func(model
 		Statuses    int    `json:"statuses_count"`
 		CreatedAt   string `json:"created_at"`
 		Noindex     bool   `json:"noindex"`
-		Fields      []struct {
-			Name  string `json:"name"`
-			Value string `json:"value"`
+		Moved       *struct {
+			Acct string `json:"acct"`
+			URL  string `json:"url"`
+		} `json:"moved"`
+		Fields []struct {
+			Name       string `json:"name"`
+			Value      string `json:"value"`
+			VerifiedAt string `json:"verified_at"`
 		} `json:"fields"`
 	}
-	if !getJSON(ctx, c, "https://mastodon.social/api/v1/accounts/lookup?acct="+esc(user), &r) || r.URL == "" || r.Noindex { // noindex: the account asked not to be listed
+	if !getJSON(ctx, c, mastodonLookup+esc(user), &r) || r.URL == "" || r.Noindex { // noindex: the account asked not to be listed
 		return
 	}
 	d := map[string]string{"followers": strconv.Itoa(r.Followers), "posts": strconv.Itoa(r.Statuses)}
@@ -368,6 +376,18 @@ func mastodon(ctx context.Context, c *httpx.Client, user string, emit func(model
 		v := stripTags(f.Value)
 		util.Put(d, "field: "+f.Name, v)
 		if e, ok := siteEnt(v, true); ok {
+			// verified_at is set when the server fetched the linked page and found a rel="me" link back to this profile: a two-way proof
+			if f.VerifiedAt != "" {
+				e.Basis = "link verified by the Mastodon server (rel=me back to this profile, " + f.VerifiedAt + ")"
+				d["verified link: "+f.Name] = v + " (verified " + f.VerifiedAt + ")"
+			}
+			ents = append(ents, e)
+		}
+	}
+	if r.Moved != nil && r.Moved.URL != "" {
+		d["moved to"] = util.FirstNonEmpty(r.Moved.Acct, r.Moved.URL)
+		d["note"] = "the account says it moved to another server; the new account is the live one"
+		if e, ok := userEnt(r.Moved.Acct, false); ok && strings.Contains(r.Moved.Acct, "@") {
 			ents = append(ents, e)
 		}
 	}

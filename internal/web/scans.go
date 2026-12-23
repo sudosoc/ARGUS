@@ -253,6 +253,9 @@ type manager struct {
 	imgMu  sync.Mutex
 	images map[string]uint64 // picture URLs discovered by scans: the only ones the image proxy will fetch (value = last time added)
 	imgSeq uint64
+
+	recMu   sync.Mutex // one recovery sweep at a time
+	recLast time.Time  // when the last sweep ran
 }
 
 // runningCount is the number of investigations that have not finished.
@@ -465,6 +468,15 @@ func (m *manager) start(req ScanRequest) (*scan, error) {
 	}
 	eng.OnProgress = sc.setProgress
 	eng.OnModule = sc.setLive
+	m.recoverJournals() // a run that died earlier becomes a case before this one starts
+	if m.cases != nil && m.cases.dir != "" && os.Getenv("ARGUS_NO_JOURNAL") != "1" {
+		// The run journal keeps what was found if the process dies (engine/journal.go). Local only, same place and modes as cases.
+		if j, jerr := engine.OpenJournal(m.cases.dir, engine.JournalMeta{ID: sc.ID, Target: sc.Target}); jerr == nil {
+			eng.Journal = j
+		} else {
+			fmt.Fprintln(os.Stderr, "[!] run journal:", jerr)
+		}
+	}
 	// Show every collector that will run from the first second, including those that
 	// never report progress, so the live table is complete.
 	if plan, _, perr := eng.Plan(probe); perr == nil {
@@ -499,17 +511,21 @@ func (m *manager) start(req ScanRequest) (*scan, error) {
 		defer cancel()
 		defer func() { // a panic in a late stage ends this investigation, not the server and every other one
 			if r := recover(); r != nil {
+				eng.Journal.Close(false) // keep it: the next start turns it into a case
 				sc.finish(stateFailed, fmt.Sprint("internal error: ", r), nil, event{Type: "error", Data: map[string]string{"error": fmt.Sprint("internal error: ", r)}})
 			}
 		}()
 		rep, err := eng.Run(ctx, sc.Target)
 		if err != nil {
+			eng.Journal.Close(true) // refused before collecting anything
 			sc.finish(stateFailed, err.Error(), nil, event{Type: "error", Data: map[string]string{"error": err.Error()}})
 			return
 		}
 		sc.mu.Lock()
 		sc.caseID = m.cases.save(rep)
+		saved := sc.caseID != "" || m.cases == nil || m.cases.dir == ""
 		sc.mu.Unlock()
+		eng.Journal.Close(saved) // the case is on disk: the journal has done its work (kept when saving failed)
 		m.saveReportFiles(rep)
 		summary := *rep
 		summary.Findings = nil // hits were already streamed
@@ -559,6 +575,7 @@ func (m *manager) get(id string) (*scan, bool) {
 }
 
 func (m *manager) list() []Summary {
+	m.recoverJournals()
 	m.mu.Lock()
 	scans := make([]*scan, 0, len(m.scans))
 	for _, s := range m.scans {
@@ -625,5 +642,37 @@ func (m *manager) drain(limit time.Duration) {
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// recoverJournals turns every run journal that belongs to no running scan (the process died, was killed or lost power) into an
+// ordinary case that says it was interrupted. It is local and sends nothing; it runs at most every ten seconds.
+func (m *manager) recoverJournals() {
+	if m.cases == nil || m.cases.dir == "" {
+		return
+	}
+	m.recMu.Lock()
+	defer m.recMu.Unlock()
+	if time.Since(m.recLast) < 10*time.Second {
+		return
+	}
+	m.recLast = time.Now()
+	live := func(id string) bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		s := m.scans[id]
+		return s != nil && !s.finished()
+	}
+	for _, dir := range engine.UnfinishedJournals(m.cases.dir, live) {
+		rep, info, err := engine.ReadJournal(dir)
+		if err != nil || info.Findings == 0 {
+			engine.RemoveJournal(dir) // nothing was kept, or it cannot be read: there is nothing to save
+			continue
+		}
+		engine.Salvage(rep)
+		if id := m.cases.save(rep); id != "" {
+			engine.RemoveJournal(dir)
+			fmt.Fprintf(os.Stderr, "[i] recovered an interrupted investigation as case %s (%d findings)\n", id, info.Findings)
+		}
 	}
 }
