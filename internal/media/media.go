@@ -31,6 +31,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	_ "golang.org/x/image/webp" // register the WebP decoder
 
@@ -92,11 +93,11 @@ func Similar(a, b *Image) bool {
 
 var errUnsafe = errors.New("refusing to fetch: not a public http(s) address")
 
-var allowPrivate bool
+var allowPrivate atomic.Bool
 
 // AllowPrivateHostsForTests lets tests fetch from a loopback httptest server.
 // Never call it outside tests.
-func AllowPrivateHostsForTests(v bool) { allowPrivate = v; netguard.AllowPrivateForTests(v) }
+func AllowPrivateHostsForTests(v bool) { allowPrivate.Store(v); netguard.AllowPrivateForTests(v) }
 
 // CheckURL rejects anything that is not an http(s) URL to a public host. Names
 // are resolved and every address must be public (basic SSRF/DNS-rebinding guard).
@@ -105,7 +106,7 @@ func CheckURL(ctx context.Context, raw string) error {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
 		return errUnsafe
 	}
-	if allowPrivate {
+	if allowPrivate.Load() {
 		return nil
 	}
 	h := strings.ToLower(u.Hostname())
