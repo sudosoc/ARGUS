@@ -136,6 +136,11 @@ func Open(dir string) (*Store, error) {
 	s.path = filepath.Join(dir, "settings.enc")
 	s.pass = os.Getenv("ARGUS_SETTINGS_KEY")
 	if s.pass == "" {
+		if _, err := os.Stat(s.path); err == nil {
+			if _, kerr := os.Stat(filepath.Join(dir, "settings.key")); errors.Is(kerr, os.ErrNotExist) {
+				return nil, errors.New("settings.key is missing: restore it, or delete settings.enc to start again")
+			}
+		}
 		key, err := loadKey(dir)
 		if err != nil {
 			return nil, err
@@ -169,6 +174,30 @@ func Open(dir string) (*Store, error) {
 		}
 	}
 	return s, nil
+}
+
+// reload reads settings.enc again, so a change made by another ARGUS server on the same folder is not overwritten by this one's
+// older copy. A missing or unreadable file leaves the data as it is. The caller holds s.mu and the folder lock.
+func (s *Store) reload() {
+	if s.path == "" {
+		return
+	}
+	raw, err := os.ReadFile(s.path)
+	if err != nil {
+		return
+	}
+	plain, err := s.open(raw)
+	if err != nil {
+		return
+	}
+	var d fileData
+	if json.Unmarshal(plain, &d) != nil {
+		return
+	}
+	if d.Entries == nil {
+		d.Entries = map[string]Entry{}
+	}
+	s.data = d
 }
 
 // prepareSalt makes the key for passphrase mode, with the given salt or a new random one.
@@ -298,11 +327,25 @@ func (s *Store) save() error {
 	if s.pass != "" {
 		enc = append(append(append([]byte(nil), v2Magic...), s.salt...), enc...)
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, enc, 0o600); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(s.path), ".settings-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	tmp := f.Name()
+	_, err = f.Write(enc)
+	if err == nil {
+		err = f.Chmod(0o600)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, s.path)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
 }
 
 // Update changes one provider. A nil key leaves the stored key as it is; an empty string clears it.
@@ -313,7 +356,15 @@ func (s *Store) Update(id string, enabled *bool, key *string, model, baseURL *st
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	e := s.data.Entries[p.ID]
+	unlock := s.lock()
+	defer unlock()
+	s.reload()
+	prev := s.data.Entries[p.ID]
+	hadPrev := false
+	if _, ok := s.data.Entries[p.ID]; ok {
+		hadPrev = true
+	}
+	e := prev
 	if enabled != nil {
 		e.Enabled = *enabled
 	}
@@ -337,7 +388,15 @@ func (s *Store) Update(id string, enabled *bool, key *string, model, baseURL *st
 		}
 	}
 	s.data.Entries[p.ID] = e
-	return s.save()
+	if err := s.save(); err != nil { // a failed save must not leave the new key in use
+		if hadPrev {
+			s.data.Entries[p.ID] = prev
+		} else {
+			delete(s.data.Entries, p.ID)
+		}
+		return err
+	}
+	return nil
 }
 
 // SetLLM records the chosen provider and model.
@@ -347,8 +406,16 @@ func (s *Store) SetLLM(c LLMChoice) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock := s.lock()
+	defer unlock()
+	s.reload()
+	old := s.data.LLM
 	s.data.LLM = c
-	return s.save()
+	if err := s.save(); err != nil {
+		s.data.LLM = old
+		return err
+	}
+	return nil
 }
 
 // View is one provider as the front end sees it: the key itself never leaves the server.

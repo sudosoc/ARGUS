@@ -227,8 +227,18 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 		return f
 	}
 	doc := string(pg.Body)
+	raw := sp.parse(doc, handle)
+	// a sign-in wall is a gap, never "no such account" and never a profile: tested on the raw title, before tidy blanks it
+	if siteWall(sp, raw, doc) {
+		f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)", fetch.SignIn
+		return f
+	}
 	// sign-up, log-in, landing, parked and soft-404 pages answer 200 for any handle: nothing may be read from them
 	if r := pagecheck.Page(doc, sp.name); r != pagecheck.OK {
+		if r == pagecheck.SiteOnly || r == pagecheck.Login {
+			f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)", fetch.SignIn
+			return f
+		}
 		f.Details["access"] = fetch.NotFound
 		if r == pagecheck.Wall {
 			f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" sent a "+string(r)+": nothing can be read (the account may exist)", fetch.Challenge
@@ -237,7 +247,7 @@ func read(ctx context.Context, c *httpx.Client, sp spec, handle string) models.F
 		f.Status, f.Details["reason"] = models.StatusNotFound, "the page is a "+string(r)+", not a profile"
 		return f
 	}
-	cd := tidy(sp.parse(doc, handle), sp)
+	cd := tidy(raw, sp)
 	if cd.empty() || isWall(sp, cd, doc) {
 		f.Status, f.Details["error"], f.Details["access"] = models.StatusError, sp.name+" showed a sign-in page or no profile data: nothing can be read without an account (the account may exist)", fetch.SignIn
 		return f
@@ -265,6 +275,35 @@ func accessWords(a string) string {
 	return "blocked"
 }
 
+// reWallText is the wording of the platforms' own sign-in and landing descriptions.
+var reWallText = regexp.MustCompile(`(?i)^\s*(log ?in(to)? (to )?facebook|create an account or log ?in to|tiktok - (trends start here|make your day)|\d+ million\+? members|join (instagram|linkedin|threads))`)
+
+// siteWall reports a page that is the platform's own wall: its raw title is one of the spec's wall titles with no name or
+// numbers behind it, or its description is the platform's sign-in text with no numbers. A real card whose title is the
+// site's name but whose description holds the name and counts is not a wall.
+func siteWall(sp spec, raw card, doc string) bool {
+	m := metas(doc)
+	isWallTitle := func(t string) bool {
+		t = strings.ToLower(strings.TrimSpace(html.UnescapeString(t)))
+		for _, w := range sp.wall {
+			if t == w {
+				return true
+			}
+		}
+		return false
+	}
+	if len(raw.Numbers) > 0 {
+		return false
+	}
+	if isWallTitle(raw.Name) {
+		return true
+	}
+	if strings.TrimSpace(raw.Name) == "" && isWallTitle(firstNonEmpty(m["og:title"], m["twitter:title"], extract.ParseMeta(doc).Title)) {
+		return true
+	}
+	return reWallText.MatchString(firstNonEmpty(m["og:description"], m["description"]))
+}
+
 func isWall(sp spec, cd card, doc string) bool {
 	title := strings.ToLower(strings.TrimSpace(cd.Name))
 	if title == "" {
@@ -278,6 +317,9 @@ func isWall(sp spec, cd card, doc string) bool {
 	return false
 }
 
+// boilerBio matches descriptions that the platform writes itself for every profile.
+var boilerBio = regexp.MustCompile(`(?i)^\s*(.{1,80} is on (facebook|snapchat|pinterest)\b.*|see what .{1,120} (has discovered|is discovering) on pinterest.*|user · .{1,80}|read writing from .{1,80} on medium.*|(watch|listen to|follow) .{1,80} on (twitch|spotify|soundcloud|vimeo)\b.*|log in(to)? .*)$`)
+
 // tidy removes the site's name from the title and the handle from the display name.
 func tidy(cd card, sp spec) card {
 	cd.Name = strings.TrimSpace(html.UnescapeString(cd.Name))
@@ -285,6 +327,9 @@ func tidy(cd card, sp spec) card {
 		cd.Name = strings.TrimSpace(strings.TrimSuffix(cd.Name, s))
 	}
 	cd.Bio = strings.TrimSpace(html.UnescapeString(cd.Bio))
+	if boilerBio.MatchString(cd.Bio) {
+		cd.Bio = "" // the platform's own sentence, not something the person wrote
+	}
 	cd.Photo = strings.TrimSpace(html.UnescapeString(cd.Photo))
 	if cd.Photo != "" && (!strings.HasPrefix(cd.Photo, "http") || pagecheck.Brand(cd.Photo, "")) {
 		cd.Photo = "" // the site's own logo or default artwork is not the person's picture
@@ -633,22 +678,40 @@ var (
 
 // igExternal reads the link the account sets on its profile ("external_url", "bio_links") from the data the page embeds. Only the
 // data next to the account's own "username" is read, so a suggested account's link is never taken for the owner's.
+// enclosingObject returns the JSON object around position pos: it walks back to the unmatched '{' and decodes one value from
+// there. "" when that does not decode (a brace inside a string can end the walk early; then nothing is read, not something wrong).
+func enclosingObject(doc string, pos int) string {
+	depth := 0
+	for i := pos - 1; i >= 0 && pos-i < 20000; i-- {
+		switch doc[i] {
+		case '}':
+			depth++
+		case '{':
+			if depth == 0 {
+				var raw json.RawMessage
+				if json.NewDecoder(strings.NewReader(doc[i:])).Decode(&raw) != nil {
+					return ""
+				}
+				return string(raw)
+			}
+			depth--
+		}
+	}
+	return ""
+}
+
 func igExternal(doc, handle string) []string {
 	var out []string
 	users := reIGUser.FindAllStringSubmatchIndex(doc, -1)
-	for i, loc := range users {
+	for _, loc := range users {
 		if !strings.EqualFold(doc[loc[2]:loc[3]], handle) {
 			continue
 		}
-		// the object of this account only: from the previous account's username to the next one's, at most 6000 bytes each way
-		lo, hi := max(loc[0]-6000, 0), min(loc[1]+6000, len(doc))
-		if i > 0 {
-			lo = max(lo, users[i-1][1])
+		// the innermost JSON object that holds this username: fields of a neighbouring account are never read
+		win := enclosingObject(doc, loc[0])
+		if win == "" {
+			continue
 		}
-		if i+1 < len(users) {
-			hi = min(hi, users[i+1][0])
-		}
-		win := doc[lo:hi]
 		unq := func(raw string) string {
 			var v string
 			if json.Unmarshal([]byte(`"`+raw+`"`), &v) != nil {

@@ -117,7 +117,7 @@
         const li = el("li", {}, el("b", { text: other }), el("span", { class: "muted", text: " · " + (VERDICT[c.verdict] || c.verdict) + " · " + pct(c.score) + "%" }));
         const target = find(other);
         if (target) { const b = UI.btn("Open", { cls: "xs" }); b.addEventListener("click", () => UI.showAccount(target)); li.append(" ", b); }
-        li.append(el("div", { class: "hint", text: c.signals.map((s) => s.kind + " " + pct(s.weight) + "%: " + s.reason).join("  ·  ") }));
+        li.append(el("div", { class: "hint" }, ...c.signals.flatMap((s, i) => [i ? "  ·  " : "", el("span", { text: s.kind }), " " + pct(s.weight) + "%: ", el("span", { text: s.reason })])));
         ul.append(li);
       }
       sec("May be the same person as", ul, K.hint("Similarity is not proof of identity."));

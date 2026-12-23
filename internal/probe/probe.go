@@ -36,6 +36,9 @@ type Web struct {
 // name or an IP literal.
 func FetchWeb(ctx context.Context, c *httpx.Client, host string) (*Web, error) {
 	var lastErr error
+	if strings.Contains(host, ":") && net.ParseIP(host) != nil {
+		host = "[" + host + "]" // an IPv6 literal needs brackets in a URL
+	}
 	for _, scheme := range []string{"https", "http"} {
 		u := scheme + "://" + host + "/"
 		resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 15 * time.Second})

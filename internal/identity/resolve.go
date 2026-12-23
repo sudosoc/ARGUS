@@ -202,6 +202,14 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 	if n == 0 {
 		return Result{}
 	}
+	// the order collectors answered in is network timing: sort so the same records give the same people every time
+	inputs = append([]Input(nil), inputs...)
+	sort.SliceStable(inputs, func(i, j int) bool {
+		if ki, kj := recordKey(inputs[i]), recordKey(inputs[j]); ki != kj {
+			return ki < kj
+		}
+		return inputs[i].Source < inputs[j].Source
+	})
 	nodes := make([]*node, n)
 	for i, in := range inputs {
 		nodes[i] = newNode(in)
@@ -277,6 +285,9 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 	for i, nd := range nodes {
 		for _, k := range nd.keys {
 			if j, ok := first[k]; ok {
+				if thirdParty(k, nodes[j], nd) {
+					continue
+				}
 				pa, pb := nodes[j].in.Rec.Platform, nd.in.Rec.Platform
 				union(i, j, pairWhy(pa, pb, "share "+describeKey(k), "agree"), "identifier", keyStrength(k), !strings.HasPrefix(k, "id:"), pairCode(pa, pb, "shared_key"), append([]string{pa, pb}, keyArgs(k)...))
 			} else {
@@ -308,13 +319,14 @@ func ResolveWith(inputs []Input, a Anchors, opt Options) Result {
 		}
 	}
 	// 3. same name plus several independent matching attributes
+	memo := nameMemo{}
 	for pass := 0; pass < 2; pass++ {
 		for i := 0; i < n; i++ {
 			for j := i + 1; j < n; j++ {
 				if u.find(i) == u.find(j) {
 					continue
 				}
-				nm := bestNameMatch(nodes[i].names, nodes[j].names)
+				nm := memo.best(nodes[i].names, nodes[j].names)
 				if nm == NameNone {
 					continue
 				}
@@ -484,6 +496,31 @@ func describeKey(k string) string {
 	return k
 }
 
+// nameMemo remembers MatchNames results for one resolution (a pure function): the same few hundred names meet in every pair.
+type nameMemo map[[2]string]NameMatch
+
+func (m nameMemo) match(x, y string) NameMatch {
+	k := [2]string{x, y}
+	if v, ok := m[k]; ok {
+		return v
+	}
+	v := MatchNames(x, y)
+	m[k] = v
+	return v
+}
+
+func (m nameMemo) best(a, b []string) NameMatch {
+	best := NameNone
+	for _, x := range a {
+		for _, y := range b {
+			if v := m.match(x, y); v > best {
+				best = v
+			}
+		}
+	}
+	return best
+}
+
 func bestNameMatch(a, b []string) NameMatch {
 	best := NameNone
 	for _, x := range a {
@@ -598,11 +635,22 @@ func platformConflict(nodes []*node, u *uf, x, y int) bool {
 			if out[plat] == nil {
 				out[plat] = map[string]bool{}
 			}
-			key := strings.ToLower(strings.TrimSuffix(r.URL, "/"))
-			if k := acctKey(r.URL); k != "" {
-				key = k
+			// the handle the record gives for its own platform names the account; its URL may be a repository or a post
+			own := false
+			for _, un := range r.Usernames {
+				if p, h, ok := strings.Cut(un, ":"); ok && h != "" && strings.EqualFold(p, plat) {
+					out[plat]["acct:"+plat+":"+strings.ToLower(strings.TrimPrefix(h, "@"))] = true
+					own = true
+				}
 			}
-			out[plat][key] = true
+			if own {
+				continue
+			}
+			if k := acctKey(r.URL); k != "" {
+				out[plat][k] = true
+			} else if r.URL != "" {
+				out[plat][strings.ToLower(strings.TrimSuffix(r.URL, "/"))] = true
+			}
 		}
 		return out
 	}
@@ -612,13 +660,64 @@ func platformConflict(nodes []*node, u *uf, x, y int) bool {
 		if !ok {
 			continue
 		}
-		for k := range ka {
-			if !kb[k] {
-				return true
-			}
+		if !subsetOf(ka, kb) && !subsetOf(kb, ka) { // one side knowing more readings of the same account is no conflict
+			return true
 		}
 	}
 	return false
+}
+
+func subsetOf(a, b map[string]bool) bool {
+	for k := range a {
+		if !b[k] {
+			return false
+		}
+	}
+	return true
+}
+
+// thirdParty reports whether a shared account or site key is something neither record owns: both state full names that
+// contradict, and the key is not the account of either record (an employer's account or site that two colleagues both list).
+func thirdParty(k string, a, b *node) bool {
+	if !strings.HasPrefix(k, "site:") && !strings.HasPrefix(k, "acct:") {
+		return false
+	}
+	ra, rb := a.in.Rec, b.in.Rec
+	if strings.EqualFold(ra.Platform, "Website") || strings.EqualFold(rb.Platform, "Website") {
+		return false
+	}
+	if strings.HasPrefix(k, "acct:") {
+		parts := strings.SplitN(k, ":", 3)
+		if len(parts) == 3 {
+			for _, r := range []models.Record{ra, rb} {
+				if _, ok := r.IDs[parts[1]]; ok {
+					return false // a key kind (SSH, OpenPGP...) held by both, not a linked account
+				}
+			}
+		}
+	}
+	for _, r := range []models.Record{ra, rb} {
+		if acctKey(r.URL) == k {
+			return false
+		}
+		for _, un := range r.Usernames {
+			if p, h, ok := strings.Cut(un, ":"); ok && "acct:"+strings.ToLower(p)+":"+strings.ToLower(strings.TrimPrefix(h, "@")) == k {
+				if strings.EqualFold(p, r.Platform) {
+					return false
+				}
+			}
+		}
+	}
+	full := func(n *node) string {
+		for _, x := range n.names {
+			if len(strings.Fields(x)) >= 2 {
+				return x
+			}
+		}
+		return ""
+	}
+	na, nb := full(a), full(b)
+	return na != "" && nb != "" && MatchNames(na, nb) == NameNone
 }
 
 // isWeak: a single unnamed account that matched only through its handle.

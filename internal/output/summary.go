@@ -71,7 +71,7 @@ ul{margin:2pt 0 0 14pt;padding:0}li{margin:1pt 0}.k{color:#555}.two{display:flex
 
 func briefHTML(w io.Writer, r *models.Report) error {
 	d := briefData{Title: "Executive brief", Level: "no assessment", Headline: "No conclusion could be drawn from the evidence collected.",
-		When: r.StartedAt.Format("2006-01-02 15:04 MST"), Counts: fmt.Sprintf("%d findings · %d accounts · %d pages read", len(r.Findings), len(r.Accounts), len(r.Evidence))}
+		When: r.StartedAt.Format("2006-01-02 15:04 MST"), Counts: fmt.Sprintf("%d findings · %d accounts · %d pages read", len(r.Hits()), len(r.Accounts), len(r.Evidence))}
 	t := r.Target
 	for _, kv := range [][2]string{{"Name", t.FullName}, {"Username", t.Username}, {"E-mail", t.Email}, {"Phone", t.Phone}, {"Domain", t.Domain}, {"IP", t.IP}, {"Company", t.Company}, {"Location", t.Location}} {
 		if kv[1] != "" {
@@ -91,7 +91,7 @@ func briefHTML(w io.Writer, r *models.Report) error {
 	}
 	// Key evidence: the best-scoring identity's accounts first, then the highest-confidence findings with a link.
 	seen := map[string]bool{}
-	fs := append([]models.Finding(nil), r.Findings...)
+	fs := r.Hits() // a result that says "not found" is not evidence
 	sort.SliceStable(fs, func(i, j int) bool { return fs[i].Confidence > fs[j].Confidence })
 	for _, f := range fs {
 		if len(d.Evidence) >= 6 {

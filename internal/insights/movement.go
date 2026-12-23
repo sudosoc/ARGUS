@@ -41,7 +41,7 @@ func parseLatLon(s string) (float64, float64, bool) {
 	}
 	la, e1 := strconv.ParseFloat(strings.TrimSpace(a), 64)
 	lo, e2 := strconv.ParseFloat(strings.TrimSpace(b), 64)
-	if e1 != nil || e2 != nil || la < -90 || la > 90 || lo < -180 || lo > 180 {
+	if e1 != nil || e2 != nil || !(la >= -90 && la <= 90 && lo >= -180 && lo <= 180) {
 		return 0, 0, false
 	}
 	return la, lo, true

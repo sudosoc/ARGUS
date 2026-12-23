@@ -51,6 +51,20 @@ func fold(s string) string {
 	return b.String()
 }
 
+// ascii is true for a non-empty a-z word. Other scripts have no single spelling in an address, and the patterns cut the first
+// letter by bytes, so a name in Arabic or Chinese is not turned into one.
+func ascii(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < 'a' || r > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
 // Split returns the first and last name of a full name ("Layla Amr Hassan" → layla, hassan); both are lower-case letters only.
 func Split(full string) (first, last string, ok bool) {
 	w := strings.Fields(full)
@@ -58,7 +72,7 @@ func Split(full string) (first, last string, ok bool) {
 		return "", "", false
 	}
 	first, last = fold(w[0]), fold(w[len(w)-1])
-	return first, last, first != "" && last != ""
+	return first, last, ascii(first) && ascii(last)
 }
 
 // Result is the pattern that explained the most addresses.
@@ -89,9 +103,15 @@ func Infer(domain string, emails, names []string) (Result, bool) {
 	}
 	best := Result{}
 	score := map[string]*Result{}
-	for local, addr := range locals {
-		for _, p := range people {
-			for _, pat := range Patterns {
+	sorted := make([]string, 0, len(locals))
+	for local := range locals {
+		sorted = append(sorted, local)
+	}
+	sort.Strings(sorted) // map order must not change which examples are shown
+	for _, local := range sorted {
+		addr := locals[local]
+		for _, pat := range Patterns {
+			for _, p := range people {
 				if pat.Build(p.f, p.l) != local {
 					continue
 				}
@@ -100,10 +120,11 @@ func Infer(domain string, emails, names []string) (Result, bool) {
 					r = &Result{Pattern: pat.Name}
 					score[pat.Name] = r
 				}
-				r.Matched++
+				r.Matched++ // an address counts once for a pattern, however many people share the name
 				if len(r.Examples) < 4 {
 					r.Examples = append(r.Examples, p.full+" → "+addr)
 				}
+				break
 			}
 		}
 	}

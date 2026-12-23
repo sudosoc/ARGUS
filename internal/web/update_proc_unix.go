@@ -18,6 +18,14 @@ func detach(cmd *exec.Cmd) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.Setsid = true
+	if cmd.Cancel != nil { // made with CommandContext: stop the whole group, not only the shell, or its children keep the output open
+		cmd.Cancel = func() error {
+			if cmd.Process == nil {
+				return nil
+			}
+			return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		}
+	}
 }
 
 // execSelf replaces the running server with path (same process id, terminal and open standard streams). Every other

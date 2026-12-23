@@ -81,3 +81,18 @@ func TestRefusedSourceIsAGapNotNoActivity(t *testing.T) {
 		t.Errorf("a 404 must stay silent: %+v", got)
 	}
 }
+
+func TestUnreadableAnswerIsAGap(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("<html>maintenance</html>")) }))
+	defer srv.Close()
+	useOnly(t, srv.URL)
+	got := scanOnce(t, "alice")
+	if len(got) != 2 {
+		t.Fatalf("want one gap per source: %+v", got)
+	}
+	for _, f := range got {
+		if f.Status != models.StatusError || !strings.Contains(f.Details["error"], "unreadable") {
+			t.Errorf("%+v", f)
+		}
+	}
+}

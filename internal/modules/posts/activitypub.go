@@ -121,8 +121,10 @@ func activityPub(ctx context.Context, c *httpx.Client, sp *spacer, name, host st
 	for n := 0; n < maxOutboxPages && page != nil && len(res.items) < maxPosts; n++ {
 		items := append(page.OrderedItems, page.Items...)
 		if n == 0 && len(items) == 0 { // the collection itself: its first page is embedded or named
-			page = st.follow(ctx, page.First)
+			var fc int
+			page, fc = st.follow(ctx, page.First)
 			if page == nil {
+				apStopped(&res, fc)
 				break
 			}
 			items = append(page.OrderedItems, page.Items...)
@@ -139,9 +141,25 @@ func activityPub(ctx context.Context, c *httpx.Client, sp *spacer, name, host st
 		if n+1 >= maxOutboxPages || len(res.items) >= maxPosts {
 			break
 		}
-		page = st.follow(ctx, page.Next)
+		var nc int
+		page, nc = st.follow(ctx, page.Next)
+		if page == nil {
+			apStopped(&res, nc)
+		}
 	}
 	return res
+}
+
+// apStopped records why a later outbox page could not be read (code 0 = the collection simply ends): a server that began to refuse
+// unsigned requests is "signed", anything else is a gap note, so a failure is never read as "no public items".
+func apStopped(res *apResult, code int) {
+	switch {
+	case code == 0:
+	case code == 401 || code == 403:
+		res.signed = code
+	case code != 404:
+		res.note = "the outbox stopped answering" + httpNote(code) + ": partial"
+	}
 }
 
 // resolve finds the account's actor: WebFinger first, then its profile addresses asked for ActivityPub JSON. code is the last
@@ -157,7 +175,7 @@ func (st *apState) resolve(ctx context.Context, name, host string) (*apObject, s
 	}
 	code := 0
 	if st.sp.wait(ctx) {
-		resp, err := st.c.Do(ctx, httpx.Request{URL: base + "/.well-known/webfinger?resource=" + url.QueryEscape("acct:"+name+"@"+host), Timeout: 20 * time.Second, MaxBody: 1 << 20,
+		resp, err := st.c.Do(ctx, httpx.Request{URL: base + "/.well-known/webfinger?resource=" + url.QueryEscape("acct:"+name+"@"+host), Timeout: 20 * time.Second, MaxBody: 1 << 20, NoRetry: true,
 			Headers: map[string]string{"Accept": "application/jrd+json, application/json"}})
 		if err == nil {
 			code = resp.StatusCode
@@ -198,7 +216,7 @@ func (st *apState) get(ctx context.Context, u string) (*apObject, int) {
 	if media.CheckURL(ctx, u) != nil {
 		return nil, 0
 	}
-	resp, err := st.c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second, MaxBody: 4 << 20, PublicOnly: true, Headers: map[string]string{"Accept": apAccept}})
+	resp, err := st.c.Do(ctx, httpx.Request{URL: u, Timeout: 20 * time.Second, MaxBody: 4 << 20, NoRetry: true, PublicOnly: true, Headers: map[string]string{"Accept": apAccept}})
 	if err != nil {
 		return nil, 0
 	}
@@ -213,20 +231,18 @@ func (st *apState) get(ctx context.Context, u string) (*apObject, int) {
 }
 
 // follow reads the page a "first" or "next" names: an address, or the page itself embedded.
-func (st *apState) follow(ctx context.Context, raw json.RawMessage) *apObject {
+func (st *apState) follow(ctx context.Context, raw json.RawMessage) (*apObject, int) {
 	if s := rawString(raw); s != "" {
-		p, _ := st.get(ctx, s)
-		return p
+		return st.get(ctx, s)
 	}
 	var o apObject
 	if len(raw) > 0 && raw[0] == '{' && json.Unmarshal(raw, &o) == nil {
 		if len(o.OrderedItems)+len(o.Items) == 0 && o.ID != "" {
-			p, _ := st.get(ctx, o.ID)
-			return p
+			return st.get(ctx, o.ID)
 		}
-		return &o
+		return &o, 200
 	}
-	return nil
+	return nil, 0
 }
 
 // software asks the server's NodeInfo which software it runs, for the platform name ("Fediverse" when it does not say).
@@ -266,7 +282,7 @@ func (st *apState) getJSON(ctx context.Context, u string, out any) bool {
 	if !st.sp.wait(ctx) || media.CheckURL(ctx, u) != nil {
 		return false
 	}
-	resp, err := st.c.Do(ctx, httpx.Request{URL: u, Timeout: 15 * time.Second, MaxBody: 1 << 20, PublicOnly: true, Headers: map[string]string{"Accept": "application/json"}})
+	resp, err := st.c.Do(ctx, httpx.Request{URL: u, Timeout: 15 * time.Second, MaxBody: 1 << 20, NoRetry: true, PublicOnly: true, Headers: map[string]string{"Accept": "application/json"}})
 	if err != nil || resp.StatusCode != 200 {
 		return false
 	}

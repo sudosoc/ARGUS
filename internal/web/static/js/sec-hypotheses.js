@@ -24,6 +24,7 @@
   const board = { id: "hypotheses", label: "Hypothesis board", icon: "layers", group: "Your analysis", always: true, count: () => list().length,
     render(page) {
       if (!UI.notes.ready()) { page.append(K.hint("The board can be used once the scan has finished.")); return; }
+      if (UI.syncAnalysis) UI.syncAnalysis(); // a reload may have shown an older board than the one saved
       const status = el("span", { class: "hint" });
       const host = el("div", {});
       const draw = () => {

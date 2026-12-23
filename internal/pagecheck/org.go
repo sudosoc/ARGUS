@@ -17,7 +17,9 @@ var (
 	// an organisation noun in the display name itself ("Chess Club", "Acme Inc")
 	orgName = regexp.MustCompile(`(?i)\b(society|club|association|foundation|ltd|inc|llc|gmbh|corp|university|college|department|committee|council|chapter|official|team|community|group|fan ?page|news)\b`)
 	// a person's words about themself: first person, or a role held at an institution ("student at X University")
-	person       = regexp.MustCompile(`(?i)\b(i|i'm|i’m|i am|my|me|myself|ive|i've)\b|\b(student|studying|undergrad|graduate|alumn[ai]|engineer|developer|programmer|researcher|professor|lecturer|teacher|intern|founder of|works? at|working at|ceo|cto|phd|msc|bsc|freelance|consultant|designer|writer|author)\b`)
+	person = regexp.MustCompile(`(?i)\b(i|i'm|i’m|i am|my|me|myself|ive|i've)\b|\b(student|studying|undergrad|graduate|alumn[ai]|engineer|developer|programmer|researcher|professor|lecturer|teacher|intern|founder of|works? at|working at|ceo|cto|phd|msc|bsc|freelance|consultant|designer|writer|author)\b`)
+	// "Nurse at Cairo University", "Journalist, Daily Press": the bio names where a person works, it does not describe the page
+	affiliation  = regexp.MustCompile(`(?i)((\b(at|with|for)\s+|@\s*)[^.;|]*$|^[^,|]{2,40}[,|]\s)`)
 	roleAudience = regexp.MustCompile(`(?i)\b(student|developer|engineer|programmer|researcher|designer|writer|author|teacher|alumni|alumnae|graduate)s?\s+(community|group|team|club|society|network|association)\b`)
 	// an audience count written as visitors see it: "920 followers", "1.2K likes"
 	audience = regexp.MustCompile(`(?i)^\s*[\d.,]+\s*[kmb]?\s*(followers?|likes?|members?|subscribers?)\b`)
@@ -36,7 +38,8 @@ func Organisation(name, bio string, numbers map[string]string) (bool, string) {
 	}
 	var why []string
 	switch {
-	case bio != "" && len([]rune(bio)) <= 200 && orgEnd.MatchString(strings.TrimRight(bio, " .!")):
+	case bio != "" && len([]rune(bio)) <= 200 && orgEnd.MatchString(strings.TrimRight(bio, " .!")) &&
+		(!affiliation.MatchString(strings.TrimRight(bio, " .!")) || orgName.MatchString(name)):
 		why = append(why, "the bio describes the page as an organisation ("+lastWords(bio)+")")
 	case bio != "" && orgSelf.MatchString(bio):
 		why = append(why, "the page calls itself an official or institutional page")

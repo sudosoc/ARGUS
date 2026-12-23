@@ -57,6 +57,10 @@ type result struct {
 	Evidence []models.Evidence // what was fetched to produce it
 }
 
+// noRetry makes a posts read one attempt only: "the first refusal or rate limit stops that place" must not be undone by the client's
+// automatic repeat of a 429 or 5xx.
+func noRetry(r *httpx.Request) { r.NoRetry = true }
+
 // legacy adapts a fetcher that returns (items, profile URL, note).
 func legacy(f func(context.Context, *httpx.Client, string) ([]models.Post, string, string)) func(context.Context, *httpx.Client, string) result {
 	return func(ctx context.Context, c *httpx.Client, h string) result {
@@ -169,7 +173,7 @@ func finding(c collector, handle string, res result) models.Finding {
 				}
 			}
 		}
-	case note != "" && strings.Contains(note, "account with this name"):
+	case note != "" && strings.HasPrefix(note, "no ") && strings.Contains(note, " with this name"): // account, channel, user…
 		f.Status = models.StatusNotFound
 		f.Details["note"] = note
 	case note != "":

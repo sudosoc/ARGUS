@@ -44,7 +44,7 @@ func reddit(ctx context.Context, c *httpx.Client, handle string) ([]models.Post,
 				} `json:"children"`
 			} `json:"data"`
 		}
-		code, ok := util.GetJSONStatus(ctx, c, redditBase+"/user/"+url.PathEscape(name)+"/"+kind+".json?limit=100&raw_json=1", &r)
+		code, ok := util.GetJSONStatus(ctx, c, redditBase+"/user/"+url.PathEscape(name)+"/"+kind+".json?limit=100&raw_json=1", &r, noRetry)
 		if !ok {
 			switch {
 			case code == 404:

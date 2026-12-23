@@ -59,14 +59,14 @@ func writeMarkdown(w io.Writer, r *models.Report) error {
 				}
 				var parts []string
 				for _, f := range fs {
-					v := f.Value
+					v := mdText(f.Value)
 					if link {
-						v = "[[" + v + "]]"
+						v = "[[" + mdWiki(f.Value) + "]]"
 					}
 					if f.Confirmed {
 						v += " ✔"
 					}
-					parts = append(parts, v+" ("+strings.Join(f.Sources, ", ")+")")
+					parts = append(parts, v+" ("+mdText(strings.Join(f.Sources, ", "))+")")
 				}
 				fmt.Fprintf(&b, "- %s: %s\n", label, strings.Join(parts, "; "))
 			}
@@ -80,7 +80,7 @@ func writeMarkdown(w io.Writer, r *models.Report) error {
 			facts("accounts", id.Usernames, false)
 			facts("websites", id.Websites, false)
 			if id.Bio != "" {
-				fmt.Fprintf(&b, "- bio: %s\n", oneLine(id.Bio, 400))
+				fmt.Fprintf(&b, "- bio: %s\n", mdText(oneLine(id.Bio, 400)))
 			}
 			for _, c := range id.Conflicts {
 				fmt.Fprintf(&b, "- ⚠ conflict: %s\n", c)
@@ -97,9 +97,9 @@ func writeMarkdown(w io.Writer, r *models.Report) error {
 			if _, ok := by[e.typ]; !ok {
 				kinds = append(kinds, e.typ)
 			}
-			v := e.val
+			v := mdText(e.val)
 			if e.typ == models.EntDomain || e.typ == models.EntName || e.typ == models.EntOrg || e.typ == models.EntEmail || e.typ == models.EntUsername {
-				v = "[[" + v + "]]"
+				v = "[[" + mdWiki(e.val) + "]]"
 			}
 			by[e.typ] = append(by[e.typ], v)
 		}
@@ -148,7 +148,7 @@ func writeMarkdown(w io.Writer, r *models.Report) error {
 			}
 			fmt.Fprintf(&b, "- %s — %s, %.0f%%\n", link, f.Status, f.Confidence*100)
 			for _, l := range detailLines(f.Details, 8) {
-				fmt.Fprintf(&b, "  - %s\n", l)
+				fmt.Fprintf(&b, "  - %s\n", mdText(l))
 			}
 		}
 		b.WriteString("\n")
@@ -157,7 +157,7 @@ func writeMarkdown(w io.Writer, r *models.Report) error {
 	if len(r.Timeline) > 0 {
 		b.WriteString("## Timeline\n\n")
 		for _, e := range r.Timeline {
-			fmt.Fprintf(&b, "- %s — %s (%s)\n", e.Date, e.Event, e.Source)
+			fmt.Fprintf(&b, "- %s — %s (%s)\n", mdText(e.Date), mdText(e.Event), mdText(e.Source))
 		}
 		b.WriteString("\n")
 	}
@@ -218,9 +218,30 @@ func isWebURL(u string) bool {
 
 func oneLine(s string, max int) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > max {
-		s = s[:max] + "…"
+	if r := []rune(s); len(r) > max { // cut on characters, never inside one
+		s = string(r[:max]) + "…"
 	}
+	return s
+}
+
+// mdText makes scraped text safe to put in a Markdown note: one line, and no character that would turn it into an image,
+// link, wikilink, HTML tag or heading. A viewer that loads remote pictures must not contact a host named by the subject's pages.
+func mdText(s string) string {
+	s = strings.ToValidUTF8(strings.Join(strings.Fields(s), " "), "\uFFFD")
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\', '`', '*', '_', '[', ']', '<', '>', '!', '#', '|':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// mdWiki is a value placed inside [[ ]]: the characters that would end or split the link are dropped.
+func mdWiki(s string) string {
+	s = strings.NewReplacer("[", "", "]", "", "|", " ", "#", " ", "<", "", ">", "").Replace(strings.Join(strings.Fields(s), " "))
 	return s
 }
 
@@ -405,16 +426,13 @@ func writePostsMarkdown(b *strings.Builder, r *models.Report) {
 		n = 40
 	}
 	for _, p := range r.Posts[:n] {
-		text := strings.Join(strings.Fields(p.Text), " ")
-		if len([]rune(text)) > 240 {
-			text = string([]rune(text)[:240]) + "…"
-		}
+		text := mdText(oneLine(p.Text, 240))
 		d := p.Time
 		if len(d) > 10 {
 			d = d[:10]
 		}
-		fmt.Fprintf(b, "- %s · %s %s · %s", d, p.Platform, p.Kind, text)
-		if p.URL != "" {
+		fmt.Fprintf(b, "- %s · %s %s · %s", mdText(d), mdText(p.Platform), mdText(p.Kind), text)
+		if isWebURL(p.URL) && !strings.ContainsAny(p.URL, "<> \t\r\n") {
 			fmt.Fprintf(b, " <%s>", p.URL)
 		}
 		b.WriteString("\n")

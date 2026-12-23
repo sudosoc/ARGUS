@@ -34,8 +34,8 @@ func followLinks(ctx context.Context, c *httpx.Client, f *models.Finding, sp spe
 			break
 		}
 		h := hostOf(l)
-		if h == "" || isSocialHost(h) || strings.Contains(h, "carrd.co") {
-			continue
+		if h == "" || isSocialHost(h) || hostedPage(h) {
+			continue // a platform page or a shortener is not the person's own site: its domain and footer links are the platform's
 		}
 		doc, final, ev, ok := fetchPublic(ctx, c, l)
 		f.Evidence = append(f.Evidence, ev)
@@ -107,20 +107,56 @@ func norm(u string) string {
 	return strings.TrimPrefix(strings.ToLower(p.Hostname()), "www.") + strings.TrimRight(strings.ToLower(p.EscapedPath()), "/")
 }
 
-// linksBack reports whether any of the page's links is this profile.
+// netAlias maps hosts of one network to a single name.
+var netAlias = map[string]string{"twitter.com": "x.com", "threads.com": "threads.net", "telegram.me": "t.me", "fb.com": "facebook.com", "mobile.twitter.com": "x.com"}
+
+func netOf(host string) string {
+	if a, ok := netAlias[host]; ok {
+		return a
+	}
+	return registrable(host)
+}
+
+// linksBack reports whether any of the page's links is this profile: the same address (with the same query when the profile's
+// own address has one), or the same handle on the same network. A handle on another site, or another member number on a
+// forum, is not a link back.
 func linksBack(links []string, sp spec, handle, profileURL string) bool {
-	want := norm(profileURL)
-	h := strings.ToLower(handle)
+	pu, err := url.Parse(profileURL)
+	if err != nil || pu.Hostname() == "" {
+		return false
+	}
+	h, host := strings.ToLower(handle), hostOf(profileURL)
+	ownHost := h != "" && strings.HasPrefix(host, h+".") // handle.tumblr.com: the host is the account
 	for _, l := range links {
-		n := norm(l)
-		if n == "" {
+		u, err := url.Parse(l)
+		if err != nil || u.Hostname() == "" {
 			continue
 		}
-		if n == want {
+		if ownHost {
+			if hostOf(l) == host {
+				return true
+			}
+			continue
+		}
+		n := norm(l)
+		if n == norm(profileURL) && (pu.RawQuery == "" || u.RawQuery == pu.RawQuery) {
 			return true
 		}
-		// the same network and the same handle (instagram.com/handle/, x.com/@handle, t.me/handle…)
-		if strings.Contains(n, strings.ToLower(strings.SplitN(hostOf(profileURL), ".", 2)[0])) && (strings.HasSuffix(n, "/"+h) || strings.HasSuffix(n, "/@"+h)) {
+		if pu.RawQuery == "" && h != "" && netOf(hostOf(l)) == netOf(host) && (strings.HasSuffix(n, "/"+h) || strings.HasSuffix(n, "/@"+h)) {
+			return true
+		}
+	}
+	return false
+}
+
+// hostedPage reports whether a host is a link-in-bio platform or a shortener: the person's page on it is not "their own site",
+// and the platform's own domain and footer accounts must never become leads.
+func hostedPage(h string) bool {
+	if shorteners[h] {
+		return true
+	}
+	for _, s := range []string{"beacons.ai", "bio.link", "about.me", "lnk.bio", "solo.to", "taplink.cc", "campsite.bio", "patreon.com", "ko-fi.com", "linktr.ee", "carrd.co", "bit.ly"} {
+		if h == s || strings.HasSuffix(h, "."+s) {
 			return true
 		}
 	}

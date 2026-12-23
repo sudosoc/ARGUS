@@ -16,7 +16,7 @@ import (
 
 const maxTLSHosts = 10
 
-var tlsHostRe = regexp.MustCompile(`https?://([a-zA-Z0-9.-]+)`)
+var tlsHostRe = regexp.MustCompile(`https?://([a-zA-Z0-9.-]+(?::\d+)?)`)
 
 // tlsStage names the hosts behind the certificate failures and says why each was refused. The checks themselves stay failed (verification is
 // never relaxed); the diagnosis only tells a server that forgot its intermediate certificate apart from one that is untrusted, expired,
@@ -32,6 +32,11 @@ func (e *Engine) tlsStage(ctx context.Context, rep *models.Report) {
 		}
 	}
 	if len(counts) == 0 || ctx.Err() != nil {
+		return
+	}
+	if e.cfg.Proxied {
+		// The diagnosis dials the host itself, which would send the operator's own address around the proxy they chose.
+		rep.Skipped = append(rep.Skipped, "tls: certificate failures were not diagnosed, because the diagnosis connects directly and a proxy is configured")
 		return
 	}
 	hosts := make([]string, 0, len(counts))

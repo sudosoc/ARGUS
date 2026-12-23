@@ -33,14 +33,14 @@
     { id: "pg-person", label: "Person", icon: "id", title: "people found", count: sumCount("identity"), map: true,
       parts: [{ tab: "identity" }, { tab: "insights", only: ["persona", "authenticity", "life", "hidden", "explain", "hypotheses"], label: "Insights" }] },
     { id: "pg-accounts", label: "Accounts", icon: "at", title: "accounts found", count: sumCount("accounts"), map: true,
-      parts: [{ tab: "accounts" }, { tab: "footprint", skip: ["accounts"], label: "Web footprint" }] },
+      parts: [{ tab: "accounts" }, { tab: "footprint", label: "Web footprint" }] },
     // Posts get a page of their own: one feed for every place and account, their sources, and what they add up to.
     { id: "pg-posts", label: "Posts", icon: "layers", title: "public posts copied", count: sumCount("posts"), parts: [{ tab: "posts" }] },
     { id: "pg-network", label: "Connections", icon: "graph", title: "how the values and people link", map: true,
       parts: [{ tab: "graph" }, { tab: "insights", only: ["associates"], label: "People around them" }] },
     { id: "pg-infra", label: "Infrastructure", icon: "server", title: "domains, IPs and exposures", count: sumCount("infrastructure", "exposure"), warn: true, map: true, parts: [{ tab: "infrastructure" }, { tab: "exposure" }] },
     { id: "pg-media", label: "Places & time", icon: "map", title: "pictures, places and dates", count: sumCount("media", "location"), map: true,
-      parts: [{ tab: "media", skip: ["timeline"] }, { tab: "location" }, { tab: "insights", only: ["movement"], label: "Location" }, { tab: "timeline" }] },
+      parts: [{ tab: "media" }, { tab: "location" }, { tab: "insights", only: ["movement"], label: "Location" }, { tab: "timeline" }] },
     { id: "pg-evidence", label: "Evidence & report", icon: "shield", title: "checks that gave no answer", count: sumCount("evidence"), warn: true, map: true,
       parts: [{ tab: "findings", label: "Findings" }, { tab: "evidence", composed: true, label: "Evidence" }, { tab: "reports" }] },
   ];
@@ -115,6 +115,8 @@
     try { return s.count(M); } catch (e) { return null; }
   }
   const isEmpty = (s, M) => !s.always && s.count && secCount(s, M) === 0;
+  // One definition of "this section holds something": shared by the page map and the Summary's case at a glance.
+  const hasData = (s, M) => !isEmpty(s, M) && (!s.count || (secCount(s, M) || 0) > 0);
 
   function pickSection(t, M) {
     let id = state.sec[t.id] || UI.session.get("sec_" + t.id);
@@ -280,7 +282,7 @@
   function pageMap(page, M, id) {
     const t = tabDef(id);
     const secs = t.sections.filter((x) => x.id !== "map");
-    const full = secs.filter((x) => !isEmpty(x, M)), empty = secs.filter((x) => isEmpty(x, M));
+    const full = secs.filter((x) => hasData(x, M)), empty = secs.filter((x) => !hasData(x, M));
     const total = full.reduce((n, x) => n + (secCount(x, M) || 0), 0);
     page.append(el("div", { class: "pm-head" },
       el("h2", { class: "pm-title" }, UI.icon(t.icon), el("span", { text: t.label })),
@@ -500,7 +502,7 @@
   /** Every page with its count and how many of its sections hold something: the Summary's map of the case. */
   UI.pageInfo = function pageInfo(M) {
     return pages().map((p) => ({ id: p.id, label: p.label, icon: p.icon, title: p.title, warn: p.warn, count: tabCount(p, M) || 0,
-      full: p.sections.filter((s) => s.id !== "map" && !isEmpty(s, M) && (!s.count || (secCount(s, M) || 0) > 0)).length,
+      full: p.sections.filter((s) => s.id !== "map" && hasData(s, M)).length,
       total: p.sections.filter((s) => s.id !== "map").length }));
   };
 

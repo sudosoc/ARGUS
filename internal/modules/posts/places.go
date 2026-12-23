@@ -269,9 +269,16 @@ func wikipedia(ctx context.Context, c *httpx.Client, handle string) result {
 				SizeDiff  int    `json:"sizediff"`
 			} `json:"usercontribs"`
 		} `json:"query"`
+		Error *struct {
+			Code string `json:"code"`
+			Info string `json:"info"`
+		} `json:"error"`
 	}
 	if !decode(body, &r) {
 		return result{URL: page, Evidence: ev, Note: "Wikipedia answered with something unreadable: nothing was read"}
+	}
+	if r.Error != nil { // HTTP 200 with an error body (ratelimited, readonly…): a refusal, not an empty account
+		return result{URL: page, Evidence: ev, Note: "Wikipedia refused the request (" + r.Error.Code + "): not collected"}
 	}
 	var out []models.Post
 	for _, ct := range r.Query.Contribs {

@@ -18,6 +18,9 @@ import (
 // are *verified cross-links*, which lets identity resolution join records
 // across platforms without guessing.
 func wikidata(ctx context.Context, c *httpx.Client, t models.Target, emit func(models.Finding)) {
+	if !two(t.FullName) {
+		return // a name search with no or one word asks every service for everybody
+	}
 	var sr struct {
 		Search []struct {
 			ID          string `json:"id"`

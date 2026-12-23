@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
 	"github.com/sudosoc/argus/internal/util"
@@ -209,8 +210,20 @@ func feeds(ctx context.Context, c *httpx.Client, base string, emit func(models.F
 	if err != nil {
 		return
 	}
-	fu := bu.ResolveReference(ref).String()
-	resp, ok := get(ctx, c, fu, 2<<20)
+	fuu := bu.ResolveReference(ref)
+	fu := fuu.String()
+	var resp *httpx.Response
+	if strings.EqualFold(fuu.Host, bu.Host) {
+		resp, ok = get(ctx, c, fu, 2<<20)
+	} else {
+		// the page chose this address, the operator did not: public hosts only, checked again on every redirect and connect
+		if media.CheckURL(ctx, fu) != nil {
+			return
+		}
+		r, err := c.Do(ctx, httpx.Request{URL: fu, PublicOnly: true, Timeout: 20 * time.Second, MaxBody: 2 << 20})
+		ok = err == nil && r.StatusCode == 200
+		resp = r
+	}
 	if !ok {
 		return
 	}

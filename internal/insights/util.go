@@ -200,7 +200,15 @@ func (c *ctx) protectedTag(text string) bool {
 
 // protected reports whether free text touches a protected category, and counts it as withheld.
 func (c *ctx) protected(text string) bool {
-	if sensitive.Is(text) {
+	hit, ok := c.prot[text]
+	if !ok {
+		hit = sensitive.Is(text)
+		if c.prot == nil {
+			c.prot = map[string]bool{}
+		}
+		c.prot[text] = hit
+	}
+	if hit {
 		c.withheld++
 		return true
 	}

@@ -57,15 +57,14 @@ func Generate(t models.Target) []Dork {
 		add("reputation", `"%s" (site:abuseipdb.com OR site:virustotal.com OR site:otx.alienvault.com OR site:greynoise.io)`, ip)
 		add("leaks", `"%s" (site:pastebin.com OR site:github.com OR site:gist.github.com)`, ip)
 	}
-	if n := t.FullName; n != "" {
+	if n := strings.ReplaceAll(t.FullName, `"`, " "); strings.TrimSpace(n) != "" {
+		n = strings.Join(strings.Fields(n), " ")
 		add("name", `"%s"`, n)
 		if loc != "" {
 			add("name", `"%s" "%s"`, n, loc)
 		}
-		// other usual spellings (Elsayed / Alsayed / El Sayed): a person is often written differently in the sources
-		for _, v := range identity.SearchVariants(n, 2) {
-			add("name", `"%s"`, v)
-			add("profile", `"%s" (site:linkedin.com/in OR site:facebook.com)`, v)
+		if c := t.Company; c != "" {
+			add("people", `"%s" "%s"`, n, c)
 		}
 		for _, site := range []string{"linkedin.com/in", "facebook.com", "twitter.com", "instagram.com", "github.com"} {
 			add("profile", `"%s" site:%s`, n, site)
@@ -73,8 +72,10 @@ func Generate(t models.Target) []Dork {
 		add("documents", `"%s" (filetype:pdf OR filetype:doc OR filetype:docx)`, n)
 		add("documents", `"%s" (resume OR cv OR "curriculum vitae")`, n)
 		add("documents", `"%s" (filetype:xls OR filetype:xlsx OR filetype:csv)`, n)
-		if c := t.Company; c != "" {
-			add("people", `"%s" "%s"`, n, c)
+		// other usual spellings (Elsayed / Alsayed / El Sayed): last, so the cap never drops the typed name's own queries for them
+		for _, v := range identity.SearchVariants(n, 2) {
+			add("name", `"%s"`, v)
+			add("profile", `"%s" (site:linkedin.com/in OR site:facebook.com)`, v)
 		}
 	}
 	if w := t.Wallet; w != "" {

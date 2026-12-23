@@ -9,10 +9,11 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sudosoc/argus/internal/httpx"
 )
 
 // A site definition whose domain no longer exists answers every check with a DNS error. That is not a coverage gap of the run, it is a
@@ -101,18 +102,36 @@ type deadRecord struct {
 	Last time.Time `json:"last"`
 }
 
+// deadForget is how long a sighting counts: a definition found gone once long ago and fine since is not "gone in two runs".
+const deadForget = 30 * 24 * time.Hour
+
+// deadMu serialises the read-change-write of the store within one process (pivot rounds and two web scans can end together).
+var deadMu sync.Mutex
+
 // noteDead records that a definition was found gone in this run and returns the definitions that have now been found gone in two
-// runs at least an hour apart, which are safe to switch off. The store is a small JSON file next to the disabled list.
+// runs at least an hour apart, which are safe to switch off. The store is a small JSON file next to the disabled list, written
+// atomically; a file that exists but cannot be read is left alone (nothing is recorded, nothing disabled) instead of being
+// replaced by this run's names alone.
 func noteDead(path string, names []string, now time.Time) (disable []string) {
 	if path == "" || len(names) == 0 {
 		return nil
 	}
+	deadMu.Lock()
+	defer deadMu.Unlock()
 	store := map[string]deadRecord{}
 	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, &store)
+		if json.Unmarshal(b, &store) != nil {
+			return nil
+		}
+		if store == nil { // "null"
+			store = map[string]deadRecord{}
+		}
 	}
 	for _, n := range names {
 		r := store[n]
+		if !r.Last.IsZero() && now.Sub(r.Last) >= deadForget {
+			r = deadRecord{} // an old sighting is forgotten
+		}
 		if r.Last.IsZero() || now.Sub(r.Last) >= time.Hour {
 			r.Runs++
 			r.Last = now
@@ -122,9 +141,30 @@ func noteDead(path string, names []string, now time.Time) (disable []string) {
 			disable = append(disable, n)
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-		b, _ := json.MarshalIndent(store, "", "  ")
-		_ = os.WriteFile(path, b, 0o644)
+	if b, err := json.MarshalIndent(store, "", "  "); err == nil {
+		_ = writeAtomic(path, b)
 	}
 	return disable
 }
+
+// dohSaysGone asks a resolver outside the operator's network (DNS over HTTPS) whether host has no address. A DNS filter at home or at
+// the ISP answers "no such host" for a blocked site that is alive; only a second opinion from outside can tell. It reports true only
+// when that resolver also answers NXDOMAIN (Status 3); any other answer, or none, is "not gone". The request goes through the scan's
+// own client, so a configured proxy is honoured.
+func dohSaysGone(ctx context.Context, c *httpx.Client, base, host string) bool {
+	if c == nil || host == "" {
+		return false
+	}
+	resp, err := c.Do(ctx, httpx.Request{URL: base + "?name=" + url.QueryEscape(host) + "&type=A", Timeout: 10 * time.Second,
+		Headers: map[string]string{"Accept": "application/dns-json"}})
+	if err != nil || resp.StatusCode != 200 {
+		return false
+	}
+	var r struct {
+		Status int `json:"Status"`
+	}
+	return json.Unmarshal(resp.Body, &r) == nil && r.Status == 3
+}
+
+// dohBase is the public DNS-over-HTTPS JSON endpoint used for the second opinion.
+const dohBase = "https://dns.google/resolve"

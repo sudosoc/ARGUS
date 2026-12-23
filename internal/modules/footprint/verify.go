@@ -63,7 +63,7 @@ func readPage(ctx context.Context, c *httpx.Client, raw string) (pageRead, bool)
 		!strings.Contains(ct, "text/") && !strings.Contains(ct, "xml") && !strings.Contains(ct, "json") {
 		return pageRead{page: p}, false
 	}
-	body := asciiDigits(string(p.Body))
+	body := plainMarks(asciiDigits(string(p.Body)))
 	return pageRead{page: p, raw: body, text: visibleText(body)}, true
 }
 
@@ -71,9 +71,27 @@ func readPage(ctx context.Context, c *httpx.Client, raw string) (pageRead, bool)
 func visibleText(s string) string {
 	s = scriptRe.ReplaceAllString(s, " ")
 	s = styleRe.ReplaceAllString(s, " ")
+	s = commentRe.ReplaceAllString(s, " ")
 	s = tagRe.ReplaceAllString(s, " ")
-	s = html.UnescapeString(s)
+	s = plainMarks(asciiDigits(html.UnescapeString(s))) // entities such as &#1632; and &nbsp; are only plain after unescaping
 	return spaceRe.ReplaceAllString(s, " ")
+}
+
+var commentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// plainMarks turns no-break spaces and typographic dashes into plain ones and drops invisible direction marks.
+func plainMarks(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == 0xA0, r >= 0x2000 && r <= 0x200A, r == 0x202F:
+			return ' '
+		case r >= 0x2010 && r <= 0x2015, r == 0x2212:
+			return '-'
+		case r == 0x200B, r == 0x200E, r == 0x200F, r == 0x061C, r == 0xFEFF, r == 0xAD, r == 0x2060, r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069:
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // asciiDigits writes Arabic-Indic and Persian digits as ASCII so a number printed on an Arabic page is still found.

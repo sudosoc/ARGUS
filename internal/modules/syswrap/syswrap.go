@@ -35,6 +35,9 @@ type Config struct {
 	Optional bool
 	// Keys resolves a settings provider to its API key and whether it is enabled. Nil means no keys.
 	Keys func(provider string) (key string, enabled bool)
+	// Proxy is the operator's -proxy address. It is handed to tools as HTTP_PROXY/HTTPS_PROXY/ALL_PROXY, and every run says that
+	// not every tool honours it (dig, whois and others connect directly).
+	Proxy string
 }
 
 // Scanner is the system-wrapper module.
@@ -137,6 +140,14 @@ type job struct {
 // error findings instead of failing the module.
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
 	in := inputsFrom(t)
+	for _, why := range in.Skipped {
+		emit(models.Finding{Source: "external tools", Category: "tooling", Status: models.StatusError, Details: map[string]string{"error": why}})
+	}
+
+	if s.cfg.Proxy != "" {
+		emit(models.Finding{Source: "external tools", Category: "tooling", Status: models.StatusError, Details: map[string]string{
+			"error": "the proxy is passed to the tools as environment variables, but not every tool honours it (dig, whois and others connect from this computer's own address)"}})
+	}
 
 	var jobs []job
 	for _, tool := range s.tools {
@@ -242,6 +253,11 @@ func (s *Scanner) run(ctx context.Context, hc *httpx.Client, in Inputs, j job, e
 			if key, on := s.cfg.Keys(p.ID); on && key != "" {
 				env = []string{p.EnvVar + "=" + key}
 			}
+		}
+	}
+	if p := s.cfg.Proxy; p != "" {
+		for _, k := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} {
+			env = append(env, k+"="+p)
 		}
 	}
 	res := runCmdEnv(ctx, j.bin, args, env, timeout, s.cfg.MaxOutput)

@@ -59,13 +59,7 @@ func gleif(ctx context.Context, c *httpx.Client, name string, tokens []string, e
 	for _, rec := range r.Data {
 		e := rec.Attributes.Entity
 		legal := e.LegalName.Name
-		low := strings.ToLower(legal)
-		match := len(tokens) > 0
-		for _, t := range tokens {
-			if !strings.Contains(low, t) {
-				match = false
-			}
-		}
+		match := nameMatches(legal, tokens)
 		if !match || emitted >= 5 {
 			continue
 		}

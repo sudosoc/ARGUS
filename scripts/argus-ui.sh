@@ -39,7 +39,8 @@ open_url() {
   return 1
 }
 
-argus -web "127.0.0.1:$PORT" -web-token "$TOKEN" "${EXTRA[@]}" &
+# the token goes in the environment: a command line can be read by other accounts on the computer
+ARGUS_WEB_TOKEN="$TOKEN" argus -web "127.0.0.1:$PORT" "${EXTRA[@]}" &
 PID=$!
 trap 'kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true' EXIT INT TERM
 

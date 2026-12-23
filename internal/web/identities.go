@@ -58,7 +58,12 @@ func (s *Server) handleIdentitySplit(w http.ResponseWriter, r *http.Request) {
 	rep.Identities, rep.Ambiguity = res.Identities, res.Note
 	sc.idents = res.Identities
 	splits := append([]models.Split(nil), rep.Splits...)
-	s.cases.update(sc.caseID, rep)
+	err := s.cases.update(sc.caseID, rep)
+	sc.refreshDoneLocked()
 	sc.mu.Unlock()
+	if err != nil { // the change is kept for this session; the saved file did not take it
+		writeErr(w, http.StatusInternalServerError, "could not save the case: "+err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"identities": res.Identities, "ambiguity": res.Note, "splits": splits, "same_name": res.SameName})
 }

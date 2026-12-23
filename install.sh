@@ -195,7 +195,7 @@ detect_pm() {
 pm_refresh() {
   case "$PM" in
     apt-get) retry 3 $PSUDO apt-get update -qq ;;
-    pacman)  retry 3 $PSUDO pacman -Sy --noconfirm >/dev/null ;;
+    pacman)  : ;;  # no "-Sy" alone: a partial upgrade is unsupported on Arch; installs below sync as needed
     zypper)  retry 3 $PSUDO zypper --non-interactive refresh >/dev/null ;;
   esac
 }
@@ -297,12 +297,12 @@ install_go() {
     i386|i686)     arch=386 ;;
     *) die "unsupported CPU architecture: $(uname -m)" ;;
   esac
-  ver="$(retry 3 curl -fsSL "https://go.dev/VERSION?m=text" | head -n1)"
+  ver="$(retry 3 curl -fsSL "https://go.dev/VERSION?m=text" | head -n1 || true)"
   [[ "$ver" =~ ^go1\.[0-9]+ ]] || die "could not determine the latest Go version (is go.dev reachable?)"
   file="${ver}.linux-${arch}.tar.gz"
   info "downloading Go ${ver#go} (${arch})"
   retry 3 curl -fSL -o "$TMP/$file" "https://go.dev/dl/$file" || die "Go download failed"
-  want="$(retry 3 curl -fsSL "https://dl.google.com/go/$file.sha256" | tr -d '[:space:]')"
+  want="$(retry 3 curl -fsSL "https://dl.google.com/go/$file.sha256" | tr -d '[:space:]' || true)"
   got="$(sha256sum "$TMP/$file" | cut -d' ' -f1)"
   [[ -n "$want" && "$want" == "$got" ]] || die "Go archive checksum mismatch (expected '$want', got '$got')"
   info "installing Go into $GO_ROOT"
@@ -438,14 +438,19 @@ install_phoneinfoga() {
   file="phoneinfoga_Linux_${arch}.tar.gz"
   base="https://github.com/$PHONEINFOGA_REPO/releases/latest/download"
   if retry 2 curl -fsSL -o "$TMP/$file" "$base/$file"; then
-    if retry 2 curl -fsSL -o "$TMP/pi-checksums.txt" "$base/phoneinfoga_checksums.txt" 2>/dev/null; then
-      want="$(grep " $file\$" "$TMP/pi-checksums.txt" | cut -d' ' -f1)"; got="$(sha256sum "$TMP/$file" | cut -d' ' -f1)"
-      if [[ -n "$want" && "$want" != "$got" ]]; then warn "phoneinfoga checksum mismatch: not installed"; return; fi
-    fi
+    retry 2 curl -fsSL -o "$TMP/pi-checksums.txt" "$base/phoneinfoga_checksums.txt" 2>/dev/null || { warn "phoneinfoga checksums unavailable: not installed"; return; }
+    want="$(grep " $file\$" "$TMP/pi-checksums.txt" | cut -d' ' -f1)"; got="$(sha256sum "$TMP/$file" | cut -d' ' -f1)"
+    [[ -n "$want" && "$want" == "$got" ]] || { warn "phoneinfoga checksum missing or wrong: not installed"; return; }
     mkdir -p "$TMP/pi" && tar -C "$TMP/pi" -xzf "$TMP/$file" 2>/dev/null || true
-    if [[ -f "$TMP/pi/phoneinfoga" ]] && $PRIV install -m 0755 "$TMP/pi/phoneinfoga" "$BIN_DIR/phoneinfoga"; then ok "installed phoneinfoga"; return; fi
+    if [[ -f "$TMP/pi/phoneinfoga" ]] && $PRIV install -m 0755 "$TMP/pi/phoneinfoga" "$BIN_DIR/phoneinfoga"; then note_extra phoneinfoga; ok "installed phoneinfoga"; return; fi
   fi
   warn "could not install phoneinfoga (optional: https://github.com/$PHONEINFOGA_REPO/releases)"
+}
+
+# Remember which extra programs this installer itself put into BIN_DIR, so uninstall.sh never removes a copy the user installed.
+note_extra() {
+  $PRIV mkdir -p "$DATA_DIR" 2>/dev/null || true
+  grep -qx "$1" "$DATA_DIR/installed-extras" 2>/dev/null || echo "$1" | $PRIV tee -a "$DATA_DIR/installed-extras" >/dev/null 2>&1 || true
 }
 
 install_extras() {
@@ -495,7 +500,7 @@ install_extras() {
   elif [[ -n "$GO_BIN" ]]; then
     info "installing subfinder with go install (optional, may take a minute)"
     if PATH="$(dirname "$GO_BIN"):$PATH" GOBIN="$TMP/gobin" retry 2 "$GO_BIN" install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest >/dev/null 2>&1 \
-       && $PRIV install -m 0755 "$TMP/gobin/subfinder" "$BIN_DIR/subfinder"; then ok "installed subfinder"
+       && $PRIV install -m 0755 "$TMP/gobin/subfinder" "$BIN_DIR/subfinder"; then note_extra subfinder; ok "installed subfinder"
     else warn "could not install subfinder (optional: go install github.com/projectdiscovery/subfinder/v2/cmd/subfinder@latest)"; fi
   fi
 
@@ -507,7 +512,7 @@ install_extras() {
     elif [[ -n "$GO_BIN" ]]; then
       info "installing $pd with go install (optional, may take a few minutes)"
       if PATH="$(dirname "$GO_BIN"):$PATH" GOBIN="$TMP/gobin" retry 2 "$GO_BIN" install "$mod$ver" >/dev/null 2>&1 \
-         && $PRIV install -m 0755 "$TMP/gobin/$pd" "$BIN_DIR/$pd"; then ok "installed $pd"
+         && $PRIV install -m 0755 "$TMP/gobin/$pd" "$BIN_DIR/$pd"; then note_extra "$pd"; ok "installed $pd"
       else warn "could not install $pd (optional: go install $mod$ver)"; fi
     fi
   done
@@ -539,7 +544,7 @@ main() {
     elif [[ $CAN_PKG -eq 0 ]]; then warn "no root/sudo: skipping OS packages (curl, git, tar and gzip must already exist)"; PM=""
     else
       info "package manager: $PM"
-      pm_refresh
+      pm_refresh || warn "package index refresh failed (a broken third-party repository?); continuing"
       install_roles required base
     fi
   fi

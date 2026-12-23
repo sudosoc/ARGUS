@@ -8,6 +8,7 @@ import (
 	"crypto/md5" //nolint:gosec // Gravatar identifies accounts by MD5 of the address; not a security use
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/url"
 	"regexp"
@@ -112,6 +113,16 @@ func gravatar(ctx context.Context, c *httpx.Client, email string, emit func(mode
 	})
 }
 
+func verifiedFlag(v any) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case string:
+		return strings.EqualFold(t, "true")
+	}
+	return false
+}
+
 // parseGravatar reads the public profile JSON of a Gravatar address into a finding (name, location, linked accounts, sites).
 func parseGravatar(h string, body []byte) (models.Finding, bool) {
 	var prof struct {
@@ -133,11 +144,14 @@ func parseGravatar(h string, body []byte) (models.Finding, bool) {
 				Domain   string `json:"domain"`
 				Username string `json:"username"`
 				URL      string `json:"url"`
-				Verified string `json:"verified"`
+				Verified any    `json:"verified"`
 			} `json:"accounts"`
 		} `json:"entry"`
 	}
-	if json.Unmarshal(body, &prof) == nil && len(prof.Entry) > 0 {
+	// one field of an unexpected type ("name":[] on an empty profile) must not discard the fields that did parse
+	err := json.Unmarshal(body, &prof)
+	var typeErr *json.UnmarshalTypeError
+	if (err == nil || errors.As(err, &typeErr)) && len(prof.Entry) > 0 {
 		e := prof.Entry[0]
 		d := map[string]string{"md5": h}
 		put := func(k, v string) {
@@ -167,7 +181,7 @@ func parseGravatar(h string, body []byte) (models.Finding, bool) {
 		for _, a := range e.Accounts {
 			acc = append(acc, a.Domain+": "+a.Username)
 			if gen, _ := intel.GeneratedHandle(a.Username); len(a.Username) >= 3 && !gen {
-				ents = append(ents, models.Entity{Type: models.EntUsername, Value: a.Username, Strong: a.Verified == "true", Basis: map[bool]string{true: "an account Gravatar lists as verified by its owner", false: ""}[a.Verified == "true"]})
+				ents = append(ents, models.Entity{Type: models.EntUsername, Value: a.Username, Strong: verifiedFlag(a.Verified), Basis: map[bool]string{true: "an account Gravatar lists as verified by its owner", false: ""}[verifiedFlag(a.Verified)]})
 			}
 		}
 		for _, u := range e.URLs {
@@ -252,15 +266,17 @@ func emailQueries(email string) []string {
 // john@example.com, john [at] example [dot] com, john(at)example.com, ...
 func emailMatcher(email string) matcher {
 	local, domain, _ := strings.Cut(email, "@")
-	const sep = `\s*[\[\(\{<]?\s*%s\s*[\]\)\}>]?\s*`
-	at := strings.Replace(sep, "%s", `(?:at|@)`, 1)
-	dot := strings.Replace(sep, "%s", `(?:dot|\.)`, 1)
+	// "@" or a bracketed (at) may stand without spaces; a bare word "at" only with spaces around it AND a spelled-out dot, so
+	// "more info at acme.test" is not info@acme.test
+	at := `\s*(?:@|[\[\(\{<]\s*(?:at|@)\s*[\]\)\}>])\s*`
+	dot := `\s*(?:\.|[\[\(\{<]\s*(?:dot|\.)\s*[\]\)\}>])\s*`
+	wordDot := `(?:\s+dot\s+|\s*[\[\(\{<]\s*(?:dot|\.)\s*[\]\)\}>]\s*)`
 
 	labels := strings.Split(domain, ".")
 	for i, l := range labels {
 		labels[i] = regexp.QuoteMeta(l)
 	}
-	pat := `(?i)(?:^|[^A-Za-z0-9._%+-])` + regexp.QuoteMeta(local) + at + strings.Join(labels, dot) + `(\.?[A-Za-z0-9-])?`
+	pat := `(?i)(?:^|[^A-Za-z0-9._%+-])` + regexp.QuoteMeta(local) + `(?:` + at + strings.Join(labels, dot) + `|\s+at\s+` + strings.Join(labels, wordDot) + `)(\.?[A-Za-z0-9-])?`
 	return matcher{
 		reject: 1,
 		re:     regexp.MustCompile(pat),

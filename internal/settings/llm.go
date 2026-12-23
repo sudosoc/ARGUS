@@ -80,7 +80,9 @@ func testLLM(ctx context.Context, provider, key, model, base string) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
+	// a key is sent only to the address typed, never on to another host a redirect names
+	client := &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("could not reach the server: %s", scrub(err.Error(), key))
 	}

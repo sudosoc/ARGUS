@@ -91,6 +91,15 @@ func linkedIn(ctx context.Context, c *httpx.Client, t models.Target, emit func(m
 			}
 			continue
 		default:
+			if tg.explicit && ctx.Err() == nil { // a link the operator typed that gave nothing must not vanish silently
+				msg := "the LinkedIn address you gave could not be read (" + tg.url + ")"
+				if r.status != 0 {
+					msg += ": HTTP " + strconv.Itoa(r.status)
+				} else if r.err != "" {
+					msg += ": " + r.err
+				}
+				emit(errFinding("LinkedIn public profile", msg))
+			}
 			continue
 		}
 		persons := jsonld.Persons(r.body)
@@ -150,7 +159,10 @@ func readLinkedInPage(ctx context.Context, c *httpx.Client, u string, useBrowser
 			return liPage{outcome: liWall, status: status}
 		}
 		return liPage{outcome: liOK, body: body, final: final, status: status}
-	case 999, 429, 403:
+	case 429:
+		// "too many requests" is a limit: asking again with another client would go around it
+		return liPage{outcome: liRefused, status: status, err: "LinkedIn answered: too many requests"}
+	case 999, 403:
 		// The Go client is refused by TLS fingerprint. With the browser option, ask the operator's own real browser for the same
 		// public page (default settings, no login, no stealth). A sign-in wall ends it.
 		if useBrowser && bin != "" {

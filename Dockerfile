@@ -6,9 +6,12 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/argus ./cmd/argus
+RUN mkdir -p /out/data/cases /out/data/settings
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/argus /argus
+# /data must exist and belong to the non-root user (65532), or a named volume is root-owned and saving cases fails
+COPY --from=build --chown=65532:65532 /out/data /data
 ENV ARGUS_CASES=/data/cases ARGUS_SETTINGS_DIR=/data/settings ARGUS_HISTORY=/data/history.json
 VOLUME /data
 EXPOSE 8080

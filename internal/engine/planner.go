@@ -6,6 +6,7 @@ package engine
 import (
 	"fmt"
 	"net/mail"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -22,7 +23,16 @@ import (
 // and normalises the inputs and derives extra pivots from them (candidate
 // usernames, the e-mail's own domain). It mutates t in place.
 func Enrich(t *models.Target, deriveFromName bool, maxAliases int) error {
+	for _, f := range []*string{&t.FullName, &t.Username, &t.Email, &t.Phone, &t.Alias, &t.Domain, &t.ASN, &t.Wallet, &t.IP, &t.Company, &t.Location, &t.Coords, &t.DateFrom, &t.DateTo} {
+		*f = intel.CleanInput(*f) // direction marks, zero-width characters, Arabic digits
+	}
 	t.Username = strings.TrimSpace(t.Username)
+	if strings.Contains(t.Username, "/") && t.Domain == "" { // a profile link typed as the username
+		if _, _, ok := profileInfo(t.Username); ok {
+			t.Domain, t.Username = t.Username, ""
+		}
+	}
+	t.Username = strings.TrimLeft(t.Username, "@")
 	t.FullName = strings.Join(strings.Fields(t.FullName), " ")
 	t.Company = strings.Join(strings.Fields(t.Company), " ")
 	t.Location = strings.Join(strings.Fields(t.Location), " ")
@@ -43,24 +53,35 @@ func Enrich(t *models.Target, deriveFromName bool, maxAliases int) error {
 	if t.Domain != "" {
 		// A pasted profile link (twitter.com/x, github.com/x, …) is a username,
 		// not a domain to investigate.
-		if prof, ok := profileFromURL(t.Domain); ok {
+		if plat, prof, ok := profileInfo(t.Domain); ok {
 			link := strings.TrimSpace(t.Domain)
 			if !strings.Contains(link, "://") {
 				link = "https://" + link
 			}
 			t.Links = appendLink(t.Links, link)
-			if isLinkedIn(link) {
+			switch {
+			case plat == "whatsapp":
+				if t.Phone == "" {
+					t.Phone = "+" + prof
+				}
+			case plat == "linkedin" && !strings.HasPrefix(prof, "in/"):
+				if t.Company == "" {
+					t.Company = companyFromSlug(prof)
+				}
+			case plat == "linkedin":
 				// A LinkedIn vanity slug is rarely the handle used elsewhere, so it is
 				// not probed as a username; its name part is a usable full name.
 				if t.FullName == "" {
-					t.FullName = nameFromSlug(prof)
+					t.FullName = nameFromSlug(strings.TrimPrefix(prof, "in/"))
 				}
-			} else if t.Username == "" {
+			case t.Username == "":
 				t.Username = prof
-			} else if !strings.EqualFold(t.Username, prof) {
+			case !strings.EqualFold(t.Username, prof):
 				t.Aliases = append(t.Aliases, prof)
 			}
 			t.Domain = ""
+		} else if platformLink(t.Domain) {
+			return fmt.Errorf("domain: no account name found in %q; give the profile link with the account name, or the account name as the username", t.Domain)
 		} else {
 			d, ok := intel.NormalizeDomain(t.Domain)
 			if !ok {
@@ -234,27 +255,139 @@ func aliasVariants(alias string) []string {
 	case 0:
 		return nil
 	case 1:
-		return clean
+		// the handle as typed first (dark_knight), then the flat form (darkknight); Enrich drops duplicates
+		typed := strings.Trim(strings.ToLower(strings.TrimSpace(alias)), "@")
+		return []string{typed, clean[0]}
 	}
 	return []string{strings.Join(clean, ""), strings.Join(clean, "."), strings.Join(clean, "_"), strings.Join(clean, "-")}
 }
 
-// profileFromURL recognises social-network profile links and returns the handle.
-func profileFromURL(raw string) (string, bool) {
-	raw = strings.TrimSpace(raw)
+var platformHosts = map[string]string{
+	"github.com": "github", "gitlab.com": "gitlab", "x.com": "twitter", "twitter.com": "twitter", "instagram.com": "instagram",
+	"facebook.com": "facebook", "linkedin.com": "linkedin", "t.me": "telegram", "telegram.me": "telegram", "tiktok.com": "tiktok",
+	"youtube.com": "youtube", "reddit.com": "reddit", "wa.me": "whatsapp", "api.whatsapp.com": "whatsapp", "bsky.app": "bluesky",
+	"snapchat.com": "snapchat", "medium.com": "medium", "pinterest.com": "pinterest",
+}
+
+// reservedPaths are first path segments that are not account names.
+var reservedPaths = map[string]bool{"p": true, "reel": true, "reels": true, "explore": true, "orgs": true, "i": true, "home": true, "search": true,
+	"settings": true, "login": true, "about": true, "topics": true, "marketplace": true, "sponsors": true, "features": true, "pricing": true,
+	"watch": true, "groups": true, "pages": true, "events": true, "hashtag": true, "stories": true, "share": true, "intent": true, "notifications": true, "messages": true}
+
+// parseProfileLink canonicalises a pasted link: tracking query, fragment and the full stop of the sentence it was copied from are
+// dropped (except in a WhatsApp send link). It returns the URL and the lower-case host without "www.".
+func parseProfileLink(raw string) (*url.URL, string, bool) {
+	raw = strings.TrimRight(strings.TrimSpace(raw), ".,;:!?)]}>\"'")
+	if raw == "" || strings.ContainsAny(raw, " \t") {
+		return nil, "", false
+	}
 	if !strings.Contains(raw, "://") {
 		raw = "https://" + raw
 	}
-	ps := extract.Social([]string{raw})
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return nil, "", false
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	host = strings.TrimPrefix(strings.TrimPrefix(host, "m."), "mobile.")
+	return u, host, true
+}
+
+// platformLink reports whether raw is a link to a known platform with a path (so it must not be investigated as the platform's domain).
+func platformLink(raw string) bool {
+	u, host, ok := parseProfileLink(raw)
+	if !ok {
+		return false
+	}
+	if _, known := platformHosts[host]; !known {
+		return false
+	}
+	return strings.Trim(u.Path, "/") != "" || u.RawQuery != ""
+}
+
+// profileInfo recognises social-network profile links and returns the platform and the handle (for WhatsApp the number).
+func profileInfo(raw string) (platform, handle string, ok bool) {
+	u, host, good := parseProfileLink(raw)
+	if !good {
+		return "", "", false
+	}
+	plat, known := platformHosts[host]
+	if !known {
+		// other hosts (Mastodon servers, ...) go through the generic recogniser on the cleaned link
+		u.RawQuery, u.Fragment = "", ""
+		ps := extract.Social([]string{u.String()})
+		if len(ps) == 0 {
+			return "", "", false
+		}
+		h := strings.Trim(ps[0].Handle, "/@ ")
+		return ps[0].Platform, h, h != ""
+	}
+	segs := strings.FieldsFunc(u.Path, func(r rune) bool { return r == '/' })
+	switch plat {
+	case "whatsapp":
+		d := intel.CleanInput(strings.Trim(strings.TrimPrefix(u.Path, "/"), "/"))
+		if q := u.Query().Get("phone"); q != "" {
+			d = q
+		}
+		var digits strings.Builder
+		for _, r := range d {
+			if r >= '0' && r <= '9' {
+				digits.WriteRune(r)
+			}
+		}
+		if n := digits.Len(); n >= 7 && n <= 15 {
+			return plat, digits.String(), true
+		}
+		return "", "", false
+	case "bluesky":
+		if len(segs) >= 2 && strings.EqualFold(segs[0], "profile") {
+			return plat, segs[1], true
+		}
+		return "", "", false
+	case "snapchat":
+		if len(segs) >= 2 && strings.EqualFold(segs[0], "add") {
+			return plat, segs[1], true
+		}
+		return "", "", false
+	case "facebook":
+		if len(segs) == 0 || strings.EqualFold(segs[0], "profile.php") || reservedPaths[strings.ToLower(segs[0])] {
+			return "", "", false
+		}
+	case "twitter", "instagram", "github", "gitlab":
+		if len(segs) == 0 || reservedPaths[strings.ToLower(segs[0])] {
+			return "", "", false
+		}
+		// a deeper link (a post, a repository, a reels tab) still names the account in its first segment
+		u.Path = "/" + segs[0]
+	case "linkedin":
+		if len(segs) < 2 {
+			return "", "", false
+		}
+	}
+	u.RawQuery, u.Fragment = "", ""
+	ps := extract.Social([]string{u.String()})
 	if len(ps) == 0 {
-		return "", false
+		return "", "", false
 	}
 	h := ps[0].Handle
-	for _, pre := range []string{"in/", "company/", "school/", "c/", "channel/", "user/"} {
-		h = strings.TrimPrefix(h, pre)
+	if plat != "linkedin" {
+		for _, pre := range []string{"c/", "channel/", "user/"} {
+			h = strings.TrimPrefix(h, pre)
+		}
 	}
 	h = strings.Trim(h, "/@ ")
-	return h, h != ""
+	return plat, h, h != ""
+}
+
+// companyFromSlug turns "company/acme-corp" into "Acme Corp".
+func companyFromSlug(slug string) string {
+	slug = slug[strings.IndexByte(slug, '/')+1:]
+	var parts []string
+	for _, w := range strings.FieldsFunc(slug, func(r rune) bool { return r == '-' || r == '_' || r == '.' }) {
+		rs := []rune(w)
+		parts = append(parts, strings.ToUpper(string(rs[0]))+string(rs[1:]))
+	}
+	return strings.Join(parts, " ")
 }
 
 func appendLink(links []string, l string) []string {
@@ -309,7 +442,7 @@ func NormaliseCoords(s string) (string, bool) {
 	}
 	la, e1 := strconv.ParseFloat(f[0], 64)
 	lo, e2 := strconv.ParseFloat(f[1], 64)
-	if e1 != nil || e2 != nil || la < -90 || la > 90 || lo < -180 || lo > 180 {
+	if e1 != nil || e2 != nil || !(la >= -90 && la <= 90) || !(lo >= -180 && lo <= 180) {
 		return "", false
 	}
 	return fmt.Sprintf("%.5f,%.5f", la, lo), true

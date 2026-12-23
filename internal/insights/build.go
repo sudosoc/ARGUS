@@ -17,6 +17,7 @@ type ctx struct {
 	rep      *models.Report
 	primary  *models.Identity // the best-matching person, nil when none could be resolved
 	hits     []models.Finding
+	prot     map[string]bool // sensitive.Is results by text (see protected)
 	recSrc   map[string]bool // timeline sources that are a domain, document, key or record (see accountEvent)
 }
 

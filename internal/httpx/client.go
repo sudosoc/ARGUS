@@ -99,6 +99,10 @@ type Client struct {
 	gFollow   *http.Client
 	gNoFollow *http.Client
 	hosts     sync.Map // host -> chan struct{}: at most perHost requests to one site at once
+
+	// Shared holds per-client state that other packages keep next to the client (the page reader's cache), so it is
+	// released with the client instead of living in a global registry for the life of the process.
+	Shared sync.Map
 }
 
 // perHost bounds simultaneous requests to a single host. Many site definitions share one platform (forums, Discourse
@@ -160,7 +164,7 @@ func New(o Options) (*Client, error) {
 		opts:      o,
 		slots:     make(chan struct{}, o.MaxInFlight),
 		follow: &http.Client{
-			Transport: tr,
+			Transport: crossHost{own: tr, other: gt, proxied: len(proxies) > 0},
 			CheckRedirect: func(_ *http.Request, via []*http.Request) error {
 				if len(via) >= maxRedir {
 					return errors.New("too many redirects")
@@ -173,6 +177,32 @@ func New(o Options) (*Client, error) {
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}, nil
+}
+
+// crossHost sends a redirect that leaves the host of the first request through the guarded transport, so a public page
+// cannot send an unguarded request (a host the operator typed) on to a loopback, link-local or private address. Same-host
+// redirects keep the plain transport; with a proxy configured the proxy resolves names and the guard cannot apply.
+type crossHost struct {
+	own, other http.RoundTripper
+	proxied    bool
+}
+
+func (t crossHost) RoundTrip(r *http.Request) (*http.Response, error) {
+	first := r
+	for first.Response != nil && first.Response.Request != nil {
+		first = first.Response.Request
+	}
+	if !t.proxied && !strings.EqualFold(first.URL.Host, r.URL.Host) {
+		return t.other.RoundTrip(r)
+	}
+	return t.own.RoundTrip(r)
+}
+
+type publicOnlyKey struct{}
+
+// WithPublicOnly makes every request made under ctx PublicOnly: for targets that were discovered, not typed.
+func WithPublicOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, publicOnlyKey{}, true)
 }
 
 func parseProxies(raw []string) ([]*url.URL, error) {
@@ -280,7 +310,8 @@ func (c *Client) once(ctx context.Context, r Request) (*Response, error) {
 	if r.NoRedirect {
 		hc = c.noFollow
 	}
-	if r.PublicOnly && len(c.opts.Proxies) == 0 {
+	ctxOnly, _ := ctx.Value(publicOnlyKey{}).(bool)
+	if (r.PublicOnly || ctxOnly) && len(c.opts.Proxies) == 0 {
 		hc = c.gFollow
 		if r.NoRedirect {
 			hc = c.gNoFollow

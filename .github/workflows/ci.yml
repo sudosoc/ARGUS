@@ -29,6 +29,7 @@ jobs:
         run: |
           for f in install.sh update.sh uninstall.sh scripts/*.sh; do bash -n "$f"; done
           sudo apt-get install -y shellcheck >/dev/null && shellcheck -S warning install.sh update.sh uninstall.sh scripts/*.sh || true
+          bash scripts/test-delivery.sh
 
   docker:
     runs-on: ubuntu-latest

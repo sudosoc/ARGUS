@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -45,19 +46,20 @@ type scan struct {
 	Target  models.Target
 	Created time.Time
 
-	mu       sync.Mutex
-	state    string
-	errMsg   string
-	events   []event
-	notify   chan struct{} // closed and replaced whenever events grows
-	progress map[string][2]int
-	live     map[string]engine.ModuleLive // what each collector is doing right now
-	hits     int
-	report   *models.Report
-	caseID   string            // saved case file this scan belongs to
-	all      []models.Finding  // positive findings so far, for live identity resolution
-	idents   []models.Identity // the latest resolved people while the scan runs
-	cancel   context.CancelFunc
+	mu        sync.Mutex
+	state     string
+	errMsg    string
+	events    []event
+	notify    chan struct{} // closed and replaced whenever events grows
+	progress  map[string][2]int
+	live      map[string]engine.ModuleLive // what each collector is doing right now
+	hits      int
+	report    *models.Report
+	caseID    string            // saved case file this scan belongs to
+	all       []models.Finding  // positive findings so far, for live identity resolution
+	idents    []models.Identity // the latest resolved people while the scan runs
+	cancel    context.CancelFunc
+	liveIdent int // 1 + index in events of the latest live identities event, 0 = none (see pushIdentities)
 }
 
 func (sc *scan) push(ev event) {
@@ -66,6 +68,51 @@ func (sc *scan) push(ev event) {
 	close(sc.notify)
 	sc.notify = make(chan struct{})
 	sc.mu.Unlock()
+}
+
+// pushIdentities adds a live "identities" event and empties the payload of the previous live one. The browser only uses the
+// latest, so a long scan no longer keeps (and replays on every reload) hundreds of full copies; the slot and its id stay,
+// so Last-Event-ID keeps counting correctly and handleEvents skips the empty ones.
+func (sc *scan) pushIdentities(data any) {
+	sc.mu.Lock()
+	if i := sc.liveIdent - 1; i >= 0 && i < len(sc.events) {
+		sc.events[i].Data = nil
+	}
+	sc.events = append(sc.events, event{Type: "identities", Data: data})
+	sc.liveIdent = len(sc.events)
+	close(sc.notify)
+	sc.notify = make(chan struct{})
+	sc.mu.Unlock()
+}
+
+// refreshDoneLocked rewrites the stored closing event (and the last identities event) from the current report, so a page
+// reload replays the notes, the hypothesis board and the identities as they are now. The caller holds sc.mu.
+func (sc *scan) refreshDoneLocked() {
+	if sc.report == nil {
+		return
+	}
+	doneAt, identAt := -1, -1
+	for i := len(sc.events) - 1; i >= 0 && (doneAt < 0 || identAt < 0); i-- {
+		switch sc.events[i].Type {
+		case "done":
+			if doneAt < 0 {
+				doneAt = i
+			}
+		case "identities":
+			if identAt < 0 {
+				identAt = i
+			}
+		}
+	}
+	if doneAt >= 0 {
+		sum := *sc.report
+		sum.Findings = nil
+		sc.events[doneAt].Data = sum
+	}
+	if identAt >= 0 && sc.events[identAt].Data != nil {
+		sc.events[identAt].Data = map[string]any{"identities": sc.report.Identities, "ambiguity": sc.report.Ambiguity,
+			"same_name": 0, "target": sc.report.Target}
+	}
 }
 
 // finish records the final state and appends the closing event in one critical
@@ -172,6 +219,7 @@ type ScanRequest struct {
 	Aggressive      bool     `json:"aggressive"`
 	Browser         bool     `json:"browser"`
 	NoFollowPosts   bool     `json:"no_follow_posts"` // do not copy the posts of the found accounts
+	NameModules     []string `json:"name_modules"`    // collectors ticked to search a name the run finds (plan.NamePivotModules only)
 	Verify          bool     `json:"verify"`
 	SiteTier        string   `json:"site_tier"` // quick | core | extended | wide | all
 	Derive          bool     `json:"derive"`
@@ -203,7 +251,8 @@ type manager struct {
 	updating bool // an update of ARGUS runs: no investigation may start (update.go)
 
 	imgMu  sync.Mutex
-	images map[string]bool // picture URLs discovered by scans: the only ones the image proxy will fetch
+	images map[string]uint64 // picture URLs discovered by scans: the only ones the image proxy will fetch (value = last time added)
+	imgSeq uint64
 }
 
 // runningCount is the number of investigations that have not finished.
@@ -247,22 +296,40 @@ func (m *manager) unblockForUpdate() {
 	m.mu.Unlock()
 }
 
+// maxImages bounds the set of pictures the proxy may serve. At the limit the oldest tenth is forgotten, so the pictures of
+// new investigations are always known and a long-running server never refuses them.
+const maxImages = 5000
+
 // addImage records a discovered picture URL so the proxy may serve it.
 func (m *manager) addImage(u string) {
 	m.imgMu.Lock()
+	defer m.imgMu.Unlock()
 	if m.images == nil {
-		m.images = map[string]bool{}
+		m.images = map[string]uint64{}
 	}
-	if len(m.images) < 5000 {
-		m.images[u] = true
+	if _, known := m.images[u]; !known && len(m.images) >= maxImages {
+		type kv struct {
+			u string
+			n uint64
+		}
+		all := make([]kv, 0, len(m.images))
+		for k, v := range m.images {
+			all = append(all, kv{k, v})
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i].n < all[j].n })
+		for _, e := range all[:maxImages/10] {
+			delete(m.images, e.u)
+		}
 	}
-	m.imgMu.Unlock()
+	m.imgSeq++
+	m.images[u] = m.imgSeq
 }
 
 func (m *manager) knownImage(u string) bool {
 	m.imgMu.Lock()
 	defer m.imgMu.Unlock()
-	return m.images[u]
+	_, ok := m.images[u]
+	return ok
 }
 
 func newManager(root context.Context, base app.Options, maxRunning int, reportDir string) *manager {
@@ -316,7 +383,7 @@ func (m *manager) prepare(req *ScanRequest) (models.Target, *app.Built, error) {
 		Domain: req.Domain, IP: req.IP, Company: req.Company, Location: req.Location,
 		Alias: req.Alias, ASN: req.ASN, Wallet: req.Wallet, Notes: req.Notes,
 		Coords: req.Coords, DateFrom: req.DateFrom, DateTo: req.DateTo, Files: req.Files}
-	if err := engine.Enrich(&probe, false, 0); err != nil {
+	if err := engine.Enrich(&probe, req.Derive || req.Aggressive, 6); err != nil { // the same rule as the real run, so the plan lists the collectors a derived handle unlocks
 		return probe, nil, err
 	}
 
@@ -335,6 +402,11 @@ func (m *manager) prepare(req *ScanRequest) (models.Target, *app.Built, error) {
 	opts.Aggressive = req.Aggressive
 	opts.Browser = req.Browser || m.base.Browser // the form option, or -browser given when the server was started
 	opts.NoFollowPosts = req.NoFollowPosts || m.base.NoFollowPosts
+	for _, n := range req.NameModules {
+		if slices.Contains(plan.NamePivotModules, n) && !slices.Contains(opts.NameModules, n) {
+			opts.NameModules = append(opts.NameModules, n)
+		}
+	}
 	if len(req.RetrySites) > 0 {
 		if len(req.RetrySites) > 20000 {
 			return probe, nil, errors.New("too many sites to retry")
@@ -530,9 +602,9 @@ func liveIdentities(ctx context.Context, sc *scan, t models.Target) {
 		sc.mu.Lock()
 		sc.idents = res.Identities
 		sc.mu.Unlock()
-		sc.push(event{Type: "identities", Data: map[string]any{
+		sc.pushIdentities(map[string]any{
 			"identities": res.Identities, "ambiguity": res.Note, "same_name": res.SameName, "target": t,
-		}})
+		})
 	}
 }
 

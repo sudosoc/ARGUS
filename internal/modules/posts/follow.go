@@ -224,6 +224,9 @@ func followable(rep *models.Report) (list []followed, gaps []followed) {
 		if f.PostSource != nil {
 			done[account.Key(f.PostSource.Platform, f.PostSource.Handle)] = true
 			done[f.Module+"|"+strings.ToLower(f.PostSource.Handle)] = true
+			if m, arg := followTarget(f.PostSource.Platform, f.PostSource.Handle, f.PostSource.URL); m != "" {
+				done[m+"|"+strings.ToLower(arg)] = true // the address the collector resolved the typed name to
+			}
 		}
 	}
 	people := make([]models.Identity, 0, len(rep.Identities))
@@ -280,6 +283,14 @@ func FollowEnricher(on bool) engine.Enricher {
 	}
 	return engine.Enricher{Module: FollowModule, AnyOf: accountModules, Late: true, Run: func(ctx context.Context, c *httpx.Client, rep *models.Report, emit func(models.Finding)) {
 		if !on {
+			return
+		}
+		if rep.Ambiguity != "" {
+			// several people plausibly match: whose accounts are whose is not known, so none is followed (a namesake is never read)
+			const note = "several people plausibly match, so no found account was followed; pick one person and run again to copy their posts"
+			emit(models.Finding{Source: "followed accounts' posts", Category: "posts", Status: models.StatusUncertain, Confidence: 0.9,
+				PostSource: &models.PostSource{Platform: "followed accounts", Gap: true, Note: note},
+				Details:    map[string]string{"gap": "ambiguous", "note": note}})
 			return
 		}
 		list, gaps := followable(rep)
@@ -348,14 +359,32 @@ func FollowEnricher(on bool) engine.Enricher {
 				Details:    map[string]string{"account": g.arg, "followed from": g.url, "person": g.person, "gap": "sign-in only", "note": g.plat + " shows posts only to people who sign in: not collected"}})
 		}
 		// The accounts copied now may share posts with the ones copied before: look again, and add only the new pairs.
+		first := withPosts(rep)
 		before := map[string]bool{}
-		for _, f := range CrossPosts(rep.Findings) {
+		for _, f := range CrossPosts(first) {
 			before[f.Details["account a"]+"|"+f.Details["account b"]] = true
 		}
-		for _, f := range CrossPosts(append(append([]models.Finding(nil), rep.Findings...), found...)) {
+		for _, f := range CrossPosts(append(first, found...)) {
 			if !before[f.Details["account a"]+"|"+f.Details["account b"]] {
 				emit(f)
 			}
 		}
 	}}
+}
+
+// withPosts gives the first pass's accounts their posts back: collectPosts moved them into rep.Posts before the people were resolved.
+func withPosts(rep *models.Report) []models.Finding {
+	at := map[string]int{}
+	var out []models.Finding
+	for _, p := range rep.Posts {
+		k := account.Platform(p.Platform) + "|" + strings.ToLower(strings.TrimPrefix(p.Handle, "@"))
+		i, ok := at[k]
+		if !ok {
+			i = len(out)
+			at[k] = i
+			out = append(out, models.Finding{Status: models.StatusFound, PostSource: &models.PostSource{Platform: p.Platform, Handle: p.Handle}})
+		}
+		out[i].Posts = append(out[i].Posts, p)
+	}
+	return out
 }

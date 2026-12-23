@@ -65,6 +65,7 @@ func limitOf(en Enricher) int {
 // earlyEnricher starts enricher reads while the first pass runs. A nil *earlyEnricher is valid and does nothing.
 type earlyEnricher struct {
 	e        *Engine
+	target   models.Target // what the operator typed: a job list that skips typed links needs it
 	ctx      context.Context
 	cancel   context.CancelFunc
 	watches  []*enrichWatch
@@ -136,7 +137,7 @@ func (ee *earlyEnricher) plan(w *enrichWatch) {
 		w.mu.Lock()
 		snap := w.kept[:len(w.kept):len(w.kept)] // append only: the prefix never changes
 		w.mu.Unlock()
-		for _, j := range w.en.Jobs(&models.Report{Findings: snap}) {
+		for _, j := range w.en.Jobs(&models.Report{Target: ee.target, Findings: snap}) {
 			w.mu.Lock()
 			_, dup := w.reads[j.Key]
 			if dup || len(w.reads) >= w.limit || w.stopped {

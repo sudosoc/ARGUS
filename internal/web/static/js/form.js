@@ -43,7 +43,22 @@
     if (open) root.removeAttribute("data-panel"); else root.setAttribute("data-panel", "closed");
     $("panelToggle").setAttribute("aria-expanded", String(open));
     UI.store.set("panel", open ? "open" : "closed");
+    // On a phone the panel is a slide-over with a scrim: it behaves as a modal (focus moves in, Tab stays in, Esc closes).
+    const narrow = !!(window.matchMedia && window.matchMedia("(max-width: 1100px)").matches);
+    const ws = $("workspace");
+    if (ws) { if (open && narrow) ws.setAttribute("inert", ""); else if (!document.body.classList.contains("has-drawer") || !narrow) ws.removeAttribute("inert"); }
+    const cp = $("casepanel");
+    if (cp) cp.setAttribute("aria-modal", open && narrow ? "true" : "false");
+    if (open && narrow) setTimeout(() => { const f = $("f_full_name") || cp.querySelector("input, button, select"); if (f && !cp.contains(document.activeElement)) f.focus({ preventScroll: true }); }, 0);
   };
+  document.addEventListener("keydown", (e) => {
+    const narrow = !!(window.matchMedia && window.matchMedia("(max-width: 1100px)").matches);
+    if (!narrow || !UI.panelOpen()) return;
+    const cp = $("casepanel");
+    if (e.key === "Escape" && !e.defaultPrevented && cp && cp.contains(document.activeElement) && $("drawer").hidden && !document.querySelector(".overlay, .popover")) {
+      e.preventDefault(); UI.showPanel(false); $("panelToggle").focus();
+    } else if (e.key === "Tab" && cp && cp.contains(document.activeElement) && $("drawer").hidden) UI.trapTab(e, cp);
+  });
   UI.panelOpen = () => document.documentElement.getAttribute("data-panel") !== "closed";
 
   UI.panelTab = function panelTab(name) {
@@ -162,7 +177,10 @@
     const form0 = $("form");
     const FIELD_OF = { name: ["full_name"], username: ["username", "alias"], email: ["email"], phone: ["phone"], domain: ["domain"], ip: ["ip"], asn: ["asn"], company: ["company"], wallet: ["wallet"], location: ["location"], coords: ["coords"], period: ["date_from"], notes: ["notes"], files: [] };
     const has = (field) => { const e = form0.elements[field]; return !!(e && String(e.value || "").trim()); };
-    const unlocked = (name) => { const c = caps[name]; if (!c || !(c.needs || []).length) return true; return c.needs.some((n) => n === "files" ? (UI.uploads || []).length > 0 : (FIELD_OF[n] || []).some(has)); };
+    // A profile link typed in the Domain field and an e-mail address both give the server a username to search (the e-mail's local part), so they unlock username collectors too.
+    const profileLink = () => { const e = form0.elements["domain"]; const v = e ? String(e.value || "").trim() : ""; if (!v) return false; try { const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : "http://" + v); return u.pathname.replace(/\/+$/, "").length > 1; } catch (x) { return false; } };
+    const usernameCount = () => (has("username") ? 1 : 0) + (has("alias") ? 1 : 0) + (has("email") ? 1 : 0) + (profileLink() ? 1 : 0);
+    const unlocked = (name) => { const c = caps[name]; if (!c || !(c.needs || []).length) return true; return c.needs.some((n) => n === "files" ? (UI.uploads || []).length > 0 : n === "username" ? usernameCount() > 0 : (FIELD_OF[n] || []).some(has)); };
     const REQ = { light: [1, 10], medium: [10, 100], heavy: [100, 1000] };
     const sync = () => {
       const all = [...box.querySelectorAll('input[name="mod"]')];
@@ -175,7 +193,8 @@
       const pv = $("modPreview");
       if (use.some((c) => c.value === "social")) { // the username scan sends one request per site of the chosen level
         const sites = Number(tc[(form0.elements["site_tier"] || {}).value]) || 0;
-        if (sites) { const r = REQ[(caps.social || {}).weight] || REQ.heavy; lo += Math.round(sites * 0.7) - r[0]; hi += sites - r[1]; }
+        const names = Math.max(1, usernameCount()); // one request per site for every username the server will search
+        if (sites) { const r = REQ[(caps.social || {}).weight] || REQ.heavy; lo += Math.round(sites * 0.7) * names - r[0]; hi += sites * names - r[1]; }
       }
       if (pv) pv.textContent = use.length ? `With what you entered: ${use.length} collectors have something to read, roughly ${UI.n(lo)} to ${UI.n(hi)}+ requests, ${UI.estimate(lo, hi)}. A rough guess; you see the exact plan before anything is sent.` : "Nothing selected has an input to read yet.";
       box.querySelectorAll("label.mod").forEach((l) => l.classList.toggle("idle", !unlocked(l.querySelector("input").value)));
@@ -217,15 +236,33 @@
       draw();
       for (const [v, on] of saved) { const i = box.querySelector(`input[name="mod"][value="${v}"]`); if (i) i.checked = on; }
       sync();
+      markPreset(matchPreset());
     }).catch(() => { /* the plain list stays */ });
     $("modAll").onclick = () => { box.querySelectorAll('input[name="mod"]').forEach((c) => (c.checked = true)); saveOpts(); };
     $("modNone").onclick = () => { box.querySelectorAll('input[name="mod"]').forEach((c) => (c.checked = false)); saveOpts(); };
 
     // Presets: how much to read. They set the strength level and which collectors are ticked; opt-in collectors (they copy content) are never ticked by a preset.
-    const preset = (name) => {
+    const presetDef = (name) => {
       const optional = new Set(mods.filter((m) => m.optional).map((m) => m.name));
       const quick = (n) => !optional.has(n) && ((caps[n] || {}).weight !== "heavy" || n === "social");
-      const set = { quick: { tier: "quick", mod: quick, aggressive: false, verify: false }, standard: { tier: "extended", mod: (n) => !optional.has(n), aggressive: false, verify: false }, deep: { tier: "all", mod: (n) => !optional.has(n), aggressive: true, verify: true } }[name];
+      return { quick: { tier: "quick", mod: quick, aggressive: false, verify: false }, standard: { tier: "extended", mod: (n) => !optional.has(n), aggressive: false, verify: false }, deep: { tier: "all", mod: (n) => !optional.has(n), aggressive: true, verify: true } }[name];
+    };
+    const markPreset = (name) => {
+      document.querySelectorAll("#presets .seg").forEach((b) => { const on = b.dataset.preset === name; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+      presetNote.textContent = PRESET_TEXT[name] || "";
+    };
+    // After a reload the saved options may or may not equal a preset: highlight one only when they do.
+    const matchPreset = () => {
+      const inputs = [...box.querySelectorAll('input[name="mod"]')];
+      if (!inputs.length) return "";
+      for (const name of ["quick", "standard", "deep"]) {
+        const set = presetDef(name);
+        if (form0.elements["site_tier"].value === set.tier && form0.elements["aggressive"].checked === set.aggressive && form0.elements["verify"].checked === set.verify && inputs.every((c) => c.checked === !!set.mod(c.value))) return name;
+      }
+      return "";
+    };
+    const preset = (name) => {
+      const set = presetDef(name);
       box.querySelectorAll('input[name="mod"]').forEach((c) => { c.checked = set.mod(c.value); });
       form0.elements["site_tier"].value = set.tier;
       form0.elements["site_tier"].dispatchEvent(new Event("change"));
@@ -233,8 +270,7 @@
       form0.elements["verify"].checked = set.verify;
       UI.store.set("preset", name);
       saveOpts();
-      document.querySelectorAll("#presets .seg").forEach((b) => { const on = b.dataset.preset === name; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
-      presetNote.textContent = PRESET_TEXT[name] || "";
+      markPreset(name);
     };
     const PRESET_TEXT = {
       quick: "Quick: the most popular sites and the light collectors only. Fewest false leads, least coverage.",
@@ -249,6 +285,7 @@
       return b;
     }));
     form0.addEventListener("input", () => sync());
+    markPreset(matchPreset());
 
     // Remember options and collector selection (never the subject's details).
     function saveOpts() {
@@ -257,6 +294,7 @@
       o.site_tier = form.elements["site_tier"].value;
       UI.store.set("opts", JSON.stringify(o));
       sync();
+      markPreset(matchPreset()); // a hand edit that no longer equals a preset clears the highlight
     }
     function restore() {
       try {
@@ -315,11 +353,11 @@
       $("startBtn").disabled = true;
       try {
         // Show what would be collected first; nothing is sent until the operator agrees.
-        const allowed = chosen.length === mods.length ? null : new Set(chosen);
+        const allowed = new Set(chosen); // opt-in collectors ticked here stay ticked in the plan drawer
         const ok = await UI.confirmPlan({ ...body, modules: [] }, allowed);
         if (!ok) return;
         if (UI.rememberSearch) UI.rememberSearch();
-        body.modules = ok.modules; // always explicit: following leads stays inside what was chosen, and opt-in collectors run only when ticked
+        body.modules = ok.modules; body.name_modules = ok.nameModules || []; // always explicit: following leads stays inside what was chosen, and opt-in collectors run only when ticked
         const s = await UI.api("/api/scans", { method: "POST", body: JSON.stringify(body) });
         if (UI.notifyMarkRunning) UI.notifyMarkRunning(s.id, true);
         UI.openScan(s.id);

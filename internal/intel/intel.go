@@ -32,7 +32,14 @@ func setOf(items ...string) map[string]bool {
 
 // IsFreeMail reports whether d is a public mailbox provider (a domain that
 // says nothing about the person's employer or own website).
-func IsFreeMail(d string) bool { return freeMail[strings.ToLower(d)] }
+func IsFreeMail(d string) bool {
+	d = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d), "."))
+	return freeMail[d] || freeMailBrand.MatchString(d)
+}
+
+// freeMailBrand is a public provider under another country's domain (yahoo.co.uk, hotmail.fr, outlook.sa). Only the
+// provider's own name directly in front of the country part counts, so yahoo.example.com and liveco.uk do not.
+var freeMailBrand = regexp.MustCompile(`^(yahoo|ymail|hotmail|live|outlook|gmx|yandex|msn|aol|icloud|rocketmail)\.(com?\.)?[a-z]{2,3}$`)
 
 // IsDisposable reports whether d is a throwaway-mail provider.
 func IsDisposable(d string) bool { return disposable[strings.ToLower(d)] }

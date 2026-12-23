@@ -89,7 +89,7 @@
       kpi("domains", byType("domain").length + subs, { icon: "globe" }, () => UI.gotoFindings({ cats: ["subdomain"] })),
       kpi("IPs", byType("ip").length, { icon: "server" }, () => UI.selectTab("tree")),
       kpi("photos", byType("image").length, { icon: "image" }, () => UI.selectTab("photos")),
-      kpi("risk signals", risky, { warn: risky > 0, icon: "alert" }, () => $("sigPanel") && $("sigPanel").scrollIntoView({ behavior: "smooth", block: "start" })),
+      kpi("risk signals", risky, { warn: risky > 0, icon: "alert" }, () => $("sigPanel") && $("sigPanel").scrollIntoView({ behavior: UI.reducedMotion() ? "auto" : "smooth", block: "start" })),
       kpi("coverage gaps", gaps, { warn: gaps > 0, icon: "shield" }, () => UI.selectTab("coverage")),
     );
     root.append(kp);

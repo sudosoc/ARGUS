@@ -30,8 +30,8 @@ import (
 // say little about the site.
 
 const (
-	historyKeep     = 10   // outcomes kept per site
-	maxHistorySites = 5000 // sites kept in the file
+	historyKeep     = 10    // outcomes kept per site
+	maxHistorySites = 20000 // sites kept in the file (a full scan checks about 10,600; about 1 MB)
 )
 
 // slowCheck is how long a check may take before it counts as slow.
@@ -142,7 +142,7 @@ func loadHistory(path string) map[string]siteRecord {
 	if err != nil {
 		return h
 	}
-	if json.Unmarshal(b, &h) != nil {
+	if json.Unmarshal(b, &h) != nil || h == nil { // damaged, or a file that holds only "null"
 		return map[string]siteRecord{}
 	}
 	for k, r := range h { // a hand-edited or damaged entry is dropped, not trusted

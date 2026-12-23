@@ -77,3 +77,8 @@ once; `ARGUS_HOST_INTERVAL_MS`); the cache keeps at most 256 pages or 48 MB for 
 The readers (Instagram cards, TikTok, Telegram previews, Steam, link pages, Instaloader's output) are tested against saved and mock pages, and together in an
 end-to-end test on mock public pages. **They have not been run against the live sites** from the development environment, which cannot reach them. When a
 site changes its layout a reader can return less until it is updated; the access result and the evidence say what was and was not read.
+
+## Changes of the December 2026 audit
+
+- Names are compared through one layer that accepts the usual spellings (Elsayed/Alsayed, Abd El Rahman, Arabic and Latin forms); a name alone never merges two accounts, and a shared handle never counts as support.
+- Colleague commit e-mails are not treated as the account's own; refusals (401/403/5xx) are reported as gaps, not as "no account".

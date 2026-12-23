@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +22,12 @@ func usernameTools() []*Tool {
 	return []*Tool{
 		{
 			Name: "blackbird", Binary: "blackbird", Requires: []string{"username"}, Timeout: 10 * time.Minute,
-			Args: func(in Inputs) [][]string { return [][]string{{"-u", in.Username, "--json"}} },
+			Args: func(in Inputs) [][]string {
+				if a, ok := envArgs("blackbird", in); ok {
+					return [][]string{a}
+				}
+				return [][]string{{"-u", in.Username, "--json"}}
+			},
 			Parse: func(in Inputs, _ []string, out string) []models.Finding {
 				return parseUsernameJSON("blackbird", in, out)
 			},
@@ -29,6 +35,9 @@ func usernameTools() []*Tool {
 		{
 			Name: "social-analyzer", Binary: "social-analyzer", Requires: []string{"username"}, Timeout: 10 * time.Minute,
 			Args: func(in Inputs) [][]string {
+				if a, ok := envArgs("social-analyzer", in); ok {
+					return [][]string{a}
+				}
 				return [][]string{{"--username", in.Username, "--metadata", "--output", "json"}}
 			},
 			Parse: func(in Inputs, _ []string, out string) []models.Finding {
@@ -36,6 +45,38 @@ func usernameTools() []*Tool {
 			},
 		},
 	}
+}
+
+// boolField reads a JSON boolean under any of the keys.
+func boolField(m map[string]any, keys ...string) (bool, bool) {
+	for _, k := range keys {
+		for mk, v := range m {
+			if strings.EqualFold(mk, k) {
+				if b, ok := v.(bool); ok {
+					return b, true
+				}
+			}
+		}
+	}
+	return false, false
+}
+
+// statusText reads "status"/"state" whether the tool prints a word or a number (404 as a number is "not found").
+func statusText(m map[string]any) string {
+	for _, k := range []string{"status", "state"} {
+		for mk, v := range m {
+			if !strings.EqualFold(mk, k) {
+				continue
+			}
+			switch x := v.(type) {
+			case string:
+				return strings.ToLower(strings.TrimSpace(x))
+			case float64:
+				return strconv.Itoa(int(x))
+			}
+		}
+	}
+	return ""
 }
 
 // parseUsernameJSON turns the JSON a username-enumeration tool prints into one finding per account with a typed entity for the
@@ -93,7 +134,10 @@ func parseUsernameJSON(tool string, in Inputs, out string) []models.Finding {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || seen[link] {
 			continue
 		}
-		if st := strings.ToLower(str(m, "status", "state")); st != "" && (strings.Contains(st, "not") || !strings.Contains(st, "found")) && st != "good" && st != "200" && st != "claimed" {
+		if exists, ok := boolField(m, "exists", "found", "claimed"); ok && !exists {
+			continue
+		}
+		if st := statusText(m); st != "" && (strings.Contains(st, "not") || !strings.Contains(st, "found")) && st != "good" && st != "200" && st != "claimed" {
 			continue
 		}
 		seen[link] = true

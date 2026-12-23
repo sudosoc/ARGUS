@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/modules/phone"
 )
 
 func q(s string) string { return url.QueryEscape(s) }
@@ -89,10 +90,13 @@ func Build(t models.Target) []models.Lead {
 		add("email", "Web search", "https://www.google.com/search?q="+q(`"`+t.Email+`"`), "search engines block scraping")
 	}
 	if t.Phone != "" {
-		digits := strings.TrimPrefix(t.Phone, "+")
-		add("phone", "WhatsApp", "https://wa.me/"+p(digits), "shows a profile photo only if the number is registered and public")
-		add("phone", "Telegram", "https://t.me/+"+p(digits), "same")
-		add("phone", "Truecaller", "https://www.truecaller.com/search/global/"+p(digits), "needs login")
+		// the international form when the country is known; otherwise the links that need it are left out
+		if e164 := phone.E164(t); e164 != "" {
+			digits := strings.TrimPrefix(e164, "+")
+			add("phone", "WhatsApp", "https://wa.me/"+p(digits), "shows a profile photo only if the number is registered and public")
+			add("phone", "Telegram", "https://t.me/+"+p(digits), "same")
+			add("phone", "Truecaller", "https://www.truecaller.com/search/global/"+p(digits), "needs login")
+		}
 		add("phone", "Sync.ME", "https://sync.me/search/?number="+q(t.Phone), "needs login")
 		add("phone", "GetContact", "https://www.getcontact.com/en/", "crowd-sourced names; needs the app and an account")
 		add("phone", "HaveIBeenZuckered", "https://haveibeenzuckered.com/", "was the number in the 2021 Facebook data leak")

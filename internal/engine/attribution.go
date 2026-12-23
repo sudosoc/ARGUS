@@ -43,7 +43,7 @@ func (e *Engine) attributionStage(rep *models.Report) {
 		}
 		src := f.Module + ": " + f.Source
 		v, ok := score[src+"|"+f.URL]
-		if !ok {
+		if !ok && f.URL == "" { // a finding with its own address never borrows the score of another account of the same source
 			v, ok = score[src+"|"]
 		}
 		if ok {

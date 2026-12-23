@@ -349,12 +349,13 @@ func mastodon(ctx context.Context, c *httpx.Client, user string, emit func(model
 		Followers   int    `json:"followers_count"`
 		Statuses    int    `json:"statuses_count"`
 		CreatedAt   string `json:"created_at"`
+		Noindex     bool   `json:"noindex"`
 		Fields      []struct {
 			Name  string `json:"name"`
 			Value string `json:"value"`
 		} `json:"fields"`
 	}
-	if !getJSON(ctx, c, "https://mastodon.social/api/v1/accounts/lookup?acct="+esc(user), &r) || r.URL == "" {
+	if !getJSON(ctx, c, "https://mastodon.social/api/v1/accounts/lookup?acct="+esc(user), &r) || r.URL == "" || r.Noindex { // noindex: the account asked not to be listed
 		return
 	}
 	d := map[string]string{"followers": strconv.Itoa(r.Followers), "posts": strconv.Itoa(r.Statuses)}

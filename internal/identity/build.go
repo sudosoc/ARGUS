@@ -103,6 +103,18 @@ func (l *accList) facts() []models.Fact {
 	return out
 }
 
+// longerName keeps the fuller spelling, but when one spelling is Arabic script and the other Latin the Latin one stays: the
+// operator reads and searches it, and "longer" in letters says nothing across scripts.
+func longerName(a, b string) string {
+	if aa, ab := isArabic(a), isArabic(b); aa != ab {
+		if aa {
+			return b
+		}
+		return a
+	}
+	return longer(a, b)
+}
+
 func longer(a, b string) string {
 	if utf8.RuneCountInString(b) > utf8.RuneCountInString(a) { // letters, not bytes: an Arabic name is not longer than a Latin one for it
 		return b
@@ -127,6 +139,9 @@ func normSite(s string) string {
 
 func sameDigits(a, b string) bool {
 	da, db := digits(a), digits(b)
+	if len(da) == 0 || len(db) == 0 {
+		return false
+	}
 	if len(da) < 7 || len(db) < 7 {
 		return da == db
 	}

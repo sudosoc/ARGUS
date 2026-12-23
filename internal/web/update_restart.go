@@ -49,7 +49,7 @@ func (s *Server) planRestart(src string) *restartPlan {
 	if got == "" || strings.HasPrefix(got, engine.Commit) || strings.HasPrefix(engine.Commit, got) {
 		return nil
 	}
-	return &restartPlan{path: path, argv: restartArgs(path, os.Args[1:], s.token)}
+	return &restartPlan{path: path, argv: restartArgs(path, os.Args[1:])}
 }
 
 // installedBinary is the argus that update.sh installed: BIN_DIR/argus from the install record of the checkout, or else
@@ -83,20 +83,30 @@ func commitOf(path string) string {
 	return ""
 }
 
-// restartArgs is the command line of the new process: the same arguments, with the access token of this server added
-// when it was generated rather than given, so the browser's session cookie stays valid after the restart.
-func restartArgs(path string, args []string, token string) []string {
-	argv := append([]string{path}, args...)
+// restartArgs is the command line of the new process: the same arguments. A generated access token is not added here, because
+// the command line of a process can be read by other accounts on the computer; restartEnv passes it in the environment.
+func restartArgs(path string, args []string) []string {
+	return append([]string{path}, args...)
+}
+
+// restartEnv is the environment of the new process: ours, plus the access token when it was generated rather than given on
+// the command line (the browser's session cookie then stays valid). The new build reads ARGUS_WEB_TOKEN and removes it.
+func restartEnv(env, args []string, token string) []string {
 	for _, a := range args {
 		if a == "-web-token" || a == "--web-token" || strings.HasPrefix(a, "-web-token=") || strings.HasPrefix(a, "--web-token=") {
-			return argv
+			return env
 		}
 	}
-	// flags go before any positional argument, so the token goes right after the program name
-	return append([]string{path, "-web-token", token}, args...)
+	out := make([]string, 0, len(env)+1)
+	for _, e := range env {
+		if !strings.HasPrefix(e, "ARGUS_WEB_TOKEN=") {
+			out = append(out, e)
+		}
+	}
+	return append(out, "ARGUS_WEB_TOKEN="+token)
 }
 
 // restartNow replaces this process with plan. It returns only when that failed.
 func (s *Server) restartNow(plan *restartPlan) error {
-	return s.upd.exec(plan.path, plan.argv, os.Environ())
+	return s.upd.exec(plan.path, plan.argv, restartEnv(os.Environ(), os.Args[1:], s.token))
 }

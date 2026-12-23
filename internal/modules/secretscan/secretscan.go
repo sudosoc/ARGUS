@@ -45,6 +45,9 @@ var (
 	leaksBin     = "gitleaks"
 )
 
+// repoName is a repository name (up to 100 characters, not "." or ".."); ghName is the stricter account-name rule.
+var repoName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
+
 var ghName = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$`)
 
 // Scanner is the module.
@@ -100,7 +103,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		if len(pick) >= maxRepos {
 			break
 		}
-		if !r.Fork && !r.Private && r.Size <= maxRepoKB && ghName.MatchString(strings.ReplaceAll(strings.ReplaceAll(r.Name, ".", "a"), "_", "a")) {
+		if !r.Fork && !r.Private && r.Size <= maxRepoKB && repoName.MatchString(r.Name) && r.Name != "." && r.Name != ".." {
 			pick = append(pick, r)
 		}
 	}
@@ -188,15 +191,21 @@ func scanRepo(ctx context.Context, user, name string) ([]leak, error) {
 	cmd := exec.CommandContext(cctx, gitBin, "-c", "protocol.allow=never", "-c", "protocol."+allowedProto+".allow=always", "clone", "--quiet", "--depth", cloneDepth,
 		"--no-tags", "--single-branch", "--no-checkout", cloneBase+user+"/"+name+".git", dst)
 	cmd.Env = env
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("could not clone: %s", firstLine(string(out), err))
+	killGroup(cmd) // Stop or the time limit must end git-remote-https too
+	var cout limitedBuf
+	cout.max = 64 << 10
+	cmd.Stdout, cmd.Stderr = &cout, &cout
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("could not clone: %s", firstLine(cout.String(), err))
 	}
 	report := filepath.Join(dir, "report.json")
 	sctx, cancel2 := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel2()
 	sc := exec.CommandContext(sctx, leaksBin, "detect", "--source", dst, "--redact", "--no-banner", "--no-color", "-f", "json", "-r", report, "-l", "error", "--max-target-megabytes", "5")
 	sc.Env = env
-	var stderr bytes.Buffer
+	killGroup(sc)
+	var stderr limitedBuf
+	stderr.max = 64 << 10
 	sc.Stderr = &stderr
 	runErr := sc.Run() // exit status 1 means "leaks found", which is a result, not a failure
 	b, rerr := os.ReadFile(report)
@@ -226,3 +235,22 @@ func firstLine(s string, err error) string {
 	}
 	return s
 }
+
+// limitedBuf keeps at most max bytes of a child's output.
+type limitedBuf struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (l *limitedBuf) Write(p []byte) (int, error) {
+	if rem := l.max - l.buf.Len(); rem > 0 {
+		if len(p) > rem {
+			l.buf.Write(p[:rem])
+		} else {
+			l.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (l *limitedBuf) String() string { return l.buf.String() }

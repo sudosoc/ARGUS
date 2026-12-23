@@ -13,7 +13,7 @@ ARGUS already follows strong identifiers it finds (an e-mail's domain, a domain'
 
 Every run records `Report.Discovery` (JSON key `discovery`), shown as **Discovery log** in Evidence > Collection coverage:
 mode (`fixed` or `adaptive`), rounds run, leads followed, leads waiting for approval, entities first found by the following, why it stopped, and one step per decision
-(`followed`, `held`, `stopped`) with the lead, its trust (`confirmed` or `lead`), the reason, and how many results and new entities that step produced.
+(`followed`, `held`, `skipped`, `stopped`, `retracted`, `enriched`) with the lead, its trust (`confirmed` or `lead`), the reason, and how many results and new entities that step produced.
 
 ## How a step is trusted
 
@@ -91,3 +91,10 @@ Protected topics are scrubbed from the text.
 - It does not sign in, solve CAPTCHAs or get around limits, and it does not copy posts unless the operator ticked the opt-in post collectors.
 - Name and handle pivots, and the conclusions, are tested with fake collectors only; the collectors themselves do not yet read `Target.Context`, so today it is carried, logged and available to them, not used to filter results.
 - Nothing here was run against live sites: the behaviour is tested with fake collectors (chains of e-mail, domain, address; a lead awaiting approval; a time budget; a stated e-mail followed while a slow collector still runs, and kept apart when the rest of the first pass makes the person ambiguous).
+
+## Changes of the December 2026 audit
+
+- Early following starts only collectors the operator chose; a collector that was not chosen is never started by a lead.
+- A lead retracted after the full first pass is marked "kept apart" (`Details["kept apart"]`) and never reaches the resolver.
+- Platform hosts (a social network's own domain) are never followed as the person's own domain (`siteid.Platform`); `www.` is normalised.
+- Names used as leads are matched in any accepted spelling (see COVERAGE.md); a lead that cannot be followed becomes an offer instead of vanishing.

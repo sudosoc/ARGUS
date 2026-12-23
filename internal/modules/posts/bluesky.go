@@ -26,9 +26,9 @@ type bItem struct {
 			Handle string `json:"handle"`
 		} `json:"author"`
 		Record struct {
-			Text    string    `json:"text"`
-			Created time.Time `json:"createdAt"`
-			Langs   []string  `json:"langs"`
+			Text    string   `json:"text"`
+			Created string   `json:"createdAt"`
+			Langs   []string `json:"langs"`
 			Facets  []struct {
 				Features []struct {
 					Type string `json:"$type"`
@@ -77,7 +77,7 @@ func bluesky(ctx context.Context, c *httpx.Client, handle string) ([]models.Post
 			Val string `json:"val"`
 		} `json:"labels"`
 	}
-	code, ok := util.GetJSONStatus(ctx, c, blueskyAPI+"/app.bsky.actor.getProfile?actor="+url.QueryEscape(h), &prof)
+	code, ok := util.GetJSONStatus(ctx, c, blueskyAPI+"/app.bsky.actor.getProfile?actor="+url.QueryEscape(h), &prof, noRetry)
 	if code == 429 || code == 403 {
 		return nil, "", "Bluesky refused the request (HTTP " + itoa(code) + "): not collected"
 	}
@@ -107,7 +107,7 @@ func bluesky(ctx context.Context, c *httpx.Client, handle string) ([]models.Post
 			Feed   []bItem `json:"feed"`
 			Cursor string  `json:"cursor"`
 		}
-		code, ok := util.GetJSONStatus(ctx, c, u, &r)
+		code, ok := util.GetJSONStatus(ctx, c, u, &r, noRetry)
 		if !ok {
 			if code == 429 || code == 403 || code == 401 {
 				return out, profileURL, "Bluesky stopped showing the feed without signing in (HTTP " + itoa(code) + "); partial"
@@ -127,7 +127,7 @@ func bluesky(ctx context.Context, c *httpx.Client, handle string) ([]models.Post
 
 func bskyPost(it bItem, handle string) models.Post {
 	rec := it.Post.Record
-	when := rec.Created
+	when := parseBskyTime(rec.Created)
 	kind, author := "post", ""
 	switch {
 	case it.Reason != nil && strings.HasSuffix(it.Reason.Type, "reasonRepost"):
@@ -171,4 +171,15 @@ func bskyPost(it bItem, handle string) models.Post {
 	}
 	p.Tags, p.Mentions, p.Links = uniq(p.Tags), uniq(p.Mentions), uniq(p.Links)
 	return p
+}
+
+// parseBskyTime reads a createdAt that may lack a zone ("2024-01-02T03:04:05.123"); zone-less times are taken as UTC. A bad value
+// loses that one post's date, not the whole page.
+func parseBskyTime(s string) time.Time {
+	for _, l := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02T15:04:05"} {
+		if t, err := time.Parse(l, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
 }

@@ -94,6 +94,9 @@ func (s *Store) Observe(key string, snap Snapshot) (changes []models.Change, ear
 	if prev != nil {
 		changes = Diff(*prev, snap)
 	}
+	if prev != nil {
+		snap = carry(*prev, snap)
+	}
 	if s.path == "" {
 		return changes, earlier
 	}
@@ -120,6 +123,27 @@ func (s *Store) Observe(key string, snap Snapshot) (changes []models.Change, ear
 		}
 	}
 	return changes, earlier
+}
+
+// carry fills what the new reading did not return with the value of the earlier one, so a thin reading does not become the
+// baseline against which the next full reading looks like a change.
+func carry(prev, snap Snapshot) Snapshot {
+	if snap.Name == "" {
+		snap.Name = prev.Name
+	}
+	if snap.Bio == "" {
+		snap.Bio = prev.Bio
+	}
+	if snap.PhotoHash == "" {
+		snap.PhotoHash = prev.PhotoHash
+	}
+	if len(snap.Links) == 0 {
+		snap.Links = prev.Links
+	}
+	if len(snap.Numbers) == 0 {
+		snap.Numbers = prev.Numbers
+	}
+	return snap
 }
 
 // Save writes the file (mode 0600, atomically).
@@ -153,7 +177,9 @@ func Diff(old, now Snapshot) []models.Change {
 	if old.Name != "" && now.Name != "" && old.Name != now.Name {
 		add("name", old.Name, now.Name)
 	}
-	if old.Bio != now.Bio && (old.Bio != "" || now.Bio != "") && squash(old.Bio) != squash(now.Bio) {
+	// Absence is not a fact: a reading from a collector that did not return the bio or the links (or from a walled page) says
+	// nothing about whether they were removed, so only a changed, non-empty value counts.
+	if old.Bio != now.Bio && old.Bio != "" && now.Bio != "" && squash(old.Bio) != squash(now.Bio) {
 		add("bio", old.Bio, now.Bio)
 	}
 	if old.PhotoHash != "" && now.PhotoHash != "" {
@@ -164,15 +190,15 @@ func Diff(old, now Snapshot) []models.Change {
 		}
 	}
 	added, removed := setDiff(old.Links, now.Links)
+	if len(old.Links) == 0 || len(now.Links) == 0 { // an empty list is "not read", not "all removed" (or "all added")
+		added, removed = nil, nil
+	}
 	if len(added) > 0 || len(removed) > 0 {
 		add("links", "removed: "+strings.Join(removed, ", "), "added: "+strings.Join(added, ", "))
 	}
-	if old.Private != now.Private {
-		o, n := "public", "private"
-		if old.Private {
-			o, n = n, o
-		}
-		add("visibility", o, n)
+	// Private=false is also what a reading that did not state visibility looks like, so only public -> private is reported.
+	if !old.Private && now.Private {
+		add("visibility", "public", "private")
 	}
 	return out
 }

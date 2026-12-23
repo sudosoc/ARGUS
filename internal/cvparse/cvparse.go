@@ -43,7 +43,7 @@ var headings = []struct {
 }
 
 var (
-	dateRange = regexp.MustCompile(`(?i)\b((19|20)\d\d)\s*(-|–|—|to)\s*(((19|20)\d\d)|present|current|now|ongoing)\b`)
+	dateRange = regexp.MustCompile(`(?i)\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+|\d{1,2}/)?((19|20)\d\d)\s*(-|–|—|to)\s*(?:(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+|\d{1,2}/)?((19|20)\d\d)|present|current|now|ongoing)\b`)
 	eduWord   = regexp.MustCompile(`(?i)\b(universit\w*|college|institute|school of|b\.?\s?sc|m\.?\s?sc|ph\.?d|bachelor|master|diploma|faculty|academy|b\.?eng|m\.?eng|mba)\b`)
 	locLabel  = regexp.MustCompile(`(?i)^(?:location|address|city|based in|lives in)\s*[:\-]\s*(.{3,60})$`)
 	cityLine  = regexp.MustCompile(`^[\p{Lu}][\p{L} .'\-]{1,30},\s*[\p{Lu}][\p{L} .'\-]{1,30}$`)

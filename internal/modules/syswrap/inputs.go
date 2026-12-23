@@ -9,15 +9,18 @@ import (
 
 	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/modules/phone"
 )
 
 // Inputs are the validated values substituted into tool command lines.
 type Inputs struct {
 	Username, Email, Domain, Phone string
+	// Skipped says, for each typed value a tool will not receive, why (shown as a coverage gap instead of dropping it silently).
+	Skipped []string
 }
 
 var (
-	tokenRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9@._+-]{0,127}$`)
+	tokenRe  = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9@._+-]{0,127}$`)
 	domainRe = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$`)
 	phoneRe  = regexp.MustCompile(`^\+?[0-9]{5,15}$`)
 )
@@ -31,8 +34,10 @@ func inputsFrom(t models.Target) Inputs {
 	if u == "" && len(t.Aliases) > 0 {
 		u = t.Aliases[0]
 	}
-	if tokenRe.MatchString(u) {
+	if u = strings.TrimPrefix(strings.TrimSpace(u), "@"); tokenRe.MatchString(u) {
 		in.Username = u
+	} else if u != "" {
+		in.Skipped = append(in.Skipped, "the username was not given to the tools (it must start with a letter, digit or _ and hold only letters, digits and . _ + - @)")
 	}
 	if tokenRe.MatchString(t.Email) {
 		in.Email = t.Email
@@ -43,8 +48,15 @@ func inputsFrom(t models.Target) Inputs {
 	if t.Domain != "" && domainRe.MatchString(t.Domain) {
 		in.Domain = strings.ToLower(t.Domain)
 	}
-	if phoneRe.MatchString(t.Phone) {
-		in.Phone = t.Phone
+	if strings.TrimSpace(t.Phone) != "" {
+		// Tools get the international form when the country is known; a number typed in local form (01012345678) means nothing to them.
+		if e := phone.E164(t); e != "" {
+			in.Phone = e
+		} else if p := phone.Normalize(t.Phone); strings.HasPrefix(p, "+") && phoneRe.MatchString(strings.ReplaceAll(strings.ReplaceAll(p, " ", ""), "-", "")) {
+			in.Phone = strings.ReplaceAll(strings.ReplaceAll(p, " ", ""), "-", "")
+		} else {
+			in.Skipped = append(in.Skipped, "the phone number was not given to the tools: its country is not known (type it with +country code, or give a place)")
+		}
 	}
 	return in
 }

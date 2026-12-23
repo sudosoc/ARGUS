@@ -110,7 +110,7 @@ func mastodonAPI(ctx context.Context, c *httpx.Client, handle string) (items []m
 			URL     string `json:"url"`
 			Noindex bool   `json:"noindex"`
 		}
-		status, ok := util.GetJSONStatus(ctx, c, mastodonBase(h)+"/api/v1/accounts/lookup?acct="+url.QueryEscape(name), &acct)
+		status, ok := util.GetJSONStatus(ctx, c, mastodonBase(h)+"/api/v1/accounts/lookup?acct="+url.QueryEscape(name), &acct, noRetry)
 		if status == 429 || (status == 403 && host == "") {
 			return nil, "", h + " refused the request (HTTP " + itoa(status) + "): not collected", false
 		}
@@ -136,7 +136,7 @@ func mastodonAPI(ctx context.Context, c *httpx.Client, handle string) (items []m
 				u += "&max_id=" + url.QueryEscape(maxID)
 			}
 			var st []mStatus
-			code, ok := util.GetJSONStatus(ctx, c, u, &st)
+			code, ok := util.GetJSONStatus(ctx, c, u, &st, noRetry)
 			if !ok {
 				if code == 429 || code == 403 || code == 401 {
 					return out, acct.URL, h + " stopped showing the account's posts without signing in (HTTP " + itoa(code) + "); partial", false

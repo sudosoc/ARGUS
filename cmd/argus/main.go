@@ -122,7 +122,7 @@ func run() int {
 		noSiteHist = flag.Bool("no-site-history", false, "check sites in the site list's order and keep no record of how each answered (by default sites that usually answer quickly go first and usually blocked or slow ones last; none is skipped for it)")
 		noEarlyEn  = flag.Bool("no-early-enrich", false, "wait for the whole first pass before reading the found accounts' own profile pages (by default each account is read as soon as it is found)")
 		maxPivots  = flag.Int("max-pivots", def.MaxPivots, "maximum discovered leads to follow")
-		noWayback  = flag.Bool("no-wayback", false, "skip the Internet Archive query (domain module)")
+		noWayback  = flag.Bool("no-wayback", false, "send nothing to the Internet Archive (domain module, archive history, profile history)")
 		noFollow   = flag.Bool("no-follow-posts", false, "do not copy the public posts of the accounts found for the best-matching person")
 		outDir     = flag.String("o", "", "output directory for reports (omit to skip export)")
 		formats    = flag.String("formats", "json,csv,txt", "report formats: "+output.Formats)
@@ -289,6 +289,12 @@ func run() int {
 			return 2
 		}
 		printPlan(run, skipped)
+		for _, n := range plan.StageNotes(target, plan.StageOptions{Pivot: !*noPivot, NoArchive: *noWayback, FollowPosts: !*noFollow}) {
+			fmt.Println("Also: " + n)
+		}
+		for _, n := range plan.SearchNotes(target) {
+			fmt.Println("Note: " + n)
+		}
 		for _, w := range plan.UsernameWarnings(target.Username, target.Alias) {
 			fmt.Println("Warning: " + w)
 		}
@@ -381,6 +387,14 @@ func runSelfTest(ctx context.Context, ui *output.Console, opts app.Options, time
 
 // runWeb starts the browser UI and blocks until interrupted.
 func runWeb(ctx context.Context, ui *output.Console, opts app.Options, addr, token string, maxScans int, reportDir string) int {
+	// The token may come in the environment (argus-ui.sh and the automatic restart do that), where other accounts cannot read it
+	// as they can read a command line. It is removed so that tools started later do not inherit it.
+	if v := os.Getenv("ARGUS_WEB_TOKEN"); v != "" {
+		if token == "" {
+			token = v
+		}
+		os.Unsetenv("ARGUS_WEB_TOKEN")
+	}
 	srv, err := web.New(ctx, web.Config{Addr: addr, Token: token, Base: opts, MaxRunning: maxScans, ReportDir: reportDir, CaseDir: web.DefaultCaseDir()})
 	if err != nil {
 		ui.Error("web: %v", err)
@@ -527,7 +541,7 @@ func printPlan(run []scanner.Scanner, skipped []string) {
 	if len(skipped) > 0 {
 		fmt.Printf("Not run (%d): %s\n", len(skipped), strings.Join(skipped, "; "))
 	}
-	fmt.Println("Never collected or analysed, even if it appears in the evidence: " + strings.Join(sensitive.Categories, "; ") + ".")
+	fmt.Println("Never analysed, even if it appears in the evidence: " + strings.Join(sensitive.Categories, "; ") + ".")
 }
 
 // runBrandHash prints "hash  source" for every picture given, so the hashes of default or brand pictures can be listed in

@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sudosoc/argus/internal/doc"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/media"
 	"github.com/sudosoc/argus/internal/models"
@@ -256,7 +257,7 @@ func extract(u string, data []byte) meta {
 	l := strings.ToLower(u)
 	switch {
 	case strings.Contains(l, ".pdf"):
-		return pdfMeta(data)
+		return pdfMetaSafe(data)
 	case strings.Contains(l, ".docx"), strings.Contains(l, ".xlsx"), strings.Contains(l, ".pptx"):
 		return ooxmlMeta(data)
 	case strings.Contains(l, ".odt"), strings.Contains(l, ".ods"), strings.Contains(l, ".odp"):
@@ -304,6 +305,28 @@ func pdfDateISO(s string) string {
 		return s[:4] + "-" + s[4:6] + "-" + s[6:8]
 	}
 	return s
+}
+
+// pdfMetaSafe reads the Info dictionary with the PDF library (inside the contained child process of package doc), so hex
+// strings, octal escapes and UTF-16 are decoded and a bookmark /Title elsewhere in the file is not mistaken for the
+// document's. The text search below is only the fallback for files the library cannot open, and never for encrypted
+// files, whose strings are ciphertext.
+func pdfMetaSafe(b []byte) meta {
+	if info, err := doc.PDFInfo(b); err == nil && len(info) > 0 {
+		m := meta{Author: info["Author"], Title: info["Title"], Created: pdfDateISO(info["CreationDate"]), Modified: pdfDateISO(info["ModDate"])}
+		sw := []string{}
+		for _, v := range []string{info["Creator"], info["Producer"]} {
+			if v != "" {
+				sw = append(sw, v)
+			}
+		}
+		m.Software = strings.Join(sw, " / ")
+		return m
+	}
+	if bytes.Contains(b, []byte("/Encrypt")) {
+		return meta{}
+	}
+	return pdfMeta(b)
 }
 
 func pdfMeta(b []byte) meta {

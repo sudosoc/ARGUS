@@ -20,14 +20,6 @@
       page.append(K.findings("What the sites say about themselves", "globe", list, { empty: "No website findings. Give a domain (or an e-mail on your own domain) to read its site, contacts, people and published metadata." }));
     } };
 
-  const publicAccounts = { id: "accounts", label: "Username scan results", icon: "user", group: "Digital footprint", count: (M) => M.accounts.length,
-    render(page, M) {
-      const by = new Map();
-      for (const f of M.accounts) { const k = f.module === "social" ? UI.cat(f.category).label : "Deep profile"; by.set(k, (by.get(k) || 0) + 1); }
-      page.append(K.stats([[M.accounts.length, "accounts", { lead: true }], [new Set(M.accounts.map((f) => UI.host(f.url))).size, "distinct sites"], [M.accounts.filter((f) => f.confidence >= 0.8).length, "high confidence"]]));
-      if (by.size) page.append(K.panel("By kind of site", "layers", K.bars([...by.entries()].sort((a, b) => b[1] - a[1]))));
-      page.append(K.findings("Accounts", "user", [...M.accounts].sort((a, b) => b.confidence - a.confidence), { empty: "No accounts yet. Give a username (or a name/e-mail the planner can derive one from).", showModule: false, page: 60 }));
-    } };
 
   const historical = { id: "historical", label: "Historical footprints", icon: "clock", group: "Digital footprint",
     count: (M) => M.hits.filter(ARCHIVE).length + M.timeline.filter((e) => /archive|first|wayback|account created|joined/i.test(e.event + e.source)).length,
@@ -145,7 +137,7 @@
   const collectors = K.section("collectors", "Social collectors & frameworks", "user", (M) => M.hits.filter((f) => f.category === "social-scraper" || f.category === "osint-framework"), { group: "Social profiles",
     intro: "Output of the optional social-media collectors (facebook-scraper, instagram-osint, Insta OSINT Engine, open-nami, The 3rd Eye) and of SpiderFoot. The complete raw output of each run is under Evidence → Collection coverage.",
     empty: "None of these tools ran.", unlock: "install the tool, and for The 3rd Eye turn on the Google API key in API settings." });
-  UI.defineTab({ id: "footprint", label: "Footprint", icon: "globe", count: (M) => M.accounts.length, sections: [collectors, webPresence, publicAccounts, historical, reuse, mentions, cached, platforms] });
+  UI.defineTab({ id: "footprint", label: "Footprint", icon: "globe", count: (M) => M.accounts.length, sections: [collectors, webPresence, historical, reuse, mentions, cached, platforms] });
   // The social-profile sections are about accounts, so they live on the Accounts page (Subject group).
   analysis.label = "Profile analysis"; connections.label = "Declared links"; activity.label = "Activity events (no text)"; interactions.label = "Social circle & developer traces";
   UI.extendTab("accounts", [analysis, connections, activity, interactions, cross]);

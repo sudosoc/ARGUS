@@ -96,17 +96,22 @@ func writeFileAtomic(path string, data []byte) error {
 
 // update rewrites an existing case (used when notes change). The caller holds the scan's lock, so the report is not
 // changing while it is written. A case that was deleted in the meantime is not brought back.
-func (c *caseStore) update(id string, rep *models.Report) {
-	if c == nil || c.dir == "" || !caseIDRe.MatchString(id) {
-		return
+func (c *caseStore) update(id string, rep *models.Report) error {
+	if c == nil || c.dir == "" || id == "" {
+		return nil // saving is off for this run: nothing to rewrite
+	}
+	if !caseIDRe.MatchString(id) {
+		return fmt.Errorf("bad case id")
 	}
 	path := filepath.Join(c.dir, id+".json")
 	if _, err := os.Stat(path); err != nil {
-		return
+		return fmt.Errorf("the saved case is gone: %w", err)
 	}
-	if data, err := json.Marshal(rep); err == nil {
-		_ = writeFileAtomic(path, data)
+	data, err := json.Marshal(rep)
+	if err != nil {
+		return err
 	}
+	return writeFileAtomic(path, data)
 }
 
 // SaveCase stores a report as a new case in dir and returns its id (used by the demo command).
@@ -284,9 +289,20 @@ func (s *Server) handleNotes(w http.ResponseWriter, r *http.Request) {
 		delete(notes, req.Key)
 	} else if len(notes) < 300 || notes[req.Key] != "" {
 		notes[req.Key] = req.Text
+	} else {
+		sc.mu.Unlock()
+		writeErr(w, http.StatusConflict, "at most 300 notes can be kept")
+		return
 	}
+	old := rep.Notes
 	rep.Notes = notes
-	s.cases.update(sc.caseID, rep)
+	if err := s.cases.update(sc.caseID, rep); err != nil {
+		rep.Notes = old
+		sc.mu.Unlock()
+		writeErr(w, http.StatusInternalServerError, "could not save the case: "+err.Error())
+		return
+	}
+	sc.refreshDoneLocked()
 	sc.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -294,6 +310,12 @@ func (s *Server) handleNotes(w http.ResponseWriter, r *http.Request) {
 // handleCaseOpen re-creates a finished scan from a saved case so the whole UI
 // (tabs, exports, pictures) works on it exactly as on a live scan.
 func (s *Server) handleCaseOpen(w http.ResponseWriter, r *http.Request) {
+	// A case that is already open is not loaded again: a second copy would cost memory and would not see the notes
+	// written in the first (both would save the case file, the last one winning).
+	if sc, ok := s.mgr.openCase(r.PathValue("id")); ok {
+		writeJSON(w, http.StatusOK, map[string]string{"id": sc.ID})
+		return
+	}
 	rep, err := s.cases.load(r.PathValue("id"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "no such case")
@@ -301,6 +323,27 @@ func (s *Server) handleCaseOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	sc := s.mgr.restore(rep, r.PathValue("id"))
 	writeJSON(w, http.StatusOK, map[string]string{"id": sc.ID})
+}
+
+// openCase returns the finished scan that already holds this saved case, if the manager still keeps it.
+func (m *manager) openCase(caseID string) (*scan, bool) {
+	m.mu.Lock()
+	scans := make([]*scan, 0, len(m.order))
+	for i := len(m.order) - 1; i >= 0; i-- { // newest first
+		if sc := m.scans[m.order[i]]; sc != nil {
+			scans = append(scans, sc)
+		}
+	}
+	m.mu.Unlock()
+	for _, sc := range scans {
+		sc.mu.Lock()
+		ok := sc.caseID == caseID && sc.report != nil && sc.state != stateRunning
+		sc.mu.Unlock()
+		if ok {
+			return sc, true
+		}
+	}
+	return nil, false
 }
 
 // restore builds a finished scan whose event log replays a saved report.

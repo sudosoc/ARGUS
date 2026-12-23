@@ -255,7 +255,7 @@
       const count = el("span", { class: "muted num", role: "status" });
       const clear = UI.btn("Clear filters", { cls: "sm ghost" });
       const top = UI.btn("Back to the top", { cls: "sm totop", icon: "chevron" });
-      top.addEventListener("click", () => { const ws = document.getElementById("workspace"); (ws || window).scrollTo({ top: 0, behavior: "smooth" }); q.focus({ preventScroll: true }); });
+      top.addEventListener("click", () => { const ws = document.getElementById("workspace"); (ws || window).scrollTo({ top: 0, behavior: UI.reducedMotion() ? "auto" : "smooth" }); q.focus({ preventScroll: true }); });
       const filtered = () => {
         const needle = f.q.trim().toLowerCase();
         const rows = all.filter((p) => (!f.platform || p.platform === f.platform) && (!f.acct || keyOf(p.platform, p.handle) === f.acct) && (!f.person || String((owner.get(keyOf(p.platform, p.handle)) || {}).id) === f.person) && (!f.kind || p.kind === f.kind) &&
@@ -343,7 +343,7 @@
 
   // -------------------------------------------------------------- accounts
   const sources = {
-    id: "sources", label: "Accounts & sources", icon: "at", group: "Copied", always: true, count: (M) => accountsOf(M).length,
+    id: "sources", label: "Accounts & sources", icon: "at", group: "Copied", count: (M) => accountsOf(M).length,
     render(page, M) {
       const accts = accountsOf(M);
       if (!accts.length) { askFirst(page); return; }
@@ -374,7 +374,7 @@
   // ------------------------------------------------------------- activity
   const wait = (page) => page.append(K.empty("clock", "The analysis is written when the investigation finishes", "Rhythm, topics, people and writing habits are computed from everything that was copied.", "wait for the run to finish, or open a saved case."));
   const activity = {
-    id: "activity", label: "Activity", icon: "clock", group: "Analysis", always: true, count: (M) => (INS(M) ? INS(M).authored : 0),
+    id: "activity", label: "Activity", icon: "clock", group: "Analysis", count: (M) => (INS(M) ? INS(M).authored : 0),
     render(page, M) {
       const c = INS(M);
       if (!c) { if (postsOf(M).length) wait(page); else askFirst(page); return; }
@@ -394,7 +394,7 @@
 
   // --------------------------------------------------------------- topics
   const topics = {
-    id: "topics", label: "Topics & people", icon: "hash", group: "Analysis", always: true, count: (M) => (INS(M) ? (INS(M).topics || []).length + (INS(M).interactions || []).length : 0),
+    id: "topics", label: "Topics & people", icon: "hash", group: "Analysis", count: (M) => (INS(M) ? (INS(M).topics || []).length + (INS(M).interactions || []).length : 0),
     render(page, M) {
       const c = INS(M);
       if (!c) { if (postsOf(M).length) wait(page); else askFirst(page); return; }

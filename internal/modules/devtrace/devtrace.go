@@ -111,6 +111,26 @@ func isNoReply(e string) bool {
 		strings.HasSuffix(e, "@example.com")
 }
 
+// readerGap reports a reader that could not read its source (refused, failing, unreachable or unreadable) as a coverage gap, so it
+// is not mistaken for "no account". 404 and other 4xx answers mean "nothing there" and stay silent.
+func readerGap(source string, code int, emit func(models.Finding)) {
+	var what string
+	switch {
+	case code == 0:
+		what = "the service could not be reached"
+	case code == 200:
+		what = "the service answered with something unreadable"
+	case code == 401 || code == 403 || code == 429:
+		what = fmt.Sprintf("HTTP %d: refused or rate limited", code)
+	case code >= 500:
+		what = fmt.Sprintf("HTTP %d: the service failed", code)
+	default:
+		return
+	}
+	emit(models.Finding{Source: source + " (not read)", Category: "developer", Status: models.StatusError,
+		Details: map[string]string{"error": what + "; this says nothing about whether the account exists"}})
+}
+
 func rateLimited(source string, code int, emit func(models.Finding)) {
 	if code == 403 || code == 429 {
 		emit(models.Finding{Source: source, Category: "developer", Status: models.StatusError,
@@ -367,7 +387,10 @@ func npmMaintainer(ctx context.Context, c *httpx.Client, h string, emit func(mod
 			} `json:"package"`
 		} `json:"objects"`
 	}
-	if _, ok := getJSON(ctx, c, "https://registry.npmjs.org/-/v1/search?size=25&text=maintainer:"+url.QueryEscape(h), &r); !ok || len(r.Objects) == 0 {
+	if code, ok := getJSON(ctx, c, "https://registry.npmjs.org/-/v1/search?size=25&text=maintainer:"+url.QueryEscape(h), &r); !ok || len(r.Objects) == 0 {
+		if !ok {
+			readerGap("npm packages", code, emit)
+		}
 		return
 	}
 	emails := map[string]bool{}
@@ -405,7 +428,10 @@ func rubyGems(ctx context.Context, c *httpx.Client, h string, emit func(models.F
 		Name    string `json:"name"`
 		Authors string `json:"authors"`
 	}
-	if _, ok := getJSON(ctx, c, "https://rubygems.org/api/v1/owners/"+url.PathEscape(h)+"/gems.json", &gems); !ok || len(gems) == 0 {
+	if code, ok := getJSON(ctx, c, "https://rubygems.org/api/v1/owners/"+url.PathEscape(h)+"/gems.json", &gems); !ok || len(gems) == 0 {
+		if !ok {
+			readerGap("RubyGems", code, emit)
+		}
 		return
 	}
 	var names []string
@@ -432,7 +458,12 @@ func rubyGems(ctx context.Context, c *httpx.Client, h string, emit func(models.F
 // real names, other addresses, and when each key was made.
 func pgpKeyserver(ctx context.Context, c *httpx.Client, email string, emit func(models.Finding)) {
 	resp, err := c.Do(ctx, httpx.Request{URL: "https://keyserver.ubuntu.com/pks/lookup?op=vindex&options=mr&search=" + url.QueryEscape(email), Timeout: 25 * time.Second})
-	if err != nil || resp.StatusCode != 200 {
+	if err != nil {
+		readerGap("PGP keyserver", 0, emit)
+		return
+	}
+	if resp.StatusCode != 200 {
+		readerGap("PGP keyserver", resp.StatusCode, emit)
 		return
 	}
 	var uids []string

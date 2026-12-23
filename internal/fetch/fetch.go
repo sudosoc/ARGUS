@@ -14,6 +14,7 @@
 package fetch
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -118,15 +119,18 @@ type hostSlot struct {
 	sem  chan struct{}
 }
 
-var registry sync.Map // *httpx.Client -> *Fetcher
+type sharedKeyType struct{}
+
+var sharedKey = sharedKeyType{}
 
 // For returns the Fetcher shared by every module that uses client c, so the cache and the per-host limits are global.
 func For(c *httpx.Client) *Fetcher {
-	if f, ok := registry.Load(c); ok {
+	// The Fetcher lives on the client itself: when a scan drops its client, the page cache goes with it.
+	if f, ok := c.Shared.Load(sharedKey); ok {
 		return f.(*Fetcher)
 	}
 	f := &Fetcher{c: c, cache: map[string]cached{}, hosts: map[string]*hostSlot{}}
-	actual, _ := registry.LoadOrStore(c, f)
+	actual, _ := c.Shared.LoadOrStore(sharedKey, f)
 	return actual.(*Fetcher)
 }
 
@@ -144,6 +148,10 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		return fail(Unsafe, "not a public host: "+err.Error())
 	}
 	key := rawURL
+	if a := o.Headers["Accept"]; a != "" { // a different Accept can mean a different document
+		key += "\x00" + a
+	}
+	var limit int64
 	if !o.NoCache && CacheTTL > 0 {
 		if p, ok := f.lookup(key); ok {
 			return p
@@ -165,6 +173,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 		if mb == 0 {
 			mb = 3 << 20
 		}
+		limit = mb
 		hdr := map[string]string{"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "en-US,en;q=0.9"}
 		for k, v := range o.Headers {
 			hdr[k] = v
@@ -202,7 +211,12 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 	}
 	sum := sha256.Sum256(resp.Body)
 	ev.Final, ev.Status, ev.SHA256, ev.Bytes = cur, resp.StatusCode, hex.EncodeToString(sum[:]), len(resp.Body)
-	access := Classify(resp.StatusCode, cur, resp.Body)
+	truncated := limit > 0 && int64(len(resp.Body)) >= limit
+	cbody := resp.Body
+	if resp.StatusCode == 200 && isData(cbody) { // JSON or a feed: a word such as "captcha" inside a post is content, not a wall
+		cbody = nil
+	}
+	access := Classify(resp.StatusCode, cur, cbody)
 	ev.Access = access
 	if resp.StatusCode >= 600 {
 		ev.Note = fmt.Sprintf("the site answered the non-standard HTTP status %d, which is outside the standard range and is how some sites refuse automated readers%s", resp.StatusCode, bodyHint(resp.Body))
@@ -210,7 +224,7 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string, o Options) Page {
 	// The evidence hash above covers the bytes as served; what is read and shown is converted to UTF-8.
 	resp.Body = ToUTF8(resp.Body, resp.Header.Get("Content-Type"))
 	p := Page{Body: resp.Body, Status: resp.StatusCode, Final: cur, Access: access, Evidence: ev, Header: resp.Header}
-	if !o.NoCache && CacheTTL > 0 && (access == OK || access == NotFound) {
+	if !o.NoCache && CacheTTL > 0 && !truncated && (access == OK || access == NotFound) { // a page cut at this reader's limit must not be served to a reader that wants more
 		f.store(key, p)
 	}
 	return p
@@ -257,6 +271,22 @@ func Classify(status int, final string, body []byte) string {
 		}
 	}
 	return OK
+}
+
+// isData reports a JSON document or an RSS/Atom/XML feed (not XHTML), whose text is content and never a wall page.
+func isData(b []byte) bool {
+	t := bytes.TrimLeft(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), " \t\r\n")
+	if len(t) == 0 {
+		return false
+	}
+	if t[0] == '{' || t[0] == '[' {
+		return true
+	}
+	l := bytes.ToLower(t[:min(len(t), 400)])
+	if bytes.HasPrefix(l, []byte("<rss")) || bytes.HasPrefix(l, []byte("<feed")) {
+		return true
+	}
+	return bytes.HasPrefix(l, []byte("<?xml")) && !bytes.Contains(l, []byte("<html")) && !bytes.Contains(l, []byte("xhtml"))
 }
 
 func head(b []byte) []byte {

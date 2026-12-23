@@ -84,14 +84,15 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 ## Wiring it in
 
 1. **Register it** in `internal/app/app.go`, `Build`: `eng.Register(example.New())`. This is the only place the engine learns about a module.
-2. **Tell the UI about it** in `internal/web/static/js/core.js`:
+2. **Describe it for the plan step** in `internal/plan/plan.go` (a `meta` entry: what it reads, where it sends, weight) and `internal/plan/catalog.go`; add it to the goals that should include it. Without a `meta` entry the plan shows only a generic line.
+3. **Tell the UI about it** in `internal/web/static/js/core.js`:
    - `UI.MODULE_NEEDS["example"] = "username"` (what input it needs),
    - add `"example"` to `UI.MODULE_ORDER` (where it sorts),
    - `UI.CATEGORIES` gets an entry for any new `Category` (label and icon), otherwise it is shown with a humanised name.
-3. **Rate its source** in `js/model.js`, `UI.RELIABILITY["example"] = ["Medium", "why"]`, which feeds Evidence → Source reliability.
-4. **Describe it** in the README module table (`| \`example\` | username | … |`).
-5. **Give it a place in the UI** if its results deserve one: a section in the relevant `sec-*.js` file using `K.section(id, label, icon, pick)`, where `pick` filters `M.hits`. Without it the findings still appear under Findings and Evidence.
-6. **Translate** any new interface text in `js/i18n-ar.js` (exact English string as key).
+4. **Rate its source** in `js/model.js`, `UI.RELIABILITY["example"] = ["Medium", "why"]`, which feeds Evidence → Source reliability.
+5. **Describe it** in the README module table (`| \`example\` | username | … |`) and add a line to `docs/COVERAGE.md`.
+6. **Give it a place in the UI** if its results deserve one: a section in the relevant `sec-*.js` file using `K.section(id, label, icon, pick)`, where `pick` filters `M.hits`. Without it the findings still appear under Findings and Evidence.
+7. **Translate** any new interface text in `js/i18n-ar.js` (exact English string as key).
 
 If the module should also run on pivoted leads, nothing more is needed: the engine plans every registered module against each new target with `CanRun`.
 

@@ -16,6 +16,9 @@ import (
 // openAlex returns researcher profiles with institutions and research topics
 // (a good proxy for a person's professional interests).
 func openAlex(ctx context.Context, c *httpx.Client, t models.Target, emit func(models.Finding)) {
+	if !two(t.FullName) {
+		return // a name search with no or one word asks every service for everybody
+	}
 	var r struct {
 		Results []struct {
 			ID           string `json:"id"`
@@ -76,6 +79,9 @@ func openAlex(ctx context.Context, c *httpx.Client, t models.Target, emit func(m
 // githubPeople finds GitHub users by full name (narrowed by the location when
 // given) and reads each profile.
 func githubPeople(ctx context.Context, c *httpx.Client, t models.Target, emit func(models.Finding)) {
+	if !two(t.FullName) {
+		return // a name search with no or one word asks every service for everybody
+	}
 	q := `"` + t.FullName + `" in:fullname`
 	if t.Location != "" {
 		q += ` location:"` + t.Location + `"`

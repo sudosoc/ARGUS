@@ -76,8 +76,15 @@ func (s *Server) handleHypotheses(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "the board can be edited when the scan has finished")
 		return
 	}
+	old := rep.Hypotheses
 	rep.Hypotheses = clean
-	s.cases.update(sc.caseID, rep)
+	if err := s.cases.update(sc.caseID, rep); err != nil {
+		rep.Hypotheses = old
+		sc.mu.Unlock()
+		writeErr(w, http.StatusInternalServerError, "could not save the case: "+err.Error())
+		return
+	}
+	sc.refreshDoneLocked()
 	sc.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

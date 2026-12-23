@@ -13,6 +13,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -22,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -435,7 +437,12 @@ func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no such scan")
 		return
 	}
-	sc.cancel()
+	sc.mu.Lock()
+	cancel := sc.cancel
+	sc.mu.Unlock()
+	if cancel != nil { // a case opened from disk has nothing running
+		cancel()
+	}
 	writeJSON(w, http.StatusAccepted, sc.summary())
 }
 
@@ -462,9 +469,15 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "format must be one of: "+output.Formats)
 		return
 	}
+	// Render first, answer after: a failed export (a PDF without a local browser) must be an error, not an empty download.
+	var buf bytes.Buffer
+	if err := output.Render(&buf, rep, format); err != nil {
+		writeErr(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
 	w.Header().Set("Content-Type", ct+"; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="argus_`+sc.ID+"."+ext+`"`)
-	_ = output.Render(w, rep, format)
+	_, _ = w.Write(buf.Bytes())
 }
 
 // handleEvents streams a scan's log as Server-Sent Events. The full history is
@@ -490,7 +503,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	idx := 0
 	if v := r.Header.Get("Last-Event-ID"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n < math.MaxInt32 {
 			idx = n + 1
 		}
 	}
@@ -516,6 +529,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		_ = rc.SetWriteDeadline(time.Now().Add(60 * time.Second))
 		snap := sc.snapshotFrom(idx)
 		for _, ev := range snap.events {
+			if ev.Data == nil { // a live identities event that a newer one replaced: the slot stays so ids keep counting
+				idx++
+				continue
+			}
 			if !send(idx, ev.Type, ev.Data) {
 				return
 			}
@@ -592,7 +609,9 @@ func (s *Server) fetchKnownImage(w http.ResponseWriter, r *http.Request) (*media
 	defer cancel()
 	img, err := media.Fetch(ctx, s.img, u)
 	if err != nil {
-		s.imgFail.mark(u)
+		if r.Context().Err() == nil { // a browser that went away (reload, closed tab) says nothing about the host
+			s.imgFail.mark(u)
+		}
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return nil, false
 	}
@@ -708,18 +727,23 @@ func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
 		Reason string `json:"reason"`
 	}
 	out := struct {
-		Goal       string          `json:"goal"`
-		Goals      []plan.Goal     `json:"goals"`
-		Supplied   []string        `json:"supplied"`
-		Collectors []planCollector `json:"collectors"`
-		Skipped    []skip          `json:"skipped"`
-		Requests   int             `json:"requests"` // rough total for the proposed collectors
-		Never      []string        `json:"never"`
-		Warnings   []string        `json:"warnings,omitempty"` // said before anything runs, e.g. a username many people share
-		Notes      []string        `json:"notes,omitempty"`    // what will also be tried: other spellings of the name, the assumed country of a phone number
+		Goal       string                 `json:"goal"`
+		Goals      []plan.Goal            `json:"goals"`
+		Supplied   []string               `json:"supplied"`
+		Collectors []planCollector        `json:"collectors"`
+		Skipped    []skip                 `json:"skipped"`
+		Requests   int                    `json:"requests"` // rough total for the proposed collectors
+		Never      []string               `json:"never"`
+		Warnings   []string               `json:"warnings,omitempty"`   // said before anything runs, e.g. a username many people share
+		NamePivot  []plan.NamePivotChoice `json:"name_pivot,omitempty"` // collectors that may search a name found during the run (tick boxes)
+		Notes      []string               `json:"notes,omitempty"`      // what will also be tried: other spellings of the name, the assumed country of a phone number
 	}{Goal: goal.ID, Goals: plan.Goals, Supplied: kinds, Never: sensitive.Categories, Collectors: []planCollector{}, Skipped: []skip{}}
 	out.Warnings = plan.UsernameWarnings(probe.Username, probe.Alias)
 	out.Notes = plan.SearchNotes(probe)
+	out.Notes = append(out.Notes, plan.StageNotes(probe, plan.StageOptions{Pivot: !req.NoPivot, NoArchive: s.mgr.base.NoWayback, FollowPosts: !req.NoFollowPosts && !s.mgr.base.NoFollowPosts})...)
+	if !req.NoPivot && probe.FullName == "" {
+		out.NamePivot = plan.NamePivotChoices(goal)
+	}
 	for _, sc := range run {
 		m := plan.Of(sc.Name())
 		uses := []string{}

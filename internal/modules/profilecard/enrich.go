@@ -101,6 +101,7 @@ func enrichRead(ctx context.Context, c *httpx.Client, job engine.EnrichJob) []mo
 	}
 	f := models.Finding{Source: j.site + " profile card", Category: "profile", URL: j.page, Confidence: 0.55, Details: map[string]string{"account": j.handle, "found by": "the username scan"}}
 	f.Evidence = append(f.Evidence, ev)
+	cd.Links = append(cd.Links, expandShort(cctx, c, cd.Links, &f)...)
 	f = build(f, sp, j.handle, cd)
 	followLinks(cctx, c, &f, sp, j.handle, ownLinks(dedupe(cd.Links), f.URL, sp.name))
 	return []models.Finding{f}

@@ -77,3 +77,18 @@ func TestRegionTable(t *testing.T) {
 		t.Errorf("an Egyptian number is not Emirati because of the place: %s", r)
 	}
 }
+
+func TestE164(t *testing.T) {
+	for _, c := range []struct{ phone, loc, want string }{
+		{"0020 10 1234 5678", "", "+201012345678"},
+		{"01012345678", "Egypt", "+201012345678"},
+		{"+20 10 1234 5678", "", "+201012345678"},
+		{"201012345678", "", "+201012345678"},
+		{"01012345678", "", ""}, // fits several countries
+		{"12345", "Egypt", ""},
+	} {
+		if got := E164(models.Target{Phone: c.phone, Location: c.loc}); got != c.want {
+			t.Errorf("E164(%q, %q) = %q, want %q", c.phone, c.loc, got, c.want)
+		}
+	}
+}

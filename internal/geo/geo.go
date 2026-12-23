@@ -44,10 +44,11 @@ type Place struct {
 // keyless; limited to one request per second, so lookups are serialised and
 // cached for the run).
 type Geocoder struct {
-	c     *httpx.Client
-	mu    sync.Mutex
-	last  time.Time
-	cache map[string]*Place
+	c      *httpx.Client
+	failed int // look-ups that got no usable answer from the service (network error or a status other than 200)
+	mu     sync.Mutex
+	last   time.Time
+	cache  map[string]*Place
 }
 
 func NewGeocoder(c *httpx.Client) *Geocoder { return &Geocoder{c: c, cache: map[string]*Place{}} }
@@ -58,17 +59,18 @@ var (
 	emojiRE   = regexp.MustCompile(`[\x{1F000}-\x{1FFFF}\x{2600}-\x{27BF}\x{FE0F}]`)
 )
 
-// Clean strips emoji and decoration from a place string; "" means unusable.
+// Clean strips emoji and decoration from a place string; "" means unusable. "Remote | Cairo" gives "Cairo": the first part
+// that is a place wins, not the first part.
 func Clean(s string) string {
 	s = emojiRE.ReplaceAllString(s, "")
-	s = strings.Join(strings.Fields(strings.Trim(s, " \t|•·–—-~*")), " ")
-	if len(s) < 2 || len(s) > 120 || junkPlace.MatchString(s) {
-		return ""
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return r == '|' || r == '•' }) {
+		part = strings.Join(strings.Fields(strings.Trim(part, " \t|•·–—-~*")), " ")
+		if len(part) < 2 || len(part) > 120 || junkPlace.MatchString(part) {
+			continue
+		}
+		return part
 	}
-	if i := strings.IndexAny(s, "|•"); i > 0 { // "Cairo | Dubai": keep the first
-		s = strings.TrimSpace(s[:i])
-	}
-	return s
+	return ""
 }
 
 // Geocode resolves q. ok is false when nothing plausible was found.
@@ -106,6 +108,10 @@ func (g *Geocoder) Geocode(ctx context.Context, q string) (*Place, bool) {
 	var p *Place
 	if err == nil && resp.StatusCode == 200 {
 		p = parseNominatim(resp.Body)
+	} else {
+		g.mu.Lock()
+		g.failed++
+		g.mu.Unlock()
 	}
 	if err == nil && resp.StatusCode != 429 {
 		g.mu.Lock()
@@ -113,6 +119,24 @@ func (g *Geocoder) Geocode(ctx context.Context, q string) (*Place, bool) {
 		g.mu.Unlock()
 	}
 	return p, p != nil
+}
+
+// Failed counts the look-ups the service did not answer (network error, refusal, rate limit), so a caller can say that clues were lost.
+func (g *Geocoder) Failed() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.failed
+}
+
+// ParseLatLon reads "29.9583,31.0120" style coordinates.
+func ParseLatLon(s string) (lat, lon float64, ok bool) {
+	m := latLon.FindStringSubmatch(s)
+	if m == nil {
+		return 0, 0, false
+	}
+	la, e1 := strconv.ParseFloat(m[1], 64)
+	lo, e2 := strconv.ParseFloat(m[2], 64)
+	return la, lo, e1 == nil && e2 == nil
 }
 
 func parseNominatim(body []byte) *Place {
@@ -146,6 +170,8 @@ func parseNominatim(body []byte) *Place {
 		p.Precision = "country"
 	case "state", "region", "province", "county", "state_district", "territory":
 		p.Precision = "region"
+	case "continent", "ocean", "sea", "shop", "amenity", "office", "tourism", "building", "leisure", "craft", "historic", "highway", "railway", "aeroway", "man_made":
+		return nil // a business, a landmark or a continent is not where a person lives
 	default:
 		p.Precision = "city"
 	}
@@ -255,7 +281,7 @@ func Analyse(points []models.GeoPoint, given string, givenPlace *Place) *models.
 	s.Consensus = fmt.Sprintf("%s (%.0f%%)", top.Label, top.Score*100)
 	if len(s.Clusters) > 1 {
 		sec := s.Clusters[1]
-		if sec.Score >= 0.5*top.Score && sec.CountryCode != top.CountryCode {
+		if sec.Score >= 0.5*top.Score && sec.CountryCode != "" && top.CountryCode != "" && sec.CountryCode != top.CountryCode { // two places with no known country are no proof of a conflict
 			s.Conflict = fmt.Sprintf("Evidence disagrees: %s (%.0f%%) vs %s (%.0f%%). The person may have moved, travel, or these may be different people.", top.Label, top.Score*100, sec.Label, sec.Score*100)
 		}
 	}
@@ -263,7 +289,13 @@ func Analyse(points []models.GeoPoint, given string, givenPlace *Place) *models.
 	if givenPlace != nil {
 		s.GivenFit = "differs"
 		for _, c := range s.Clusters {
-			if (givenPlace.Precision == "country" && givenPlace.CountryCode != "" && givenPlace.CountryCode == c.CountryCode) ||
+			sameCountry := givenPlace.CountryCode != "" && givenPlace.CountryCode == c.CountryCode
+			coarse := true // a cluster made only of country-level evidence says "somewhere in that country"
+			for _, i := range c.Points {
+				coarse = coarse && points[i].Precision == "country"
+			}
+			if (givenPlace.Precision == "country" && sameCountry) || (coarse && sameCountry) ||
+				(givenPlace.Precision == "region" && sameCountry && Haversine(givenPlace.Lat, givenPlace.Lon, c.Lat, c.Lon) < 400) ||
 				Haversine(givenPlace.Lat, givenPlace.Lon, c.Lat, c.Lon) < 150 {
 				s.GivenFit = "agrees"
 				break
@@ -350,6 +382,7 @@ type OffsetRange struct {
 	Confidence float64 // in the central offset only; never above 0.5 because the sleep time is an assumption
 	QuietFrom  int     // UTC hour the quietest window starts
 	QuietTo    int     // UTC hour it ends
+	Wrapped    bool    // cut at the date line: the true range is wider than Hi-Lo, so it is never a single offset
 }
 
 // Sleep centres (local hour) between which the range is computed.
@@ -364,23 +397,17 @@ func InferRange(hours [24]int) (OffsetRange, bool) {
 	if !ok {
 		return OffsetRange{}, false
 	}
-	centre := 3.5 - off // UTC hour at the middle of the quiet window (before rounding the offset)
-	norm := func(x float64) float64 {
-		for x < -12 {
-			x += 24
-		}
-		for x > 14 {
-			x -= 24
-		}
-		return x
+	centre := 3.5 - off // UTC hour at the middle of the quiet window
+	if off < -10 {
+		off += 24 // UTC-12/-11 share a clock with +12/+13, where people actually live (New Zealand)
 	}
-	lo := math.Floor(norm(sleepCentreEarly - centre))
-	hi := math.Ceil(norm(sleepCentreLate - centre))
-	if lo > hi { // the range wraps the date line: keep the central estimate alone
-		lo, hi = off, off
-	}
+	lo := math.Floor(off + sleepCentreEarly - 3.5)
+	hi := math.Ceil(off + sleepCentreLate - 3.5)
+	wrapped := lo < -12 || hi > 14 // cut at the date line: the true range is wider than Hi-Lo
+	lo, hi = math.Max(lo, -12), math.Min(hi, 14)
+	_ = centre
 	start := int(math.Round(centre-3.5+24)) % 24
-	return OffsetRange{Offset: off, Lo: math.Min(lo, off), Hi: math.Max(hi, off), Confidence: math.Min(conf, 0.5),
+	return OffsetRange{Offset: off, Lo: math.Min(lo, off), Hi: math.Max(hi, off), Confidence: math.Min(conf, 0.5), Wrapped: wrapped,
 		QuietFrom: start, QuietTo: (start + 7) % 24}, true
 }
 
@@ -393,7 +420,14 @@ func (r OffsetRange) Label() string {
 }
 
 // Contains reports whether an offset (hours, may be fractional) is inside the range, give or take half an hour.
-func (r OffsetRange) Contains(off float64) bool { return off >= r.Lo-0.5 && off <= r.Hi+0.5 }
+func (r OffsetRange) Contains(off float64) bool {
+	for _, o := range []float64{off, off - 24, off + 24} { // UTC-11 and UTC+13 are the same clock
+		if o >= r.Lo-0.5 && o <= r.Hi+0.5 {
+			return true
+		}
+	}
+	return false
+}
 
 // Regions lists the places whose offset lies in the range.
 func (r OffsetRange) Regions() []string {
@@ -463,7 +497,16 @@ var offsetRegions = map[int][]string{
 // OffsetRegions lists places that observe the given whole-hour offset.
 func OffsetRegions(off float64) []string { return offsetRegions[int(off)] }
 
-var placeCue = regexp.MustCompile(`(?:(?i:based in|based out of|living in|lives in|live in|located in|resident in|resides in|currently in|moved to|from)|📍)\s*:?\s+([\p{Lu}][\p{L}.'’-]+(?:[ ,]+[\p{Lu}][\p{L}.'’-]+){0,3})`)
+const (
+	placeWord = `(?:(?:St|Ste|Mt|Ft)\.|\p{Lu}[\p{L}\p{M}'’-]+|(?:\p{Lu}\.){2,})`
+	placeLink = `(?:(?:de|del|da|do|dos|la|es|am|of|al|el|upon|sur) )?`
+	arWord    = `[\p{Arabic}\p{M}]+`
+)
+
+var placeCue = regexp.MustCompile(`(?:\b(?i:based in|based out of|living in|lives in|live in|located in|resident in|resides in|currently in|moved to|from)\s*:?\s+|📍\s*:?\s*)(?:[Tt]he )?(` + placeWord + `(?:,? ` + placeLink + placeWord + `){0,3})`)
+
+// placeCueAr: "مقيم في القاهرة", "📍 القاهرة، مصر": one word, a second only with the article ("شرم الشيخ"), then an optional ", country".
+var placeCueAr = regexp.MustCompile(`(?:(?:^|[^\p{L}])(?:[أا]?مقيم|مقيمة|[أا]قيم|[أا]عيش|ساكن|ساكنة|عايش|عايشة)\s+(?:في|ب)\s*|📍\s*:?\s*)(` + arWord + `(?: ال` + arWord + `)?(?:\s*[،,]\s*` + arWord + `(?: ال` + arWord + `)?)?)`)
 
 // PlacesInText pulls place names that follow a location cue ("based in
 // Cairo, Egypt", "lives in Lyon") out of free text such as a bio or CV
@@ -471,8 +514,16 @@ var placeCue = regexp.MustCompile(`(?:(?i:based in|based out of|living in|lives 
 func PlacesInText(text string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, m := range placeCue.FindAllStringSubmatch(text, -1) {
-		p := strings.Trim(m[1], " ,.")
+	var matches [][]string
+	for _, ix := range placeCue.FindAllStringSubmatchIndex(text, -1) {
+		if strings.EqualFold(strings.TrimSpace(text[ix[0]:ix[0]+4]), "from") && notAPlaceBefore(text[:ix[0]]) {
+			continue // "Graduated from Harvard", "Quotes from Steve Jobs"
+		}
+		matches = append(matches, []string{text[ix[0]:ix[1]], text[ix[2]:ix[3]]})
+	}
+	matches = append(matches, placeCueAr.FindAllStringSubmatch(text, -1)...)
+	for _, m := range matches {
+		p := strings.Trim(m[1], " ,.،")
 		// drop trailing words that are clearly not part of a place
 		for _, stop := range []string{" And", " Where", " With", " Working", " Building", " Enthusiast", " Developer"} {
 			// only a whole word ends the place: " And" must not cut "Saint Andrews" or "Cairo Andalusia"
@@ -490,10 +541,28 @@ func PlacesInText(text string) []string {
 				from = i + 1
 			}
 		}
-		if k := strings.ToLower(p); len(p) >= 3 && !seen[k] {
+		if institution.MatchString(p) {
+			continue
+		}
+		if k := strings.ToLower(p); len(p) >= 2 && !seen[k] {
 			seen[k] = true
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+var institution = regexp.MustCompile(`(?i)\b(university|college|institute|school|academy)\b`)
+
+// notAPlaceBefore reports whether the word before "from" shows it does not introduce a home place.
+func notAPlaceBefore(before string) bool {
+	f := strings.Fields(strings.ToLower(before))
+	if len(f) == 0 {
+		return false
+	}
+	switch strings.Trim(f[len(f)-1], ".,;:") {
+	case "graduated", "graduate", "degree", "quotes", "quote", "news", "learned", "learnt", "inspired", "tips", "lessons", "stories", "retired", "fired", "dropout":
+		return true
+	}
+	return false
 }

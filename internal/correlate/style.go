@@ -79,7 +79,7 @@ func StyleOf(texts []string) *Style {
 		for i := 0; i+3 <= len(rs); i++ {
 			counts[[3]rune{rs[i], rs[i+1], rs[i+2]}]++
 		}
-		ws := strings.FieldsFunc(low, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		ws := strings.FieldsFunc(low, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) })
 		totalWords += len(ws)
 		for _, w := range ws {
 			s.words[w]++

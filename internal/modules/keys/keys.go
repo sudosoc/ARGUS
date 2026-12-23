@@ -72,26 +72,46 @@ func lookups(email string) []lookup {
 
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
 	email := strings.ToLower(strings.TrimSpace(t.Email))
-	var (
-		wg   sync.WaitGroup
-		mu   sync.Mutex
-		seen = map[string]bool{} // fingerprint: the same key is often served by several places
-	)
-	for _, lk := range lookups(email) {
+	lks := lookups(email)
+	got := make([]*openpgp.Key, len(lks)) // one slot per lookup: the result must not depend on which server answers first
+	var wg sync.WaitGroup
+	for i, lk := range lks {
 		wg.Add(1)
 		if err := d.Pool.Submit(ctx, func() {
 			defer wg.Done()
-			k, ok := fetch(ctx, d.HTTP, lk.url)
-			if !ok {
-				return
+			if k, ok := fetch(ctx, d.HTTP, lk.url); ok {
+				got[i] = k
 			}
-			mu.Lock()
-			dup := seen[k.Fingerprint+k.Created.String()]
-			seen[k.Fingerprint+k.Created.String()] = true
-			mu.Unlock()
-			if dup {
-				return
+		}); err != nil {
+			wg.Done()
+			break
+		}
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Places that check the address come first, so the same key found at an unchecked key server is not reported as unverified.
+	seen := map[string]bool{} // fingerprint: the same key is often served by several places
+	for _, unverified := range []bool{false, true} {
+		for i, lk := range lks {
+			k := got[i]
+			if k == nil {
+				continue
 			}
+			if !lk.unverified && !namesAddress(k, email) {
+				// a site-wide key served for every address names someone else: nothing ties it to this address
+				lk.unverified = true
+				lk.label += ", key names other addresses"
+			}
+			if lk.unverified != unverified {
+				continue
+			}
+			key := k.Fingerprint + k.Created.String()
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
 			kf := finding(email, lk, k)
 			claims := checkProofs(ctx, d.HTTP, k)
 			if len(claims) > 0 {
@@ -102,13 +122,19 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 			for _, cl := range claims {
 				emit(keyoxide.Finding(h, cl))
 			}
-		}); err != nil {
-			wg.Done()
-			break
 		}
 	}
-	wg.Wait()
 	return ctx.Err()
+}
+
+// namesAddress reports whether one of the key's user IDs carries the address.
+func namesAddress(k *openpgp.Key, email string) bool {
+	for _, u := range k.UserIDs {
+		if strings.EqualFold(openpgp.ParseUserID(u).Email, email) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkProofs checks the Keyoxide identity claims the key holder wrote into the key (proof@ariadne.id notations).

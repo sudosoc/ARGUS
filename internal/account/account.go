@@ -396,10 +396,9 @@ func activity(a *models.Account, own []models.Post) {
 func top(m map[string]int, n int, filter bool) []models.Labelled {
 	var out []models.Labelled
 	for k, v := range m {
-		if k == "" || (filter && sensitive.IsTag(k)) {
-			continue
+		if k != "" {
+			out = append(out, models.Labelled{Label: k, N: v})
 		}
-		out = append(out, models.Labelled{Label: k, N: v})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].N != out[j].N {
@@ -407,10 +406,23 @@ func top(m map[string]int, n int, filter bool) []models.Labelled {
 		}
 		return out[i].Label < out[j].Label
 	})
-	if len(out) > n {
-		out = out[:n]
+	if !filter {
+		if len(out) > n {
+			out = out[:n]
+		}
+		return out
 	}
-	return out
+	// the word list is checked from the top only until n entries are kept, not for every key of a large map
+	kept := out[:0]
+	for _, l := range out {
+		if len(kept) == n {
+			break
+		}
+		if !sensitive.IsTag(l.Label) {
+			kept = append(kept, l)
+		}
+	}
+	return kept
 }
 
 // snapshot records the account in the history and fills in what changed since the last reading.

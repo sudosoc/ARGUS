@@ -210,6 +210,18 @@ func blueskyTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 	if !strings.Contains(h, ".") {
 		h += ".bsky.social"
 	}
+	var prof struct {
+		Labels []struct {
+			Val string `json:"val"`
+		} `json:"labels"`
+	}
+	if getJSON(ctx, c, "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor="+url.QueryEscape(h), &prof) {
+		for _, l := range prof.Labels {
+			if l.Val == "!no-unauthenticated" { // the account asked not to be shown to visitors: its feed is not read
+				return nil
+			}
+		}
+	}
 	var r struct {
 		Feed []struct {
 			Post struct {
@@ -237,10 +249,14 @@ var mastodonHosts = []string{"mastodon.social", "mstdn.social", "fosstodon.org",
 func mastodonTimes(ctx context.Context, c *httpx.Client, h string) []time.Time {
 	for _, host := range mastodonHosts {
 		var acct struct {
-			ID string `json:"id"`
+			ID      string `json:"id"`
+			Noindex bool   `json:"noindex"`
 		}
 		if !getJSON(ctx, c, "https://"+host+"/api/v1/accounts/lookup?acct="+url.QueryEscape(h), &acct) || acct.ID == "" {
 			continue
+		}
+		if acct.Noindex { // the account asked not to be indexed: its posts are not read
+			return nil
 		}
 		var st []struct {
 			Created time.Time `json:"created_at"`

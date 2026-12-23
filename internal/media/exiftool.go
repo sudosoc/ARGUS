@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os/exec"
 	"strings"
 	"sync"
@@ -63,7 +64,10 @@ func readExifTool(ctx context.Context, img *Image) {
 // parseExifTool reads exiftool's -json -G0 output into img.
 func parseExifTool(raw []byte, img *Image) {
 	var rows []map[string]any
-	if json.Unmarshal(raw, &rows) != nil || len(rows) == 0 {
+	// UseNumber: a numeric serial number must keep its digits (float64 turns 12345678 into 1.2345678e+07)
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if dec.Decode(&rows) != nil || len(rows) == 0 {
 		return
 	}
 	row := rows[0]
@@ -108,14 +112,37 @@ func parseExifTool(raw []byte, img *Image) {
 	}
 }
 
-// num finds a numeric tag under any group prefix ("EXIF:GPSLatitude", "Composite:GPSLatitude").
+// num finds a numeric GPS tag. With -n -G0 exiftool gives the unsigned EXIF value and the signed Composite value; a map
+// walk used to take whichever came first, so the hemisphere was random. Order: Composite (signed), XMP (signed), then the
+// EXIF value with its S / W reference applied.
 func num(row map[string]any, tag string) float64 {
-	for k, v := range row {
-		if k == tag || strings.HasSuffix(k, ":"+tag) {
-			if f, ok := v.(float64); ok {
-				return f
+	for _, g := range []string{"Composite:", "XMP:"} {
+		if f, ok := asFloat(row[g+tag]); ok {
+			return f
+		}
+	}
+	for _, g := range []string{"EXIF:", "GPS:", ""} {
+		if f, ok := asFloat(row[g+tag]); ok {
+			ref, _ := row[g+tag+"Ref"].(string)
+			ref = strings.ToUpper(strings.TrimSpace(ref))
+			if ref == "S" || ref == "W" {
+				f = -math.Abs(f)
+			} else if ref == "N" || ref == "E" {
+				f = math.Abs(f)
 			}
+			return f
 		}
 	}
 	return 0
+}
+
+func asFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	}
+	return 0, false
 }

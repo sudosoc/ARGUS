@@ -22,10 +22,20 @@
 
   const exact = new Map();
   const tmpl = [];
-  for (const [k, v] of Object.entries(UI.AR || {})) {
+  // Numbers as a page prints them: 12, 1,234, 3.5, 40%, 2/9, 1.2K.
+  const NUMLIKE = /^\d[\d.,%\s/\u2013-]*[kmb]?$/i;
+  // A template whose fixed words are few and have no punctuation ("{} of {}", "{} photos", "at {}") would also rewrite ordinary
+  // data text ("Bank of America", "I love photos"). Such a template only applies when every captured part is a number.
+  const LEAD = /^(at|about|group|and)\s/i;
+  for (const [k0, v0] of Object.entries(UI.AR || {})) {
+    // a stray space around a key or value can never match: the node text is trimmed before the lookup
+    const k = k0.trim(), v = v0.trim();
+    if (k !== k0 && (UI.AR[k] !== undefined || exact.has(k))) continue; // the trimmed twin already exists
     if (k.includes("{}")) {
       const re = new RegExp("^" + k.split("{}").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.+?)") + "$");
-      tmpl.push([re, v]);
+      const lit = k.split("{}").join("");
+      const loose = (k.startsWith("{}") || LEAD.test(k)) && !/[^A-Za-z\s]/.test(lit) && lit.replace(/[^A-Za-z]/g, "").length <= 8;
+      tmpl.push([re, v, loose]);
     } else exact.set(k, v);
   }
   // longer templates first so "{} of {} findings" wins over "{} of {}"
@@ -33,9 +43,12 @@
 
   function one(s) {
     if (exact.has(s)) return exact.get(s);
-    for (const [re, v] of tmpl) {
+    for (const [re, v, loose] of tmpl) {
       const m = re.exec(s);
-      if (m) { let i = 1; return v.replace(/\{\}/g, () => m[i++] ?? ""); }
+      if (!m) continue;
+      if (loose && !m.slice(1).every((x) => NUMLIKE.test(x.trim()))) continue;
+      let i = 1;
+      return v.replace(/\{\}/g, () => m[i++] ?? "");
     }
     return null;
   }

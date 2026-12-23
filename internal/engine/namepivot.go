@@ -5,6 +5,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -258,7 +259,7 @@ func (e *Engine) extraPivots(rep *models.Report, seen map[string]bool, room int,
 		}
 		return
 	}
-	nameMods := registered(plan.NamePivotFor(e.cfg.Modules))
+	nameMods := registered(e.nameModules())
 	userMods := registered(pivotModules[models.EntUsername])
 	if len(e.cfg.Modules) > 0 {
 		userMods = intersect(userMods, e.cfg.Modules)
@@ -317,4 +318,24 @@ func hasInitial(name string) bool {
 		}
 	}
 	return false
+}
+
+// nameModules are the collectors that search a name the run found: those the question chose that can search a name, plus the ones the
+// operator ticked under "If a name is found" in the plan step (Config.NameModules). Nothing outside the two lists is ever added, and
+// only the collectors in plan.NamePivotModules qualify, so an opt-in collector can never follow a name.
+func (e *Engine) nameModules() []string {
+	out := plan.NamePivotFor(e.cfg.Modules)
+	have := map[string]bool{}
+	for _, m := range out {
+		have[m] = true
+	}
+	for _, m := range e.cfg.NameModules {
+		m = strings.ToLower(strings.TrimSpace(m))
+		if have[m] || !slices.Contains(plan.NamePivotModules, m) {
+			continue
+		}
+		have[m] = true
+		out = append(out, m)
+	}
+	return out
 }

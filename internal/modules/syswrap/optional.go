@@ -163,23 +163,40 @@ func parseSocialscan(in Inputs, raw string) []models.Finding {
 
 // ytdlpInfo is the part of yt-dlp's -J output that is kept.
 type ytdlpInfo struct {
-	Title        string `json:"title"`
-	Uploader     string `json:"uploader"`
-	Channel      string `json:"channel"`
-	ChannelID    string `json:"channel_id"`
-	ChannelURL   string `json:"channel_url"`
-	Followers    int64  `json:"channel_follower_count"`
-	Description  string `json:"description"`
-	WebpageURL   string `json:"webpage_url"`
-	EntriesCount int    `json:"playlist_count"`
-	Entries      []struct {
-		ID         string `json:"id"`
-		Title      string `json:"title"`
-		URL        string `json:"url"`
-		ViewCount  int64  `json:"view_count"`
-		Duration   int64  `json:"duration"`
-		UploadDate string `json:"upload_date"`
-	} `json:"entries"`
+	Title        string       `json:"title"`
+	Uploader     string       `json:"uploader"`
+	Channel      string       `json:"channel"`
+	ChannelID    string       `json:"channel_id"`
+	ChannelURL   string       `json:"channel_url"`
+	Followers    int64        `json:"channel_follower_count"`
+	Description  string       `json:"description"`
+	WebpageURL   string       `json:"webpage_url"`
+	EntriesCount int          `json:"playlist_count"`
+	Entries      []ytdlpEntry `json:"entries"`
+}
+
+// ytdlpEntry is a video, or (for a channel with several tabs) a nested playlist of videos.
+type ytdlpEntry struct {
+	ID         string       `json:"id"`
+	Title      string       `json:"title"`
+	URL        string       `json:"url"`
+	ViewCount  int64        `json:"view_count"`
+	Duration   int64        `json:"duration"`
+	UploadDate string       `json:"upload_date"`
+	Entries    []ytdlpEntry `json:"entries"`
+}
+
+// flattenYtdlp lists the videos, descending into nested playlists (Videos, Shorts… tabs).
+func flattenYtdlp(es []ytdlpEntry, depth int) []ytdlpEntry {
+	var out []ytdlpEntry
+	for _, e := range es {
+		if len(e.Entries) > 0 && depth < 3 {
+			out = append(out, flattenYtdlp(e.Entries, depth+1)...)
+			continue
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func parseYtdlp(in Inputs, args []string, out string) []models.Finding {
@@ -208,10 +225,10 @@ func parseYtdlp(in Inputs, args []string, out string) []models.Finding {
 		set("subscribers", strconv.FormatInt(info.Followers, 10))
 	}
 	set("description", info.Description)
-	if len(info.Entries) > 0 {
-		set("videos listed", strconv.Itoa(len(info.Entries)))
+	if vids := flattenYtdlp(info.Entries, 0); len(vids) > 0 {
+		set("videos listed", strconv.Itoa(len(vids)))
 		var lines []string
-		for _, e := range info.Entries {
+		for _, e := range vids {
 			l := e.Title
 			if e.UploadDate != "" {
 				l += " (" + e.UploadDate + ")"
