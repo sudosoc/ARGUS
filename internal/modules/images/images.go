@@ -222,6 +222,14 @@ func bingImages(ctx context.Context, c *httpx.Client, t models.Target, emit func
 	resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 25 * time.Second, MaxBody: 4 << 20,
 		Headers: map[string]string{"Accept-Language": "en-US,en;q=0.9"}})
 	if err != nil || resp.StatusCode != 200 {
+		if ctx.Err() == nil {
+			why := "could not be reached"
+			if err == nil {
+				why = "answered HTTP " + strconv.Itoa(resp.StatusCode)
+			}
+			emit(models.Finding{Source: "Web image search", Category: "photo", Status: models.StatusError,
+				Details: map[string]string{"error": "the image search " + why + ": nothing was searched, which is not the same as no pictures"}})
+		}
 		return
 	}
 	n := 0

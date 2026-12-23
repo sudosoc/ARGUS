@@ -76,6 +76,7 @@ type index struct {
 	keysOrder []string
 	tokenDF   map[string]int // how many accounts carry each name word: a word on many accounts says nothing
 	cross     map[[2]string]crossPosts
+	nameMatch map[[2]string]identity.NameMatch // MatchNames by pair, remembered for one run
 }
 
 // crossPosts is what the posts collectors' cross-posting check found for one pair of accounts (models.CrossPostCategory).
@@ -101,6 +102,19 @@ type accInfo struct {
 	hash   uint64
 	hasH   bool
 	claims map[string]bool // platform:handle of the accounts it names
+}
+
+func (ix *index) matchNames(a, b string) identity.NameMatch {
+	k := [2]string{a, b}
+	if m, ok := ix.nameMatch[k]; ok {
+		return m
+	}
+	if ix.nameMatch == nil {
+		ix.nameMatch = map[[2]string]identity.NameMatch{}
+	}
+	m := identity.MatchNames(a, b)
+	ix.nameMatch[k] = m
+	return m
 }
 
 func newIndex(rep *models.Report) *index {
@@ -176,7 +190,9 @@ func newIndex(rep *models.Report) *index {
 			inf.keys["e:"+strings.ToLower(x)] = true
 		}
 		for _, x := range a.Phones {
-			inf.keys["p:"+x] = true
+			if d := phoneDigits(x); d != "" {
+				inf.keys["p:"+d] = true
+			}
 		}
 		for k, v := range a.IDs {
 			inf.keys["i:"+k+"="+strings.ToLower(v)] = true
@@ -192,6 +208,21 @@ func newIndex(rep *models.Report) *index {
 		ix.per = append(ix.per, inf)
 		ix.keysOrder = append(ix.keysOrder, a.Key)
 	}
+	// a default avatar re-encoded a few times differs by a bit or two: count every account within 6 bits, not only exact copies
+	exact := make([]uint64, 0, len(ix.hashUsed))
+	for h := range ix.hashUsed {
+		exact = append(exact, h)
+	}
+	sort.Slice(exact, func(i, j int) bool { return exact[i] < exact[j] })
+	near := make(map[uint64]int, len(exact))
+	for _, h := range exact {
+		for _, g := range exact {
+			if bits.OnesCount64(h^g) <= 6 {
+				near[h] += ix.hashUsed[g]
+			}
+		}
+	}
+	ix.hashUsed = near
 	return ix
 }
 
@@ -347,7 +378,7 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	if v := shared(a.Emails, b.Emails); v != "" {
 		add("identifier", 0.85, "the same e-mail address, "+v+", is on both")
 	}
-	if v := shared(a.Phones, b.Phones); v != "" {
+	if v := sharedPhone(a.Phones, b.Phones); v != "" {
 		add("identifier", 0.85, "the same phone number, "+v+", is on both")
 	}
 	idKinds := make([]string, 0, len(a.IDs))
@@ -444,7 +475,7 @@ func pair(ix *index, a, b models.Account) (models.Correlation, bool) {
 	// the handle, which is already counted above: they say nothing about the person.
 	viaHandle := na != "" && na == nb && strings.Contains(alnum(a.Name), na) && strings.Contains(alnum(b.Name), na)
 	if a.Name != "" && b.Name != "" && !viaHandle {
-		switch m := identity.MatchNames(a.Name, b.Name); {
+		switch m := ix.matchNames(a.Name, b.Name); {
 		case m == identity.NameStrong:
 			add("name", 0.3, fmt.Sprintf("the names match (“%s”, “%s”)", a.Name, b.Name))
 		case m == identity.NamePartial:
@@ -534,6 +565,37 @@ func sameServer(c models.Claimed, y models.Account) bool {
 	ys := serverOf(y.Handle, "")
 	cs := serverOf(c.Handle, c.URL)
 	return ys == "" || cs == "" || ys == cs
+}
+
+// phoneDigits keeps the digits of a number (+20 100 123 4567 and +201001234567 are the same number); too short to mean anything = "".
+func phoneDigits(p string) string {
+	var b strings.Builder
+	for _, r := range p {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		} else if r >= '٠' && r <= '٩' {
+			b.WriteRune('0' + (r - '٠'))
+		}
+	}
+	if b.Len() < 6 {
+		return ""
+	}
+	return b.String()
+}
+
+func sharedPhone(a, b []string) string {
+	set := map[string]bool{}
+	for _, x := range a {
+		if d := phoneDigits(x); d != "" {
+			set[d] = true
+		}
+	}
+	for _, y := range b {
+		if d := phoneDigits(y); d != "" && set[d] {
+			return y
+		}
+	}
+	return ""
 }
 
 func shared(a, b []string) string {

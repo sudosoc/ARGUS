@@ -428,13 +428,18 @@ func TestUpdateDoesNotRestartWhenNothingNewWasInstalled(t *testing.T) {
 	}
 }
 
-func TestRestartArgsKeepTheAccessToken(t *testing.T) {
-	got := restartArgs("/bin/argus", []string{"-web", "127.0.0.1:8080"}, "tok123")
-	if strings.Join(got, " ") != "/bin/argus -web-token tok123 -web 127.0.0.1:8080" {
-		t.Fatalf("generated token not passed on: %q", got)
+func TestRestartKeepsTheAccessTokenOutOfTheCommandLine(t *testing.T) {
+	args := []string{"-web", "127.0.0.1:8080"}
+	got := restartArgs("/bin/argus", args)
+	if strings.Contains(strings.Join(got, " "), "tok123") || strings.Contains(strings.Join(got, " "), "web-token") {
+		t.Fatalf("generated token is on the command line: %q", got)
 	}
-	got = restartArgs("/bin/argus", []string{"-web", "127.0.0.1:8080", "-web-token", "given"}, "given")
-	if strings.Join(got, " ") != "/bin/argus -web 127.0.0.1:8080 -web-token given" {
-		t.Fatalf("given token changed: %q", got)
+	env := restartEnv([]string{"A=1", "ARGUS_WEB_TOKEN=old"}, args, "tok123")
+	if strings.Join(env, " ") != "A=1 ARGUS_WEB_TOKEN=tok123" {
+		t.Fatalf("token not passed in the environment: %q", env)
+	}
+	env = restartEnv([]string{"A=1"}, append(args, "-web-token", "given"), "given")
+	if strings.Join(env, " ") != "A=1" {
+		t.Fatalf("a given token must not be copied into the environment: %q", env)
 	}
 }

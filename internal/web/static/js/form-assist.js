@@ -20,7 +20,8 @@
     try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : "http://" + s).hostname; } catch (e) { return ""; }
   };
   const isHost = (h) => /^([\p{L}\p{N}]([\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+(xn--[a-z0-9-]+|\p{L}{2,})$/iu.test(h) || isV4(h) || h === "localhost";
-  const WALLET = /^(0x[0-9a-fA-F]{40}|(bc1|tb1)[a-z0-9]{20,80}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|[LM][a-km-zA-HJ-NP-Z1-9]{26,33}|T[1-9A-HJ-NP-Za-km-z]{33}|r[1-9A-HJ-NP-Za-km-z]{24,34}|[48][0-9AB][1-9A-HJ-NP-Za-km-z]{93}|[1-9A-HJ-NP-Za-km-z]{32,44}|(bitcoincash:)?[qp][a-z0-9]{41})$/;
+  // exactly what the server accepts (planner.go validWallet): a Bitcoin or an Ethereum address, nothing else
+  const WALLET = /^(0x[0-9a-fA-F]{40}|[13][a-km-zA-HJ-NP-Z1-9]{25,34}|bc1[a-z0-9]{25,87})$/;
 
   // field -> function(value) returning "" (fine), or a message. block: false = a warning that does not stop the run.
   const RULES = {
@@ -33,7 +34,7 @@
     ip: { fn: (v) => (isV4(v) || isV6(v) ? "" : "This is not an IPv4 or IPv6 address. Example: 203.0.113.10.") },
     asn: { fn: (v) => (/^(AS)?\d{1,10}$/i.test(v) ? "" : "An ASN is a number, optionally written AS13335.") },
     domain: { fn: (v) => (/\s/.test(v) ? "Remove the spaces: give one domain or one link." : isHost(hostOf(v)) ? "" : "This does not look like a domain or a link. Example: example.com or https://x.com/handle.") },
-    wallet: { block: false, fn: (v) => (WALLET.test(v) ? "" : "This is not a known wallet address format. It will still be tried as typed.") },
+    wallet: { fn: (v) => (WALLET.test(v) ? "" : "Only Bitcoin and Ethereum addresses are supported.") },
     coords: { fn: (v) => { const m = /^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(v); return m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180 ? "" : "Use latitude then longitude, for example 30.0444, 31.2357."; } },
   };
   const touched = new Set();

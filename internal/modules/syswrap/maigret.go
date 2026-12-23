@@ -5,6 +5,7 @@ package syswrap
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -50,7 +51,9 @@ func parseMaigretDir(in Inputs, dir, _ string) []models.Finding {
 		sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
 		for sc.Scan() && len(res) < maxItems*2 {
 			var l maigretLine
-			if json.Unmarshal(sc.Bytes(), &l) != nil {
+			dec := json.NewDecoder(bytes.NewReader(sc.Bytes()))
+			dec.UseNumber() // 1234567890123 must not become 1.234567890123e+12
+			if dec.Decode(&l) != nil {
 				continue
 			}
 			if fnd, ok := maigretFinding(in, l); ok {

@@ -96,7 +96,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		}
 		var hit []string
 		for _, h := range hints {
-			if strings.Contains(low, h) {
+			if hasWord(low, h) {
 				hit = append(hit, h)
 			}
 		}
@@ -144,6 +144,9 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		URL: "https://api.gdeltproject.org/api/v2/doc/doc?mode=artlist&query=" + url.QueryEscape(`"`+t.FullName+`"`), Details: det})
 	return nil
 }
+
+// hasWord reports whether the folded text holds w as a whole word: "meta" is not "metal".
+func hasWord(low, w string) bool { return strings.Contains(" "+low+" ", " "+w+" ") }
 
 func contextWords(t models.Target) []string {
 	var out []string

@@ -36,22 +36,35 @@ func socialTools() []*Tool {
 	}
 }
 
+// expandArgs substitutes {username} {email} {domain} {phone} in an argument template.
+func expandArgs(tmpl []string, in Inputs) []string {
+	out := make([]string, len(tmpl))
+	for i, a := range tmpl {
+		a = strings.ReplaceAll(a, "{username}", in.Username)
+		a = strings.ReplaceAll(a, "{email}", in.Email)
+		a = strings.ReplaceAll(a, "{domain}", in.Domain)
+		a = strings.ReplaceAll(a, "{phone}", in.Phone)
+		out[i] = a
+	}
+	return out
+}
+
+// envArgs returns the operator's ARGUS_TOOL_<NAME>_ARGS template, expanded, when one is set.
+func envArgs(name string, in Inputs) ([]string, bool) {
+	v := strings.Fields(os.Getenv("ARGUS_TOOL_" + envName(name) + "_ARGS"))
+	if len(v) == 0 {
+		return nil, false
+	}
+	return expandArgs(v, in), true
+}
+
 func socialTool(name, bin string, defArgs []string, requires, api string, timeout time.Duration) *Tool {
 	t := &Tool{Name: name, Binary: bin, Requires: []string{requires}, Timeout: timeout, APIProvider: api}
 	t.Args = func(in Inputs) [][]string {
-		tmpl := defArgs
-		if v := strings.Fields(os.Getenv("ARGUS_TOOL_" + envName(name) + "_ARGS")); len(v) > 0 {
-			tmpl = v
+		if out, ok := envArgs(name, in); ok {
+			return [][]string{out}
 		}
-		out := make([]string, len(tmpl))
-		for i, a := range tmpl {
-			a = strings.ReplaceAll(a, "{username}", in.Username)
-			a = strings.ReplaceAll(a, "{email}", in.Email)
-			a = strings.ReplaceAll(a, "{domain}", in.Domain)
-			a = strings.ReplaceAll(a, "{phone}", in.Phone)
-			out[i] = a
-		}
-		return [][]string{out}
+		return [][]string{expandArgs(defArgs, in)}
 	}
 	t.Parse = func(in Inputs, args []string, out string) []models.Finding { return parseGeneric(name, in, out) }
 	return t

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sudosoc/argus/internal/engine"
@@ -37,11 +38,19 @@ var pivotModules = map[string]int{"profiles": 0, "profilecard": 0, "records": 0,
 // reads at most maxLinkedInPivots profiles, one at a time and spaced, and stops when LinkedIn refuses or shows its sign-in wall.
 // With useBrowser, a refused page is asked of the operator's own browser (fresh empty profile, no cookies, never signed in).
 func LinkedInEnricher(useBrowser bool) engine.Enricher {
+	var stop atomic.Bool // LinkedIn said no (wall or refusal): never insist, whatever jobs are left
 	return engine.Enricher{
 		Module: "people",
 		Jobs:   linkedInJobs,
 		Read: func(ctx context.Context, c *httpx.Client, job engine.EnrichJob) []models.Finding {
-			return linkedInRead(ctx, c, job, useBrowser)
+			if stop.Load() {
+				return nil
+			}
+			out := linkedInRead(ctx, c, job, useBrowser)
+			if len(out) == 1 && out[0].Status == models.StatusError {
+				stop.Store(true)
+			}
+			return out
 		},
 		Parallel:   1,
 		EarlyLimit: maxLinkedInPivots,

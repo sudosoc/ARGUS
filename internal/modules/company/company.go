@@ -8,7 +8,10 @@
 package company
 
 import (
+	"unicode"
+
 	"context"
+	"golang.org/x/text/unicode/norm"
 	"net"
 	"net/url"
 	"regexp"
@@ -48,10 +51,44 @@ var legalSuffix = map[string]bool{"inc": true, "llc": true, "ltd": true, "limite
 
 var nonAlnum = regexp.MustCompile(`[^a-z0-9]+`)
 
+// fold lower-cases and removes accents (Société -> societe), so the typed name and a registry's spelling compare equal.
+func fold(s string) string {
+	d := norm.NFD.String(strings.ToLower(s))
+	var b strings.Builder
+	for _, r := range d {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return strings.NewReplacer("ß", "ss", "æ", "ae", "œ", "oe", "ø", "o", "ł", "l", "đ", "d").Replace(b.String())
+}
+
+// compact is fold without any character that is not a letter or digit ("The Coca-Cola Company" -> thecocacolacompany).
+func compact(s string) string { return nonAlnum.ReplaceAllString(fold(s), "") }
+
+// nameMatches reports whether a registry or page text contains every token of the typed name. A name whose only token is shorter
+// than three characters (H&M, 3M) must be the start of the compact text instead.
+func nameMatches(text string, tokens []string) bool {
+	if len(tokens) == 0 {
+		return false
+	}
+	c := compact(text)
+	if len(tokens) == 1 && len(tokens[0]) < 3 {
+		return strings.HasPrefix(c, tokens[0]) || strings.HasPrefix(strings.TrimPrefix(c, "the"), tokens[0])
+	}
+	for _, t := range tokens {
+		if !strings.Contains(c, t) {
+			return false
+		}
+	}
+	return true
+}
+
 // slugs returns candidate host labels for a company name.
 func slugs(name string) []string {
 	var words []string
-	for _, w := range strings.Fields(strings.ToLower(name)) {
+	for _, w := range strings.Fields(fold(name)) {
 		w = nonAlnum.ReplaceAllString(w, "")
 		if w != "" && !legalSuffix[w] {
 			words = append(words, w)
@@ -173,10 +210,21 @@ func pickBest(cands []models.Finding, known string) []models.Finding {
 
 func nameTokens(name string) []string {
 	var out []string
-	for _, w := range strings.Fields(strings.ToLower(name)) {
+	for _, w := range strings.Fields(fold(name)) {
 		w = nonAlnum.ReplaceAllString(w, "")
 		if len(w) >= 3 && !legalSuffix[w] {
 			out = append(out, w)
+		}
+	}
+	if len(out) == 0 { // H&M, 3M: no word of three letters; the whole compact name is the token
+		var words []string
+		for _, w := range strings.Fields(fold(name)) {
+			if w = nonAlnum.ReplaceAllString(w, ""); w != "" && !legalSuffix[w] {
+				words = append(words, w)
+			}
+		}
+		if c := strings.Join(words, ""); c != "" {
+			out = []string{c}
 		}
 	}
 	return out
@@ -200,13 +248,8 @@ func candidateSite(ctx context.Context, c *httpx.Client, host string, tokens []s
 	if err != nil {
 		return
 	}
-	hay := strings.ToLower(w.Meta.Title + " " + w.Meta.Description + " " + w.Meta.OGSiteName)
-	match := len(tokens) > 0
-	for _, tk := range tokens {
-		if !strings.Contains(hay, tk) {
-			match = false
-		}
-	}
+	hay := w.Meta.Title + " " + w.Meta.Description + " " + w.Meta.OGSiteName
+	match := nameMatches(hay, tokens)
 	d := map[string]string{"final URL": w.FinalURL, "status": strconv.Itoa(w.Status)}
 	util.Put(d, "title", w.Meta.Title)
 	util.Put(d, "description", w.Meta.Description)

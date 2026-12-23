@@ -46,7 +46,7 @@
     const gap = () => el("tr", { class: "vt-spacer", "aria-hidden": "true" }, el("td", { colspan: String(cols) }));
     const top = gap(), bot = gap();
     const drawn = new Map(); // index -> <tr> now in the body
-    let rowH = 0, from = 0, to = 0, whole = false, dead = false, seen = false;
+    let rowH = 0, from = 0, to = 0, whole = false, dead = false, seen = false, lastSeen = 0;
     const born = Date.now();
     table.setAttribute("aria-rowcount", String(n + 1));
     if (!wrap.hasAttribute("tabindex")) wrap.tabIndex = -1; // focus lands here when the focused row scrolls away
@@ -103,7 +103,7 @@
       if (lose && !tbody.contains(document.activeElement)) wrap.focus({ preventScroll: true });
     }
     let queued = false;
-    const onScroll = () => { if (queued || dead) return; queued = true; raf(() => { queued = false; if (!table.isConnected && rowH) destroy(); else paint(); }); };
+    const onScroll = () => { if (queued || dead) return; queued = true; raf(() => { queued = false; if (table.isConnected) { seen = true; lastSeen = Date.now(); paint(); } /* a drawer step-back keeps the table detached for a while: it must survive and redraw when it is back */ }); };
     wrap.addEventListener("scroll", onScroll, { passive: true });
     // a size change (the window, the panel, or a tab that was hidden becoming visible) re-measures and redraws
     const ro = window.ResizeObserver ? new ResizeObserver(onScroll) : null;
@@ -131,7 +131,8 @@
     const job = {
       kill: destroy,
       // a table not yet in the page is still being built: it gets a few seconds before it counts as thrown away
-      alive: () => !dead && (table.isConnected ? (seen = true) : !seen && Date.now() - born < 5000),
+      // a table the drawer set aside (Back/Forward keep it detached) stays alive for a while and redraws when it returns
+      alive: () => !dead && (table.isConnected ? ((seen = true), (lastSeen = Date.now()), true) : seen ? Date.now() - lastSeen < 30 * 60 * 1000 : Date.now() - born < 5000),
       // printing: every row, in order, no spacers
       print() {
         if (whole || dead) return;

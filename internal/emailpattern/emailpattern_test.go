@@ -30,3 +30,23 @@ func TestAmbiguousShortNamesPreferTheCommonerPattern(t *testing.T) {
 		t.Fatal("a single word has no first and last name")
 	}
 }
+
+func TestAddressCountsOnceAndBestPatternWins(t *testing.T) {
+	emails := []string{"lhassan@acme.example", "omar.said@acme.example", "mona.adel@acme.example"}
+	names := []string{"Layla Hassan", "Lina Hassan", "L. Hassan", "Omar Said", "Mona Adel"}
+	for i := 0; i < 20; i++ { // map order must not matter
+		r, ok := Infer("acme.example", emails, names)
+		if !ok || r.Pattern != "first.last" || r.Matched != 2 || r.Tried != 3 {
+			t.Fatalf("%+v %v", r, ok)
+		}
+	}
+	if a, ok := Apply("first.last", "acme.example", "Nour Khaled"); !ok || a != "nour.khaled@acme.example" {
+		t.Errorf("apply: %q", a)
+	}
+}
+
+func TestNonLatinNameBuildsNoAddress(t *testing.T) {
+	if a, ok := Apply("flast", "acme.example", "سيف السيد"); ok {
+		t.Errorf("built %q from an Arabic name", a)
+	}
+}

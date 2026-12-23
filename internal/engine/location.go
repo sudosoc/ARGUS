@@ -91,8 +91,8 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		d := f.Details
 		switch {
 		case f.Module == "ip" && f.Category == "geo":
-			if d["cdn"] != "" || d["hosting"] != "" {
-				continue // a CDN edge or a hosting data centre: the place is the provider's, not the owner's
+			if d["cdn"] != "" || d["hosting"] != "" || f.Via != "" {
+				continue // a CDN edge, a data centre, or the server of a domain that was only found: the place is the provider's, not the person's
 			}
 			var parts []string
 			for _, k := range []string{"city", "region", "country"} {
@@ -206,8 +206,19 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 				continue
 			}
 			lookups++
-			var ok bool
-			if p, ok = gc.Geocode(ctx, r.label); !ok {
+			q, ok := gc.Geocode(ctx, r.label)
+			if la, lo, isGPS := geo.ParseLatLon(r.label); isGPS {
+				// the picture's own coordinates stay: the look-up only names the place, it must not move the point to a city centre
+				np := geo.Place{Lat: la, Lon: lo}
+				if ok {
+					np = *q
+					np.Lat, np.Lon = la, lo
+				}
+				p, ok = &np, true
+			} else {
+				p = q
+			}
+			if !ok {
 				continue
 			}
 		}
@@ -232,6 +243,9 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 	}
 	sum := geo.Analyse(points, rep.Target.Location, givenPlace)
 	sum.Notes = notes
+	if n := gc.Failed(); n > 0 {
+		sum.Notes = append(sum.Notes, fmt.Sprintf("%d place look-up(s) got no answer from the geocoder (refused, rate limited or unreachable), so some place clues are missing.", n))
+	}
 	if skippedGeo > 0 {
 		sum.Notes = append(sum.Notes, fmt.Sprintf("%d place clue(s) were not looked up (the limit is %d lookups per run or the run was stopped), so the places above may be incomplete.", skippedGeo, maxGeocodes))
 	}
@@ -284,7 +298,7 @@ func (e *Engine) locationStage(ctx context.Context, rep *models.Report) {
 		if commitTZ := commitClock(commitD, sum.TZ); commitTZ != nil {
 			if sum.TZ == nil { // no activity range to compare with: the place evidence is the only check
 				switch {
-				case len(sum.Clusters) > 0 && commitTZ.Point && math.Abs(commitTZ.Offset-sum.Clusters[0].Lon/15) <= 2:
+				case len(sum.Clusters) > 0 && commitTZ.Point && clockGap(commitTZ.Offset, sum.Clusters[0].Lon/15) <= 3:
 					commitTZ.Fit = "consistent with " + sum.Clusters[0].Label
 				case len(sum.Clusters) > 0 && commitTZ.Point:
 					commitTZ.Fit = "does not match " + sum.Clusters[0].Label
@@ -401,4 +415,11 @@ func onlyUploads(sources []string) bool {
 		}
 	}
 	return true
+}
+
+// clockGap is the distance in hours between two UTC offsets, around the date line (UTC+13 and UTC-11 are one hour apart);
+// summer time moves a place two or three hours from longitude/15, so three hours is the tolerance.
+func clockGap(a, b float64) float64 {
+	d := math.Mod(math.Abs(a-b), 24)
+	return math.Min(d, 24-d)
 }

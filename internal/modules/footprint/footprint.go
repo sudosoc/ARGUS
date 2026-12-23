@@ -11,6 +11,7 @@ package footprint
 
 import (
 	"context"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -78,7 +79,13 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	if t.Phone != "" {
 		pi := parsePhoneFor(t)
 		m, is := pi.matcher(), phoneTest(pi)
-		for _, v := range pi.variants() {
+		variants := pi.variants()
+		if len(pi.digits) < 7 { // "12345" or "+" cannot be told from a postcode or a price
+			variants = nil
+			emit(models.Finding{Source: "mention search (phone)", Category: "phone-mention", Status: models.StatusError,
+				Details: map[string]string{"error": "the number has fewer than 7 digits, too short to search the web for without matching unrelated pages (postcodes, prices); it was not searched"}})
+		}
+		for _, v := range variants {
 			jobs = append(jobs, func() { s.mentions(ctx, d.HTTP, "phone", `"`+v+`"`, m, is, seen, stPhone, emit) })
 		}
 	}
@@ -147,7 +154,7 @@ func (s *Scanner) mentions(ctx context.Context, c *httpx.Client, kind, query str
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
 	for rank, r := range results {
-		if _, dup := seen.LoadOrStore(r.URL, struct{}{}); dup {
+		if _, dup := seen.LoadOrStore(kind+" "+r.URL, struct{}{}); dup {
 			continue
 		}
 		wg.Add(1)
@@ -162,6 +169,8 @@ func (s *Scanner) mentions(ctx context.Context, c *httpx.Client, kind, query str
 	}
 	wg.Wait()
 }
+
+var contactHref = regexp.MustCompile(`(?i)<a\s[^>]*?href=["'](?:mailto|tel):([^"'?]+)[^>]*>`)
 
 // mentionStats counts what the mention searches did, so a run with no verified page can say why.
 type mentionStats struct {
@@ -213,10 +222,14 @@ func (s *Scanner) verifyPage(ctx context.Context, c *httpx.Client, kind, query, 
 		return models.Finding{}, false
 	}
 	lo, hi, conf, found := m.locate(pr.text)
+	if !found { // "Email me" / "Call": the identifier is only in the link itself
+		pr.text = visibleText(contactHref.ReplaceAllString(pr.raw, " $1 $0"))
+		lo, hi, conf, found = m.locate(pr.text)
+	}
 	if !found {
 		return models.Finding{}, false
 	}
-	a, b := max(0, lo-70), min(len(pr.text), hi+70)
+	a, b := runeStart(pr.text, lo-70), runeStart(pr.text, hi+70)
 	d := map[string]string{
 		"title": title, "context": strings.TrimSpace(pr.text[a:b]), "query": query,
 		"engine": engine, "rank": strconv.Itoa(rank + 1),

@@ -70,13 +70,19 @@ func diskStore(key string, p Page) {
 	if err := os.MkdirAll(DiskDir, 0o700); err != nil {
 		return
 	}
-	b, err := json.Marshal(diskEntry{At: time.Now().UTC(), Key: key, Body: p.Body, Status: p.Status, Final: p.Final, Access: p.Access, Evidence: p.Evidence, Header: p.Header})
+	hdr := p.Header.Clone()
+	hdr.Del("Set-Cookie") // a session cookie the site set for this reader has no place on disk
+	b, err := json.Marshal(diskEntry{At: time.Now().UTC(), Key: key, Body: p.Body, Status: p.Status, Final: p.Final, Access: p.Access, Evidence: p.Evidence, Header: hdr})
 	if err != nil {
 		return
 	}
-	tmp := diskPath(key) + ".tmp"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		if os.Rename(tmp, diskPath(key)) != nil {
+	// a unique 0600 temp file: two processes writing the same page never share one
+	if f, err := os.CreateTemp(DiskDir, "*.tmp"); err == nil {
+		tmp := f.Name()
+		_, werr := f.Write(b)
+		if cerr := f.Close(); werr == nil && cerr == nil && os.Rename(tmp, diskPath(key)) == nil {
+			// stored
+		} else {
 			os.Remove(tmp)
 		}
 	}
@@ -97,7 +103,16 @@ func diskPrune() {
 	var files []f
 	var total int64
 	for _, e := range ents {
-		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
+		if e.IsDir() {
+			continue
+		}
+		if filepath.Ext(e.Name()) == ".tmp" { // left by a crash mid-write
+			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > time.Hour {
+				os.Remove(filepath.Join(DiskDir, e.Name()))
+			}
+			continue
+		}
+		if filepath.Ext(e.Name()) != ".json" {
 			continue
 		}
 		fi, err := e.Info()

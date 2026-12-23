@@ -31,6 +31,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	_ "golang.org/x/image/webp" // register the WebP decoder
 
@@ -92,11 +93,11 @@ func Similar(a, b *Image) bool {
 
 var errUnsafe = errors.New("refusing to fetch: not a public http(s) address")
 
-var allowPrivate bool
+var allowPrivate atomic.Bool
 
 // AllowPrivateHostsForTests lets tests fetch from a loopback httptest server.
 // Never call it outside tests.
-func AllowPrivateHostsForTests(v bool) { allowPrivate = v; netguard.AllowPrivateForTests(v) }
+func AllowPrivateHostsForTests(v bool) { allowPrivate.Store(v); netguard.AllowPrivateForTests(v) }
 
 // CheckURL rejects anything that is not an http(s) URL to a public host. Names
 // are resolved and every address must be public (basic SSRF/DNS-rebinding guard).
@@ -105,7 +106,7 @@ func CheckURL(ctx context.Context, raw string) error {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
 		return errUnsafe
 	}
-	if allowPrivate {
+	if allowPrivate.Load() {
 		return nil
 	}
 	h := strings.ToLower(u.Hostname())
@@ -226,6 +227,9 @@ func analyse(ctx context.Context, rawURL string, data []byte, declared string) (
 	return analyseMax(ctx, rawURL, data, declared, MaxBytes)
 }
 
+// maxPixels bounds what is decoded: a small file can claim a canvas of gigabytes.
+const maxPixels = 40_000_000
+
 func analyseMax(ctx context.Context, rawURL string, data []byte, declared string, max int) (*Image, error) {
 	if len(data) == 0 {
 		return nil, errors.New("empty response")
@@ -245,7 +249,7 @@ func analyseMax(ctx context.Context, rawURL string, data []byte, declared string
 	sum := sha256.Sum256(data)
 	img := &Image{URL: rawURL, ContentType: ct, Bytes: len(data), SHA256: hex.EncodeToString(sum[:]), Data: data}
 	// the declared size is read before decoding: a few bytes can claim a gigantic canvas
-	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && (cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 12000 || cfg.Height > 12000 || cfg.Width*cfg.Height > 64<<20) {
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && (cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 12000 || cfg.Height > 12000 || int64(cfg.Width)*int64(cfg.Height) > maxPixels) {
 		img.Width, img.Height = cfg.Width, cfg.Height
 		readEXIF(img)
 		return img, nil

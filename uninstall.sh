@@ -97,9 +97,12 @@ plan_install() {
   [[ -e "$bin/argus" ]] && add file "$bin/argus" $sudo "the argus program"
   [[ -e "$bin/argus-ui" ]] && add file "$bin/argus-ui" $sudo "the argus-ui launcher"
   if [[ $KEEP_EXTRAS -eq 0 ]]; then
-    [[ -f "$bin/phoneinfoga" ]] && add file "$bin/phoneinfoga" $sudo "phoneinfoga (installed by install.sh if it was missing)"
-    [[ -f "$bin/subfinder" ]] && add file "$bin/subfinder" $sudo "subfinder (installed by install.sh if it was missing)"
-    for t in dnsx httpx katana amass gitleaks; do [[ -f "$bin/$t" ]] && add file "$bin/$t" $sudo "$t (installed by install.sh if it was missing)"; done
+    # only programs install.sh recorded as its own; a copy you installed yourself is never removed (older installs have no list: nothing is removed)
+    if [[ -f "$data/installed-extras" ]]; then
+      for t in phoneinfoga subfinder dnsx httpx katana amass gitleaks; do
+        if [[ -f "$bin/$t" ]] && grep -qx "$t" "$data/installed-extras" 2>/dev/null; then add file "$bin/$t" $sudo "$t (installed by install.sh)"; fi
+      done
+    fi
   fi
   [[ -d "$data" ]] && add dir "$data" $sudo "private data: helper tools (virtualenvs), and the source copy if installed from a pipe"
   if [[ $REMOVE_GO -eq 1 && -x "$goroot/bin/go" && -f "$goroot/VERSION" ]]; then add dir "$goroot" $sudo "the Go toolchain"; fi
@@ -223,8 +226,8 @@ for a in "${PLAN[@]}"; do
       fi
       ok "removed the automatic-update timer ($scope)" ;;
     cron)
-      if [[ "$path" == system ]]; then { $SUDO crontab -l 2>/dev/null | grep -v "# argus-auto-update" | $SUDO crontab -; } && ok "removed the root crontab entry" || warn "could not edit the root crontab"
-      else { crontab -l 2>/dev/null | grep -v "# argus-auto-update" | crontab -; } && ok "removed the crontab entry" || warn "could not edit your crontab"; fi ;;
+      if [[ "$path" == system ]]; then { { $SUDO crontab -l 2>/dev/null | grep -v "# argus-auto-update" || true; } | $SUDO crontab -; } && ok "removed the root crontab entry" || warn "could not edit the root crontab"
+      else { { crontab -l 2>/dev/null | grep -v "# argus-auto-update" || true; } | crontab -; } && ok "removed the crontab entry" || warn "could not edit your crontab"; fi ;;
     rcline)
       sed -i '/# added by SUDOSOC ARGUS/,+1d' "$path" && ok "cleaned $path" || { warn "could not edit $path"; FAILED=1; } ;;
   esac

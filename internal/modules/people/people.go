@@ -15,6 +15,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -123,12 +125,20 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		wg   sync.WaitGroup
 		done atomic.Int64
 	)
+	typed := t.FullName
+	gaps := &gapSet{m: map[string]string{}}
+	out := &gate{emit: emit, typed: typed, seen: map[string]bool{}}
 	for _, r := range runs {
 		wg.Add(1)
 		j, t := r.job, r.t
 		if err := d.Pool.Submit(ctx, func() {
 			defer wg.Done()
-			j.run(ctx, d.HTTP, t, emit)
+			jc := context.WithValue(ctx, jobKey{}, &jobInfo{name: j.name, gaps: gaps})
+			via := ""
+			if t.FullName != typed {
+				via = t.FullName
+			}
+			j.run(jc, d.HTTP, t, func(f models.Finding) { out.send(f, via) })
 			if d.Progress != nil {
 				d.Progress(s.Name(), int(done.Add(1)), len(runs))
 			}
@@ -138,7 +148,99 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		}
 	}
 	wg.Wait()
+	// A refused or rate-limited service must not read as "nothing found".
+	if ctx.Err() == nil {
+		for _, name := range gaps.names() {
+			emit(errFinding("People search: "+name, gaps.m[name]))
+		}
+	}
 	return ctx.Err()
+}
+
+type jobKey struct{}
+
+type jobInfo struct {
+	name string
+	gaps *gapSet
+}
+
+// gapSet remembers, per service, that a name search was refused, rate limited or unreachable.
+type gapSet struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func (g *gapSet) add(name, msg string) {
+	g.mu.Lock()
+	if _, ok := g.m[name]; !ok {
+		g.m[name] = msg
+	}
+	g.mu.Unlock()
+}
+
+func (g *gapSet) names() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	var out []string
+	for k := range g.m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// noteGap records a refusal for the running job (no-op outside Scan).
+func noteGap(ctx context.Context, status int, err error) {
+	ji, _ := ctx.Value(jobKey{}).(*jobInfo)
+	if ji == nil || ctx.Err() != nil {
+		return
+	}
+	switch {
+	case err != nil:
+		ji.gaps.add(ji.name, "the service could not be reached, so this name was not searched there")
+	case status == 403 || status == 429 || status >= 500:
+		ji.gaps.add(ji.name, "HTTP "+strconv.Itoa(status)+": refused or rate limited, so this name was not (fully) searched there")
+	}
+}
+
+// gate is the one place every people finding passes: one finding per source and address, and a result found only through
+// another spelling is graded against the name the operator typed, not against the spelling that was searched.
+type gate struct {
+	emit  func(models.Finding)
+	typed string
+	mu    sync.Mutex
+	seen  map[string]bool
+}
+
+func (g *gate) send(f models.Finding, via string) {
+	if f.Record != nil && f.URL != "" {
+		k := f.Source + "|" + strings.ToLower(f.URL)
+		g.mu.Lock()
+		dup := g.seen[k]
+		g.seen[k] = true
+		g.mu.Unlock()
+		if dup {
+			return
+		}
+	}
+	if via != "" && f.Record != nil && g.typed != "" && identity.MatchNames(g.typed, f.Record.Name) != identity.NameStrong {
+		d := make(map[string]string, len(f.Details)+2)
+		for k, v := range f.Details {
+			d[k] = v
+		}
+		d["found by"] = "another spelling: " + via
+		d["name match"] = "similar spelling only; may be a different person"
+		f.Details = d
+		if f.Confidence > 0.3 {
+			f.Confidence = 0.3
+		}
+		ents := append([]models.Entity(nil), f.Entities...)
+		for i := range ents {
+			ents[i].Strong = false
+		}
+		f.Entities = ents
+	}
+	g.emit(f)
 }
 
 // ------------------------------------------------------------------ helpers
@@ -151,7 +253,12 @@ func getJSON(ctx context.Context, c *httpx.Client, u string, hdr map[string]stri
 		hdr["Accept"] = "application/json"
 	}
 	resp, err := c.Do(ctx, httpx.Request{URL: u, Timeout: 25 * time.Second, Headers: hdr})
-	if err != nil || resp.StatusCode != 200 {
+	if err != nil {
+		noteGap(ctx, 0, err)
+		return false
+	}
+	if resp.StatusCode != 200 {
+		noteGap(ctx, resp.StatusCode, nil)
 		return false
 	}
 	return json.Unmarshal(resp.Body, out) == nil

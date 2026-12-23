@@ -164,7 +164,11 @@ func history(ctx context.Context, c *httpx.Client, rep *models.Report, emit func
 				continue
 			}
 			doc := string(resp.Body)
-			cd := tidy(sp.parse(doc, handle), sp)
+			raw := sp.parse(doc, handle)
+			if known && siteWall(sp, raw, doc) {
+				continue // an archived sign-in page is not the person's history
+			}
+			cd := tidy(raw, sp)
 			if cd.empty() || (known && isWall(sp, cd, doc)) || notAProfile.MatchString(cd.Name) {
 				continue
 			}

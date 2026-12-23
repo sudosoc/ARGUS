@@ -146,16 +146,22 @@ func sepPattern(digits string) string {
 // more ambiguous.
 func (pi phoneInfo) matcher() matcher {
 	const pre, post = `(?:^|[^0-9])`, `(?:[^0-9]|$)`
+	const sep = `[\s().\-]*`
 	full := pi.digits
-	alts := []string{`\+?[\s]*` + sepPattern(full)}
+	alts := []string{`(?:\+|00)?` + sep + sepPattern(full)}
+	reject := 0
 	if pi.cc != "" && len(pi.national) >= 8 {
-		alts = append(alts, `0?`+sepPattern(pi.national))
+		alts = append(alts,
+			`(?:\+|00)?`+sep+sepPattern(pi.cc+"0"+pi.national), // +20 (0)100...
+			// national form; group 1 is another country's code written in front of it, which makes it someone else's number
+			`((?:\+|00)\s*\d{1,3}[\s().\-]+)?0?`+sep+sepPattern(pi.national))
+		reject = 1
 	}
 	re := regexp.MustCompile(pre + `(?:` + strings.Join(alts, `|`) + `)` + post)
 	return matcher{
-		re: re,
+		re: re, reject: reject,
 		conf: func(m string) float64 {
-			if pi.cc != "" && !strings.Contains(m, "+") && countDigits(m) <= len(pi.national)+1 {
+			if pi.cc != "" && !strings.Contains(m, "+") && !strings.Contains(strings.TrimSpace(m), "00"+pi.cc) && countDigits(m) <= len(pi.national)+1 {
 				return 0.6 // national form only
 			}
 			return 0.85

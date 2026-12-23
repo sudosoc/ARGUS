@@ -77,15 +77,9 @@
       if (manual.length) page.append(K.panel("Face and image search engines", "external", K.hint("Upload a picture yourself. Treat a face match as a lead: verify by hand."), K.links(manual.map((l) => ({ label: l.label, url: l.url, why: l.why })))));
     } };
 
-  const timeline = { id: "timeline", label: "Media timeline", icon: "clock", count: (M) => M.photos.filter((p) => p.taken).length,
-    render(page, M) {
-      const rows = M.photos.filter((p) => p.taken).map((p) => ({ p, t: String(p.taken).replace(/^(\d{4}):(\d\d):(\d\d)/, "$1-$2-$3") })).sort((a, b) => a.t.localeCompare(b.t));
-      page.append(K.stats([[rows.length, "dated pictures", { lead: true }], [rows.length ? rows[0].t.slice(0, 10) : "—", "earliest"], [rows.length ? rows[rows.length - 1].t.slice(0, 10) : "—", "latest"]]));
-      page.append(K.panel("When pictures were taken", "clock", K.table([{ label: "Taken", get: (r) => r.t }, { label: "Device", get: (r) => r.p.camera || "" }, { label: "Source", get: (r) => ((r.p.sources || [])[0] || "").replace(/^[a-z]+: /, "") }, { label: "GPS", get: (r) => r.p.gps || "" }], rows, { onRow: (r) => UI.showPhoto(r.p), empty: "No picture carried a capture date." })));
-    } };
 
   const uploaded = K.section("files", "Uploaded files", "file", (M) => M.hits.filter((f) => f.module === "uploads"), { showModule: false,
     intro: "Files you supplied, analysed on this machine: hidden metadata, extracted text, video frames and the leads found inside. Open one to read everything, including the full text.",
     empty: "No file was supplied.", unlock: "drop a picture, document or video into Files when you start an investigation, or use -file on the command line." });
-  UI.defineTab({ id: "media", label: "Media", icon: "image", count: (M) => M.photos.length, sections: [collection, uploaded, exif, similarity, reverse, timeline] });
+  UI.defineTab({ id: "media", label: "Media", icon: "image", count: (M) => M.photos.length, sections: [collection, uploaded, exif, similarity, reverse] });
 })();

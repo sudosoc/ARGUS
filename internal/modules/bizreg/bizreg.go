@@ -9,8 +9,11 @@
 package bizreg
 
 import (
+	"unicode"
+
 	"context"
 	"fmt"
+	"golang.org/x/text/unicode/norm"
 	"net/url"
 	"strings"
 	"sync"
@@ -77,7 +80,7 @@ func france(ctx context.Context, c *httpx.Client, name string, emit func(models.
 		return
 	}
 	for _, co := range r.Results {
-		if !strings.Contains(strings.ToLower(co.Name), strings.ToLower(strings.Fields(name)[0])) {
+		if !firstWordIn(co.Name, name) {
 			continue
 		}
 		d := map[string]string{"register": "France (recherche-entreprises)", "SIREN": co.Siren}
@@ -140,7 +143,7 @@ func norway(ctx context.Context, c *httpx.Client, name string, emit func(models.
 		return
 	}
 	for _, u := range r.Embedded.Units {
-		if !strings.Contains(strings.ToLower(u.Name), strings.ToLower(strings.Fields(name)[0])) {
+		if !firstWordIn(u.Name, name) {
 			continue
 		}
 		d := map[string]string{"register": "Norway (Brønnøysund)", "organisation number": u.Number}
@@ -164,4 +167,21 @@ func norway(ctx context.Context, c *httpx.Client, name string, emit func(models.
 		emit(models.Finding{Source: "Norwegian register: " + u.Name, Category: "registry", URL: "https://data.brreg.no/enhetsregisteret/oppslag/enheter/" + u.Number,
 			Status: models.StatusFound, Confidence: 0.85, Details: d, Entities: ents})
 	}
+}
+
+// foldText lower-cases and removes accents so "Société" and "SOCIETE" compare equal.
+func foldText(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		if !unicode.Is(unicode.Mn, r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// firstWordIn reports whether the registry's name contains the first word of the typed name (accents and case ignored).
+func firstWordIn(registryName, typed string) bool {
+	f := strings.Fields(foldText(typed))
+	return len(f) > 0 && strings.Contains(foldText(registryName), f[0])
 }

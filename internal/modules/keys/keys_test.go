@@ -98,3 +98,13 @@ func TestFetchRejectsNonKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestNamesAddress(t *testing.T) {
+	k := &openpgp.Key{UserIDs: []string{"Jane Public <jane@example.org>"}}
+	if !namesAddress(k, "jane@example.org") || !namesAddress(k, "Jane@Example.org") {
+		t.Error("the key names the address")
+	}
+	if namesAddress(k, "someoneelse@example.org") {
+		t.Error("a site-wide key for another person must not be tied to this address")
+	}
+}

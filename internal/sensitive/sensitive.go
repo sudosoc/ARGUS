@@ -18,6 +18,7 @@ package sensitive
 import (
 	"reflect"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -154,17 +155,17 @@ func Match(text string) []string {
 	}
 	joinedBare := " " + strings.Join(bareWords, " ") + " "
 	var cats []string
-	for _, r := range rules {
+	comp := compiled()
+	for ri, r := range rules {
 		hit := false
 		for _, f := range forms {
-			if hitWord(r, f) {
+			if comp[ri].word(f) || hitStem(r, f) {
 				hit = true
 				break
 			}
 		}
 		if !hit {
-			for _, p := range r.phrases {
-				ph := " " + strings.Join(normalise(p), " ") + " "
+			for _, ph := range comp[ri].phrases {
 				if strings.Contains(joined, ph) || strings.Contains(joinedBare, ph) {
 					hit = true
 					break
@@ -178,12 +179,51 @@ func Match(text string) []string {
 	return cats
 }
 
+// compiledRule is a rule prepared once: exact words as a set and phrases already normalised (and padded with spaces).
+type compiledRule struct {
+	set     map[string]bool
+	phrases []string
+}
+
+func (c compiledRule) word(w string) bool {
+	if c.set[w] {
+		return true
+	}
+	return strings.HasSuffix(w, "s") && c.set[w[:len(w)-1]]
+}
+
+var (
+	compileOnce   sync.Once
+	compiledRules []compiledRule
+)
+
+func compiled() []compiledRule {
+	compileOnce.Do(func() {
+		for _, r := range rules {
+			c := compiledRule{set: make(map[string]bool, len(r.words))}
+			for _, x := range r.words {
+				c.set[x] = true
+			}
+			for _, p := range r.phrases {
+				c.phrases = append(c.phrases, " "+strings.Join(normalise(p), " ")+" ")
+			}
+			compiledRules = append(compiledRules, c)
+		}
+	})
+	return compiledRules
+}
+
+// hitWord is the reference (uncompiled) word test, kept for the differential test.
 func hitWord(r rule, w string) bool {
 	for _, x := range r.words {
 		if w == x || w == x+"s" {
 			return true
 		}
 	}
+	return hitStem(r, w)
+}
+
+func hitStem(r rule, w string) bool {
 	for _, p := range r.stems {
 		if len(w) >= len(p) && strings.HasPrefix(w, p) {
 			return true

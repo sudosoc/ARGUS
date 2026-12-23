@@ -22,6 +22,9 @@ var (
 // dblp lists computer-science authors whose name matches exactly, with the affiliation DBLP states. It is a name search: two
 // people can share a name, so the record carries the DBLP person page and stays a candidate until an ORCID or site agrees.
 func dblp(ctx context.Context, c *httpx.Client, t models.Target, emit func(models.Finding)) {
+	if !two(t.FullName) {
+		return // a name search with no or one word asks every service for everybody
+	}
 	var r struct {
 		Result struct {
 			Hits struct {
@@ -83,6 +86,9 @@ func noteList(v any) []map[string]string {
 }
 
 func semanticScholar(ctx context.Context, c *httpx.Client, t models.Target, emit func(models.Finding)) {
+	if !two(t.FullName) {
+		return // a name search with no or one word asks every service for everybody
+	}
 	var r struct {
 		Data []struct {
 			AuthorID      string         `json:"authorId"`
@@ -125,6 +131,9 @@ func semanticScholar(ctx context.Context, c *httpx.Client, t models.Target, emit
 
 // zenodo lists deposits (datasets, software, papers) that credit the exact name, with the affiliation and ORCID the depositor typed.
 func zenodo(ctx context.Context, c *httpx.Client, t models.Target, emit func(models.Finding)) {
+	if !two(t.FullName) {
+		return // a name search with no or one word asks every service for everybody
+	}
 	var r struct {
 		Hits struct {
 			Total int `json:"total"`
@@ -147,26 +156,45 @@ func zenodo(ctx context.Context, c *httpx.Client, t models.Target, emit func(mod
 	if !getJSON(ctx, c, zenodoBase+"/api/records?size=8&q=creators.name:%22"+esc(t.FullName)+"%22", nil, &r) || len(r.Hits.Hits) == 0 {
 		return
 	}
-	rec := models.Record{Platform: "Zenodo", URL: r.Hits.Hits[0].Links.HTML, Name: t.FullName, IDs: map[string]string{}}
-	var titles []string
+	// One record per creator identity (ORCID, else affiliation): two people of one name must not be merged into one record.
+	type group struct {
+		rec    models.Record
+		titles []string
+	}
+	var order []string
+	groups := map[string]*group{}
 	for _, h := range r.Hits.Hits {
 		for _, cr := range h.Metadata.Creators {
 			if !nameMatches(cr.Name, t.FullName) {
 				continue
 			}
-			rec.Employers = appendUniq(rec.Employers, cr.Affiliation)
-			if cr.ORCID != "" {
-				rec.IDs["orcid"] = cr.ORCID
+			key := "aff:" + strings.ToLower(strings.TrimSpace(cr.Affiliation))
+			if o := strings.TrimSpace(cr.ORCID); o != "" {
+				key = "orcid:" + strings.ToLower(o)
 			}
-			titles = append(titles, h.Metadata.Date+" "+h.Metadata.Title)
+			g := groups[key]
+			if g == nil {
+				if len(groups) >= 4 {
+					continue
+				}
+				g = &group{rec: models.Record{Platform: "Zenodo", URL: h.Links.HTML, Name: strings.TrimSpace(cr.Name), IDs: map[string]string{}}}
+				groups[key] = g
+				order = append(order, key)
+			}
+			g.rec.Employers = appendUniq(g.rec.Employers, cr.Affiliation)
+			if cr.ORCID != "" {
+				g.rec.IDs["orcid"] = cr.ORCID
+			}
+			g.titles = append(g.titles, h.Metadata.Date+" "+h.Metadata.Title)
 		}
 	}
-	if len(titles) == 0 {
-		return
+	for _, k := range order {
+		g := groups[k]
+		titles := g.titles
+		if len(titles) > 5 {
+			titles = titles[:5]
+		}
+		g.rec.Bio = fmt.Sprintf("%d deposits found for this name (%d credit this person); latest: %s", r.Hits.Total, len(g.titles), strings.Join(titles, " | "))
+		emit(finding("Zenodo deposits", "identity", 0.4, g.rec, t))
 	}
-	if len(titles) > 5 {
-		titles = titles[:5]
-	}
-	rec.Bio = fmt.Sprintf("%d deposits credit this name; latest: %s", r.Hits.Total, strings.Join(titles, " | "))
-	emit(finding("Zenodo deposits", "identity", 0.4, rec, t))
 }

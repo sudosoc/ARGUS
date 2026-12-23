@@ -581,13 +581,15 @@ func (s *Server) runUpdate(job *updateJob, src string, secret *redactor) {
 		pr.Close()
 	}()
 	err = cmd.Wait()
+	// A child the server cannot kill (one that runs as root through sudo) may still hold the pipe: do not wait for it for ever.
+	_ = pr.SetReadDeadline(time.Now().Add(cmd.WaitDelay))
 	<-done
 	code, failure := 0, ""
 	if err != nil {
 		var ee *exec.ExitError
 		switch {
 		case ctx.Err() == context.DeadlineExceeded:
-			code, failure = -1, fmt.Sprintf("the update took longer than %s and was stopped", u.runTimeout)
+			code, failure = -1, fmt.Sprintf("the update took longer than %s and was stopped (a step run as root may still be finishing)", u.runTimeout)
 		case ctx.Err() != nil:
 			code, failure = -1, "the update was stopped because the server is shutting down"
 		case errors.As(err, &ee):

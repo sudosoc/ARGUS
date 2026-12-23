@@ -99,9 +99,17 @@ func bluesky(ctx context.Context, c *httpx.Client, user string, emit func(models
 		Follows     int    `json:"followsCount"`
 		Posts       int    `json:"postsCount"`
 		CreatedAt   string `json:"createdAt"`
+		Labels      []struct {
+			Val string `json:"val"`
+		} `json:"labels"`
 	}
 	if !getJSON(ctx, c, "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor="+esc(handle), &r) || r.Handle == "" {
 		return
+	}
+	for _, l := range r.Labels {
+		if l.Val == "!no-unauthenticated" { // the account asked not to be shown to people who are not signed in: honoured here as in posts
+			return
+		}
 	}
 	d := map[string]string{"followers": strconv.Itoa(r.Followers), "following": strconv.Itoa(r.Follows), "posts": strconv.Itoa(r.Posts)}
 	util.Put(d, "display name", r.DisplayName)

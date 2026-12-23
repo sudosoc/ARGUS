@@ -32,12 +32,13 @@
     if (!m) return null;
     let s = m[1].replace(/[\s,.]+$/, "").replace(/\s+/g, "");
     if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ""); // 1.234.567 written with dots
-    s = s.replace(/,/g, "");
+    if (/^\d{1,3},\d{1,2}$/.test(s)) s = s.replace(",", "."); // "1,5 K": a decimal comma, not a thousands separator
+    else s = s.replace(/,/g, "");
     let n = parseFloat(s);
     if (!Number.isFinite(n)) return null;
     const mul = { k: 1e3, m: 1e6, b: 1e9 }[lc(m[2])];
     if (mul) n *= mul;
-    return n;
+    return n > 1e15 ? null : n;
   };
   const SUFFIX = AR ? { K: " ألف", M: " مليون", B: " مليار" } : { K: "K", M: "M", B: "B" };
   /** 1234 → "1.2K", 12 → "12" (Arabic mode: "1.2 ألف"). */

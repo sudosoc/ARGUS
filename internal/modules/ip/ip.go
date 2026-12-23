@@ -24,6 +24,7 @@ import (
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/intel"
 	"github.com/sudosoc/argus/internal/models"
+	"github.com/sudosoc/argus/internal/netguard"
 	"github.com/sudosoc/argus/internal/probe"
 	"github.com/sudosoc/argus/internal/rdap"
 	"github.com/sudosoc/argus/internal/scanner"
@@ -52,7 +53,7 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 		return nil
 	}
 	jobs := []job{ptrJob, asnJob}
-	if intel.PublicIP(a) {
+	if intel.PublicIP(a) && netguard.Public(a) {
 		jobs = append(jobs, rdapJob, geoJob, internetDBJob, greyNoiseJob, reverseIPJob, bannerJob)
 	} else {
 		emit(fnd(a.String(), "ip", "", 0.9, map[string]string{

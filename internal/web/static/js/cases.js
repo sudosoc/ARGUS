@@ -81,7 +81,7 @@
       setTimeout(() => { if (!off) t.remove(); }, 7000);
     };
     const removeCase = (c) => {
-      if (!window.confirm("Delete this saved case from disk? You can undo for a few seconds.")) return;
+      if (!window.confirm(UI.tr ? UI.tr("Delete this saved case from disk? You can undo for a few seconds.") : "Delete this saved case from disk? You can undo for a few seconds.")) return;
       pending.add(c.id); picked.delete(c.id); draw();
       let undone = false;
       undoToast("Case deleted", () => { undone = true; pending.delete(c.id); draw(); });

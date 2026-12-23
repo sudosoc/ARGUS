@@ -76,6 +76,7 @@ func call(ctx context.Context, c *httpx.Client, key string, req httpx.Request, o
 	req.Timeout = 20 * time.Second
 	req.MaxBody = 1 << 20
 	req.NoRetry = true
+	req.NoRedirect = true // a custom key header or ?key= must never follow a redirect to another host
 	resp, err := c.Do(ctx, req)
 	if err != nil {
 		return 0, fmt.Errorf("%s", scrub(err.Error(), key))

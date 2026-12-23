@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/sudosoc/argus/internal/httpx"
+	"github.com/sudosoc/argus/internal/identity"
 	"github.com/sudosoc/argus/internal/models"
 	"github.com/sudosoc/argus/internal/scanner"
 	"github.com/sudosoc/argus/internal/util"
@@ -146,8 +147,21 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	run := func(kind, name string, match func(string) []Entry) {
 		hits := match(name)
 		if len(hits) == 0 {
-			emit(models.Finding{Source: "Sanctions screening: " + name, Category: "sanctions", Status: models.StatusNotFound,
-				Details: map[string]string{"subject": name, "lists checked": strings.Join(checked, "; "), "result": "no name match"}})
+			det := map[string]string{"subject": name, "lists checked": strings.Join(checked, "; "), "result": "no name match under the spellings checked (this is not a clearance: other spellings, transliterations or aliases may exist)"}
+			if kind == "person" {
+				if near := ix.nearPerson(name); len(near) > 0 {
+					var ls []string
+					for i, e := range near {
+						if i >= 5 {
+							break
+						}
+						ls = append(ls, fmt.Sprintf("%s #%s: %q", e.List, e.ID, e.Name))
+					}
+					det["similar spellings, not a match"] = strings.Join(ls, "\n")
+					det["result"] = "no strong name match; similar spellings exist and need a human check"
+				}
+			}
+			emit(models.Finding{Source: "Sanctions screening: " + name, Category: "sanctions", Status: models.StatusNotFound, Details: det})
 			return
 		}
 		emit(hitFinding(kind, name, hits, checked))
@@ -161,8 +175,33 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	return nil
 }
 
+// closeness ranks a listed name against the subject: 0 identical words, 1 same number of words in another spelling,
+// 2 extra or missing words.
+func closeness(name, listed string) int {
+	a, b := identity.Words(name), identity.Words(listed)
+	if len(a) == len(b) {
+		same := true
+		for i := range a {
+			if a[i] != b[i] {
+				same = false
+			}
+		}
+		if same {
+			return 0
+		}
+		return 1
+	}
+	return 2
+}
+
+var closeLabel = [3]string{"identical name", "different spelling of the name", "only part of the listed name"}
+var closeConf = [3]float64{0.5, 0.4, 0.3}
+
 func hitFinding(kind, name string, hits []Entry, checked []string) models.Finding {
-	sort.Slice(hits, func(i, j int) bool {
+	sort.SliceStable(hits, func(i, j int) bool {
+		if a, b := closeness(name, hits[i].Name), closeness(name, hits[j].Name); a != b {
+			return a < b
+		}
 		if hits[i].Alias != hits[j].Alias {
 			return !hits[i].Alias
 		}
@@ -170,15 +209,29 @@ func hitFinding(kind, name string, hits []Entry, checked []string) models.Findin
 	})
 	var lines []string
 	seen := map[string]bool{}
+	best := 2
 	for _, h := range hits {
 		key := h.List + h.ID
-		if seen[key] || len(lines) >= 8 {
+		if seen[key] {
 			continue
 		}
 		seen[key] = true
+		if len(lines) >= 8 {
+			continue
+		}
+		c := closeness(name, h.Name)
+		if kind != "person" {
+			c = 0
+		}
+		if c < best {
+			best = c
+		}
 		how := "listed name"
 		if h.Alias {
 			how = "alias"
+		}
+		if kind == "person" {
+			how += ", " + closeLabel[c]
 		}
 		line := fmt.Sprintf("%s #%s: %q (%s, %s", h.List, h.ID, h.Name, how, h.Kind)
 		if h.Programs != "" {
@@ -195,5 +248,8 @@ func hitFinding(kind, name string, hits []Entry, checked []string) models.Findin
 		"lists checked": strings.Join(checked, "; "),
 		"important":     "name match only. Compare date of birth, nationality, address and the listed programme with what you know about the subject before drawing any conclusion",
 	}
-	return models.Finding{Source: "Sanctions screening: " + name, Category: "sanctions", Status: models.StatusUncertain, Confidence: 0.5, Details: det}
+	if len(seen) > len(lines) {
+		det["not shown"] = strconv.Itoa(len(seen)-len(lines)) + " more entries matched"
+	}
+	return models.Finding{Source: "Sanctions screening: " + name, Category: "sanctions", Status: models.StatusUncertain, Confidence: closeConf[best], Details: det}
 }

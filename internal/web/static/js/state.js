@@ -337,6 +337,7 @@
         IQ.active--;
         e.done = true; e.ok = ok; e.at = Date.now();
         for (const im of e.imgs.slice(1)) settle(e, im);
+        e.imgs = []; // a finished entry keeps no element: later requests settle from the cache
         pumpImages();
       };
       const lead = e.imgs[0];
@@ -361,9 +362,9 @@
       setTimeout(pumpImages, 0);
       return img;
     }
-    e.imgs.push(img);
     if (e.done) setTimeout(() => settle(e, img), 0);
-    else if (first && !e.started) { IQ.waiting.splice(IQ.waiting.indexOf(e), 1); IQ.waiting.unshift(e); }
+    else e.imgs.push(img);
+    if (!e.done && first && !e.started) { IQ.waiting.splice(IQ.waiting.indexOf(e), 1); IQ.waiting.unshift(e); }
     return img;
   };
 

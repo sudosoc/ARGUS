@@ -200,6 +200,7 @@ func (r *reader) call(ctx context.Context, to, data string) []byte {
 	var out struct {
 		Result string `json:"result"`
 		Error  *struct {
+			Code    int    `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
 	}
@@ -207,8 +208,15 @@ func (r *reader) call(ctx context.Context, to, data string) []byte {
 		r.fail("the Ethereum node's answer was not JSON-RPC")
 		return nil
 	}
-	if out.Error != nil || len(out.Result) < 2 {
-		return nil // a revert: the resolver does not support this record
+	if out.Error != nil {
+		if out.Error.Code == 3 || strings.Contains(strings.ToLower(out.Error.Message), "revert") {
+			return nil // an execution revert: the resolver does not support this record
+		}
+		r.fail("the Ethereum node refused the request: " + clip(out.Error.Message, 120)) // rate limit, overload: not a fact about the name
+		return nil
+	}
+	if len(out.Result) < 2 {
+		return nil
 	}
 	b, err := hex.DecodeString(strings.TrimPrefix(out.Result, "0x"))
 	if err != nil {
@@ -287,6 +295,10 @@ func (r *reader) lookupAddress(ctx context.Context, addr string, emit func(model
 		return "", false
 	}
 	name := strings.ToLower(strings.TrimSpace(decodeString(r.call(ctx, res, selName+word(rnode)))))
+	if r.err != "" {
+		emit(models.Finding{Source: src, Category: "crypto", Status: models.StatusError, Details: map[string]string{"error": r.err}})
+		return "", false
+	}
 	if name == "" {
 		d["note"] = "the reverse resolver holds no name for the address"
 		emit(models.Finding{Source: src, Category: "crypto", Status: models.StatusNotFound, Details: d})
@@ -296,6 +308,11 @@ func (r *reader) lookupAddress(ctx context.Context, addr string, emit func(model
 	fwd := ""
 	if fres := r.resolver(ctx, Namehash(name)); fres != "" {
 		fwd = decodeAddress(r.call(ctx, fres, selAddr+word(Namehash(name))))
+	}
+	if r.err != "" { // the forward check could not be made: the name is neither confirmed nor refuted
+		d["check"] = "the forward check could not be made: " + r.err
+		emit(models.Finding{Source: src, Category: "crypto", URL: "https://app.ens.domains/" + url.PathEscape(name), Status: models.StatusError, Details: d})
+		return name, false
 	}
 	verified := strings.EqualFold(fwd, addr)
 	f := models.Finding{Source: src, Category: "crypto", URL: "https://app.ens.domains/" + url.PathEscape(name), Details: d}
@@ -340,6 +357,9 @@ func (r *reader) lookupName(ctx context.Context, name, want string, owned bool, 
 			recs[tk.label] = v
 			d["text record "+tk.key] = clip(v, 400)
 		}
+	}
+	if r.err != "" {
+		d["gap"] = "some records could not be read: " + r.err
 	}
 	d["about text records"] = "set by whoever controls the name: the owner's own statements, not checked by anyone"
 	if want != "" && addr != "" && !strings.EqualFold(want, addr) {

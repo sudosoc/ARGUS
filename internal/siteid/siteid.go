@@ -19,6 +19,9 @@ func BaseName(n string) string {
 }
 
 // RegistrableHost reduces an address to the last two host labels (three for co.uk style endings).
+// secondLevel lists the labels that form a registry suffix with a country code (co.uk, com.au ...).
+var secondLevel = map[string]bool{"co": true, "com": true, "org": true, "net": true, "gov": true, "edu": true, "ac": true, "or": true, "ne": true, "go": true, "gob": true, "mil": true}
+
 func RegistrableHost(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -30,7 +33,7 @@ func RegistrableHost(raw string) string {
 	switch {
 	case n <= 2:
 		return h
-	case len(parts[n-1]) == 2 && len(parts[n-2]) <= 3:
+	case len(parts[n-1]) == 2 && secondLevel[parts[n-2]]:
 		return strings.Join(parts[n-3:], ".")
 	}
 	return strings.Join(parts[n-2:], ".")

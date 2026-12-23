@@ -9,10 +9,10 @@ build:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o $(BIN) ./cmd/argus
 
 update:
-	sh ./update.sh
+	bash ./update.sh
 
 install:
-	sh ./install.sh
+	bash ./install.sh
 
 test:
 	go vet ./... && go test -race ./...

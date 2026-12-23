@@ -31,35 +31,35 @@ The interface is organised into eight pages (Summary, Person, Accounts, Posts, C
 | ![Findings](docs/screenshots/14-findings.png)<br>**21. Findings:** sortable, filterable, paginated, exportable; every row opens its full evidence. | ![Conflicts](docs/screenshots/15-conflicts.png)<br>**22. Conflicts:** where sources disagree, never silently merged. |
 | ![Evidence hashes](docs/screenshots/16-evidence-hashes.png)<br>**23. Evidence hashes:** SHA-256 of every finding, computed in the browser, plus the report's integrity digest. | ![Source coverage](docs/screenshots/17-evidence-coverage.png)<br>**24. Source coverage:** every collector: ran, skipped, checks, hits and errors. |
 | ![Missing data](docs/screenshots/18-missing-data.png)<br>**25. Missing data:** what was not found and exactly what input would fill it. | ![Confidence score](docs/screenshots/19-confidence-score.png)<br>**26. Confidence score:** a transparent blend of completeness, evidence quality, corroboration and identity match. |
-| ![Reports](docs/screenshots/20-report.png)<br>**27. Reports:** investigation summary, technical, intelligence and evidence reports: copy, download .md or print. | ![Exports](docs/screenshots/21-exports.png)<br>**28. Exports:** HTML, JSON, CSV, Markdown, SQL, JSONL, GraphML; a local export history. |
+| ![Reports](docs/screenshots/20-report.png)<br>**27. Reports:** investigation summary, technical, intelligence and evidence reports: copy, download .md or print. | ![Exports](docs/screenshots/21-exports.png)<br>**28. Exports:** HTML, JSON, CSV, Markdown, SQL, GraphML, STIX, MISP, Maltego; a local export history. |
 | ![API settings](docs/screenshots/28-api-settings.png)<br>**29. API settings:** masked keys, Enabled switch and Test connection per provider; model selector. | ![Command palette](docs/screenshots/22-command-palette.png)<br>**30. Command palette:** `Ctrl+K`: search the case or run any command. |
 | ![Light theme](docs/screenshots/23-light-theme.png)<br>**31. Light theme:** `t` switches; the emblem keeps its round shape. | ![Phone](docs/screenshots/24-phone.png)<br>**32. Phone:** the same views on a narrow screen: tabs and sections scroll sideways. |
 | ![Arabic interface](docs/screenshots/33-arabic-rtl.png)<br>**33. Arabic interface:** Settings → Language; the whole interface and the layout switch to right-to-left. |  |
-| ![Insights brief](docs/screenshots/40-insights-brief.png)<br>**40. Insights, brief:** who the best match is, what supports it and what to be careful about. |  |
-| ![Persona](docs/screenshots/41-insights-persona.png)<br>**41. Persona:** languages, skills, daily rhythm and what the habits give away. |  |
-| ![Authenticity](docs/screenshots/42-insights-authenticity.png)<br>**42. Authenticity:** a 0–100 score with every factor listed. |  |
-| ![Hidden links](docs/screenshots/43-insights-hidden.png)<br>**43. Hidden links:** accounts that share a pattern nothing stated. |  |
-| ![Life timeline](docs/screenshots/44-insights-life.png)<br>**44. Life timeline:** dated facts with bursts and silences. |  |
-| ![Movement](docs/screenshots/45-insights-movement.png)<br>**45. Movement:** places and moves from dated, geotagged pictures. |  |
-| ![What will be collected](docs/screenshots/46-collection-plan.png)<br>**46. What will be collected:** the question, each collector's inputs and destinations, tick or untick before anything is sent. |  |
-| ![Live collectors](docs/screenshots/47-live-collectors.png)<br>**47. Live collectors:** all run at once; each row says what it is checking now. |  |
-| ![Collection plan, Arabic](docs/screenshots/48-collection-plan-ar.png)<br>**48. The same step in Arabic.** |  |
-| ![Posts](docs/screenshots/50-posts-feed.png)<br>**50. Posts:** what the chosen accounts published in public, searchable, with the original link. |  |
-| ![Sources](docs/screenshots/51-posts-sources.png)<br>**51. Sources:** what was copied from each account and why anything is missing. |  |
-| ![Activity](docs/screenshots/52-posts-activity.png)<br>**52. Activity:** items per month, hour and weekday. |  |
-| ![Topics and people](docs/screenshots/53-posts-topics.png)<br>**53. Topics and people:** tags, who they talk to, links and writing habits. |  |
-| ![Accounts](docs/screenshots/55-accounts-list.png)<br>**55. Accounts:** every public account read, with its card and counts. |  |
-| ![Possible links](docs/screenshots/56-accounts-correlations.png)<br>**56. Possible links:** each pair with weighted signals, the pages they came from and the reason. |  |
-| ![Account](docs/screenshots/60-account-drawer.png)<br>**57. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. | ![Summary](docs/screenshots/64-summary-five-pages.png)<br>**58. Five pages, then sections:** Summary, People & accounts, Infrastructure, Media & places, Evidence & report; the sections of the open page sit in the left rail, empty ones folded away. |
-| ![Case search](docs/screenshots/62-case-search.png)<br>**59. Search every saved case:** where else a name, handle or e-mail has already appeared (local only). | ![Hypotheses](docs/screenshots/63-hypothesis-board.png)<br>**60. Hypothesis board:** your own claims with what supports and what speaks against each. |
-| ![Photo panel](docs/screenshots/65-photo-panel.png)<br>**61. Click any picture:** the picture itself, real size, file size, phone or camera, date taken, GPS with a map on request, text read inside it, and previous/next. | ![Post panel](docs/screenshots/66-post-panel.png)<br>**62. Click any post:** full text, pictures, likes, shares and replies, tags, place and a ready link. |
-| ![Account panel](docs/screenshots/67-account-panel.png)<br>**63. Click an account:** the profile picture large with name, numbers and an "Open the profile" button, then every fact behind it. | |
-| ![Evidence](docs/screenshots/59-accounts-evidence.png)<br>**58. Evidence:** every page read with time, access result and SHA-256. | ![Changes](docs/screenshots/57-accounts-changes.png)<br>**58b. Changes:** what changed on an account since an earlier reading. |
-| ![Relations](docs/screenshots/58-accounts-relations.png)<br>**58c. Relations:** accounts one account names, follows or links to. |  |
+| ![Insights brief](docs/screenshots/40-insights-brief.png)<br>**34. Insights, brief:** who the best match is, what supports it and what to be careful about. |  |
+| ![Persona](docs/screenshots/41-insights-persona.png)<br>**35. Persona:** languages, skills, daily rhythm and what the habits give away. |  |
+| ![Authenticity](docs/screenshots/42-insights-authenticity.png)<br>**36. Authenticity:** a 0–100 score with every factor listed. |  |
+| ![Hidden links](docs/screenshots/43-insights-hidden.png)<br>**37. Hidden links:** accounts that share a pattern nothing stated. |  |
+| ![Life timeline](docs/screenshots/44-insights-life.png)<br>**38. Life timeline:** dated facts with bursts and silences. |  |
+| ![Movement](docs/screenshots/45-insights-movement.png)<br>**39. Movement:** places and moves from dated, geotagged pictures. |  |
+| ![What will be collected](docs/screenshots/46-collection-plan.png)<br>**40. What will be collected:** the question, each collector's inputs and destinations, tick or untick before anything is sent. |  |
+| ![Live collectors](docs/screenshots/47-live-collectors.png)<br>**41. Live collectors:** all run at once; each row says what it is checking now. |  |
+| ![Collection plan, Arabic](docs/screenshots/48-collection-plan-ar.png)<br>**42. The same step in Arabic.** |  |
+| ![Posts](docs/screenshots/50-posts-feed.png)<br>**43. Posts:** what the chosen accounts published in public, searchable, with the original link. |  |
+| ![Sources](docs/screenshots/51-posts-sources.png)<br>**44. Sources:** what was copied from each account and why anything is missing. |  |
+| ![Activity](docs/screenshots/52-posts-activity.png)<br>**45. Activity:** items per month, hour and weekday. |  |
+| ![Topics and people](docs/screenshots/53-posts-topics.png)<br>**46. Topics and people:** tags, who they talk to, links and writing habits. |  |
+| ![Accounts](docs/screenshots/55-accounts-list.png)<br>**47. Accounts:** every public account read, with its card and counts. |  |
+| ![Possible links](docs/screenshots/56-accounts-correlations.png)<br>**48. Possible links:** each pair with weighted signals, the pages they came from and the reason. |  |
+| ![Account](docs/screenshots/60-account-drawer.png)<br>**49. One account:** card, activity, links, accounts it names, changes, correlations and the evidence behind each part. | ![Summary](docs/screenshots/64-summary-five-pages.png)<br>**50. Eight pages, then sections:** Summary, Person, Accounts, Posts, Connections, Infrastructure, Places & time, Evidence & report; the sections of the open page sit in the left rail, empty ones folded away. |
+| ![Case search](docs/screenshots/62-case-search.png)<br>**51. Search every saved case:** where else a name, handle or e-mail has already appeared (local only). | ![Hypotheses](docs/screenshots/63-hypothesis-board.png)<br>**52. Hypothesis board:** your own claims with what supports and what speaks against each. |
+| ![Photo panel](docs/screenshots/65-photo-panel.png)<br>**53. Click any picture:** the picture itself, real size, file size, phone or camera, date taken, GPS with a map on request, text read inside it, and previous/next. | ![Post panel](docs/screenshots/66-post-panel.png)<br>**54. Click any post:** full text, pictures, likes, shares and replies, tags, place and a ready link. |
+| ![Account panel](docs/screenshots/67-account-panel.png)<br>**55. Click an account:** the profile picture large with name, numbers and an "Open the profile" button, then every fact behind it. | |
+| ![Evidence](docs/screenshots/59-accounts-evidence.png)<br>**56. Evidence:** every page read with time, access result and SHA-256. | ![Changes](docs/screenshots/57-accounts-changes.png)<br>**57. Changes:** what changed on an account since an earlier reading. |
+| ![Relations](docs/screenshots/58-accounts-relations.png)<br>**58. Relations:** accounts one account names, follows or links to. |  |
 
 ## Insights
 
-Beyond lists of findings, the **Insights** view (second tab) says what the evidence adds up to, using fixed rules (no model, nothing fetched, reproducible):
+Beyond lists of findings, the **Insights** sections (on the Summary, Person and Connections pages) says what the evidence adds up to, using fixed rules (no model, nothing fetched, reproducible):
 
 * **Brief**: who the best match is, how well the evidence identifies them, what supports it and what to be careful about.
 * **Next actions**: the steps that would improve the result most, ordered, with why and how (add a location, check a possible impersonator, resolve a contradiction, open a source that needs a login…).
@@ -214,7 +214,7 @@ It prints a URL containing a random access token; open it in your browser (the t
 
 **Case panel (left).** Fill in whatever you know: every input, collector and option has an **ⓘ** hint (English and Arabic) explaining what turning it on will do. *Aggressive* is on by default; untick it for a quicker, lighter run. Proxies are optional.
 
-**Navigation.** Twelve main views run along the top (Overview, Identity, Footprint, Infrastructure, Media, Graph, Location, Timeline, Exposure, Findings, Evidence, Reports). Each has a left rail of sections with live counts: for example Identity → Profile, Aliases, Usernames, E-mails, Phones, Digital identifiers, Verification; Evidence → Source registry, Evidence library, Source reliability, Confidence, Timestamps, Provenance, SHA-256 hashes, Coverage, Missing data, Validation, Conflicts, Duplicates, Confidence score; Reports → Investigation summary, Technical, Intelligence and Evidence reports, Exports, Export history. Sections with nothing yet are tucked under "Not available yet" and say what input would fill them. Nothing is hidden: every section is computed from the same findings.
+**Navigation.** Eight pages run along the top (Summary, Person, Accounts, Posts, Connections, Infrastructure, Places & time, Evidence & report). Each has a left rail of sections with live counts: for example Identity → Profile, Aliases, Usernames, E-mails, Phones, Digital identifiers, Verification; Evidence → Source registry, Evidence library, Source reliability, Confidence, Timestamps, Provenance, SHA-256 hashes, Coverage, Missing data, Validation, Conflicts, Duplicates, Confidence score; Reports → Investigation summary, Technical, Intelligence and Evidence reports, Exports, Export history. Sections with nothing yet are tucked under "Not available yet" and say what input would fill them. Nothing is hidden: every section is computed from the same findings.
 
 **Look and feel.** A restrained dark workstation (black, charcoal, off-white, light gray and two blood reds; no neon) with a matching light theme, a command palette (`Ctrl+K` or `/`: search the case or run any command), `?` for all keyboard shortcuts, `b` notifications, `t` theme, `d` density, `1`-`9` main views, and a print stylesheet. The HTML report uses the same palette.
 
@@ -224,20 +224,9 @@ It prints a URL containing a random access token; open it in your browser (the t
 
 **Run timeline.** Evidence → Run timeline draws the run on one time axis: a row per collector run from its start to its end, coloured (and patterned) by how it ended (OK, slow, blocked, timed out, error), the social collector expandable to every site it checked, and markers for the end of the first pass, each round of following leads, the enrichers, the analysis and every lead followed early. Hover or focus a row for the exact times and counts; zoom and pan with the buttons, `+` `-` `0` and the arrow keys, `Ctrl`+wheel, `Shift`+wheel or dragging; sort by start, duration or outcome; **Show as table** lists the same data. A summary line gives the total time, the slowest collectors and how many checks were blocked. Only the rows in view are drawn, so thousands of site checks stay fast. A run in progress is drawn live; cases saved before start times were recorded are drawn with estimated starts, and say so.
 
-**Workspace (right).** Live progress per collector, then eight views of the same data:
+**Workspace (right).** Live progress per collector, then eight pages of the same data (keys `1`-`8`): **Summary** (the case at a glance), **Person** (who the findings add up to: the best match as a dossier, other candidates kept apart), **Accounts** (every public account read, links between them), **Posts** (what the chosen accounts published), **Connections** (graph, intelligence tree, associates), **Infrastructure** (domains, hosts, TLS, exposure), **Places & time** (location, photos' places, timeline) and **Evidence & report** (findings, per-collector coverage, the run timeline, SHA-256 integrity digest, reports and exports). Each page lists its sections in the left rail.
 
-| View | What it gives you |
-|---|---|
-| **Identity** | Who the findings add up to: the best-matching person as a dossier with confirmation badges, other candidates kept apart, "search again with these details" |
-| **Overview** | KPI tiles, key facts about the subject (names, handles, e-mails, phones, domains, IPs, places), notable risk signals (expired TLS, spoofable mail, takeover candidates, stealer-log exposure…), a reliability distribution, findings per collector |
-| **Intelligence tree** | Everything organised as Subject → Identity / Contact points / Online accounts / Infrastructure / Organisation / Exposure / Crypto / Search leads, searchable, click any leaf for its evidence |
-| **Relationship graph** | Force-directed map of how leads were found: subject → inputs → what the first pass found → what following those leads found. Drag, zoom, click nodes, hide weak leads |
-| **Findings** | Paginated, sortable table with collector / category / status / confidence facets, filter chips, group-by, row expansion, multi-select and CSV / JSON export of the selection; scales to thousands of rows |
-| **Location** | Where the subject probably is: geocoded evidence clustered on a map, EXIF GPS, activity-hours time zone |
-| **Photos** | Gallery of every profile picture found, with "same picture" groups, size/hash, and reverse-image-search links |
-| **Coverage & integrity** | Per-collector results, **every check that could not complete** (a coverage gap is not proof of absence), the run timeline, run settings, and a SHA-256 digest of the evidence |
-
-History is kept in memory (last 50 cases); add `-o DIR` to also save every finished report. Exports (JSON / CSV / TXT) include entities, gaps, settings and the integrity digest.
+The scan list in memory keeps the last 50 runs; every finished run is also saved as a case on disk (see Cases); `-o DIR` additionally writes the report files. Exports (JSON / CSV / TXT) include entities, gaps, settings and the integrity digest.
 
 - Binds to loopback by default. On a headless server, use an SSH tunnel: `ssh -L 8080:127.0.0.1:8080 user@server`, then open the printed URL locally.
 - Binding to a non-loopback address (e.g. `0.0.0.0:8080`) works but is plain HTTP; put it behind a TLS reverse proxy and keep the token secret. Use `-web-token` to set your own token (16+ characters).
@@ -256,7 +245,7 @@ History is kept in memory (last 50 cases); add `-o DIR` to also save every finis
 
 - **Raw output is always kept.** Every external tool run (`maigret`, `sherlock`, `holehe`, `phoneinfoga`, `whois`, `dig`, `theHarvester`, `subfinder`, `whatweb`, custom tools) is stored whole, unparsed, in the report (`tool_runs`), shown in **Coverage → Raw tool output** (with copy and download), written as one file per run in a `<report>.tools/` folder when you export, and loaded into the SQL export (`tool_runs` table). So even where a parser extracts only part of what a tool printed, the original text is there.
 - **Every username-site check is listed**: *social: every check* is a full table of site, username, outcome (found, not found, blocked, inconclusive, failed) and HTTP status, so inconclusive and blocked responses are not silently discarded.
-- **No result caps.** Parsers no longer limit the number of items, subdomains and fields; Maigret runs on **all** its sites with recursion on and every field it extracts is kept; holehe runs without `--only-used` and reports registered, not registered and rate-limited sites (an unknown result is a coverage gap, not silence); coverage gaps are never cut off (CLI, HTML and UI list all of them).
+- **No result caps.** Parsers no longer limit the number of items, subdomains and fields; Maigret runs on **all** its sites without recursion and every field it extracts is kept; holehe runs without `--only-used` and reports registered, not registered and rate-limited sites (an unknown result is a coverage gap, not silence); coverage gaps are never cut off (CLI, HTML and UI list all of them).
 - **Collectors are not cut short either.** Every username and alias is probed by `profiles` (not just the first three); API page sizes are raised to the largest the services allow (ORCID, Wikidata, Crossref, Bluesky, Mastodon, GitHub repos and commits…); long text values are kept to 5,000 characters; co-hosted domains, ASN prefixes, ad-network accounts, pictures (up to 1,000), archive snapshots (30), documents (100), look-alike candidates (1,500) and resolved subdomains (3,000) are no longer capped at a few dozen; the identity view keeps up to 60 candidates.
 - **Honest limits.** A tool's output is captured up to 64 MiB; beyond that the run is flagged *capture limit reached*, never cut quietly. Sites behind anti-bot systems a plain client cannot pass are not probed (ARGUS does not evade protections); `-v` keeps the not-found and error records in exports as well.
 
@@ -308,7 +297,7 @@ All optional; each one you add unlocks more sources:
 | Input | Flag | Unlocks |
 |---|---|---|
 | Full name | `-n` | search dorks, Wikidata / ORCID / OpenAlex / GitHub name search |
-| Username | `-u` | 500+ site probe, deep profile data (GitHub, Keybase, npm, GitLab, Mastodon, …) |
+| Username | `-u` | up to 10,600 site probe (by `-site-tier`), deep profile data (GitHub, Keybase, npm, GitLab, Mastodon, …) |
 | Email | `-e` | MX/provider, Gravatar profile, stealer-log exposure, verified web mentions; its domain is investigated too |
 | Phone | `-p` | offline analysis, verified web mentions |
 | Domain / URL | `-d` | DNS, e-mail security, RDAP, subdomains, website, TLS, archive, exposure |
@@ -342,7 +331,7 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 | `bizreg` | company | Official business registers with open APIs: France (number, address, activity, officers) and Norway (number, address, activity, staff). |
 | `devtrace` | username, e-mail | Public developer traces: names and e-mails in an account's recent public commits, e-mails on GPG keys (verified ones flagged), public organisations, main languages and topics, npm / RubyGems maintainer details, PGP keyserver identities for an e-mail. GitHub allows 60 anonymous requests/hour. |
 | `docmeta` | domain, document links | Hidden metadata in PDF / Word / Excel / PowerPoint / OpenDocument files the site links to: author, last editor, organisation, software, dates. Often exposes real staff and login names. |
-| `records` | full name, domain, IP | SEC EDGAR filings naming the person (needs `-contact you@example.com`, which the SEC requires and which is sent only to sec.gov) and urlscan.io history of a domain or IP. |
+| `records` | full name, domain, IP | SEC EDGAR filings naming the person (needs `-contact you@example.com`, or `ARGUS_CONTACT` for web scans, which the SEC requires and which is sent only to sec.gov) and urlscan.io history of a domain or IP. |
 | `images` | name or username | Pictures of the subject: avatars of the handle on ~18 services (via unavatar.io) and web image search for the quoted name, filtered to pages whose title has the name. Always shown as unverified candidates, separate from profile photos. |
 | `people` | full name, LinkedIn link or pasted text | Candidate profiles as structured records for identity resolution: LinkedIn public view (when allowed), ORCID, Wikidata, OpenAlex, Crossref authors, Wikipedia, GitHub, Fediverse WebFinger, Wayback snapshots of profile links, CV documents, pasted text. Name lookups also cover arXiv, Europe PMC, INSPIRE-HEP, the French company register (officers), MusicBrainz and the wider Stack Exchange network. Username lookups add Lobsters, Duolingo, Launchpad, Hex.pm, MetaCPAN, Kitsu, Minecraft, LeetCode, Codewars, Matrix, Gitea, Wikimedia Commons, 13 link-in-bio hubs and ~27 creative and community platforms. Names match across spellings and scripts (Mohamed / Muhammad / محمد, Bob / Robert). |
 | `breach` | e-mail | Which known data breaches the address appears in (XposedOrNot public index): breach names, dates and data types only, never the data itself. |
@@ -368,7 +357,7 @@ A pasted **profile link** in the domain field (`-d https://x.com/handle`) is rec
 | `h8mail` | e-mail | Optional: runs h8mail when installed. Only the breach/source names and the number of records are shown; credential values are never stored or displayed. |
 | `facebook-scraper`, `instagram-osint`, `insta-osint-engine`, `open-nami`, `the-3rd-eye` | username | Optional social-media collectors, each a separate program. **Only `facebook-scraper` is installed for you** (`install.sh`, with the `lxml_html_clean` it needs on current Python; it has not been updated since 2024, so it often returns little). The others (`igosint`, `insta-osint-engine`, `nami`, `the3rdeye`) have no standard published command-line package: ARGUS runs them only if you installed them yourself, and their default commands are a guess, so set `ARGUS_TOOL_<NAME>_BIN` and `ARGUS_TOOL_<NAME>_ARGS` to what your copy expects. Their command lines differ between versions, so override with `ARGUS_TOOL_<NAME>_BIN` and `ARGUS_TOOL_<NAME>_ARGS` (for example `ARGUS_TOOL_OPEN_NAMI_ARGS="-u {username}"`). The complete output is kept; URLs, e-mails and phones in it are listed. `the-3rd-eye` runs only when the Google API key is enabled in **Settings**. Use only on public accounts you may examine and within each platform's terms. |
 
-Select modules with `-modules domain,ip`. Modules whose required input is missing are skipped and listed in the summary.
+Select modules with `-modules domain,ip`. The rows `h8mail`, `spiderfoot`, `facebook-scraper`, `instagram-osint`, `insta-osint-engine`, `open-nami` and `the-3rd-eye` are external tools run by `syswrap`: choose them with `-tools`, not `-modules`. Modules whose required input is missing are skipped and listed in the summary.
 
 ### Photos
 
@@ -397,7 +386,7 @@ Sources for a name: ORCID (employments, education, keywords, links), Wikidata (o
 
 ## Report formats
 
-`-formats json,csv,txt,html,pdf,graphml,stix,entities,misp,spiderfoot,maltego,md,sql` (web UI: export buttons). `md` is one Markdown note with front matter and `[[wikilinks]]` for Obsidian / Logseq; `sql` is a SQLite script (`sqlite3 case.db < case.sql`, then `datasette case.db` to browse and query every finding). `html` is a single self-contained file with the identity dossier and embedded photos; open it and print to PDF. `graphml` opens in Gephi, yEd and Maltego; `stix` is a STIX 2.1 bundle; `entities` is a CSV of every discovered entity. `pdf` needs Chrome, Chromium or Edge on the machine. `misp`, `spiderfoot` and `maltego` are import files for those tools.
+`-formats json,csv,txt,html,pdf,graphml,stix,entities,misp,spiderfoot,maltego,md,sql,evidence,accounts,timeline,brief` (`evidence` = JSON package, `accounts` = CSV, `timeline` = Timesketch CSV, `brief` = one-page PDF) (web UI: export buttons). `md` is one Markdown note with front matter and `[[wikilinks]]` for Obsidian / Logseq; `sql` is a SQLite script (`sqlite3 case.db < case.sql`, then `datasette case.db` to browse and query every finding). `html` is a single self-contained file with the identity dossier and embedded photos; open it and print to PDF. `graphml` opens in Gephi, yEd and Maltego; `stix` is a STIX 2.1 bundle; `entities` is a CSV of every discovered entity. `pdf` needs Chrome, Chromium or Edge on the machine. `misp`, `spiderfoot` and `maltego` are import files for those tools.
 
 ## Which sites know an e-mail address
 
@@ -405,7 +394,7 @@ With an e-mail, the `syswrap` module runs [holehe](https://github.com/megadose/h
 
 ## Web UI at a glance
 
-The Identity tab opens with one hero card (photo, name, match score, sources, confirmed facts). Every fact carries a trust colour: green = stated by 2+ platforms, amber = the person's own profile or a reliable source, grey = a single third-party source. By default only confirmed and self-reported facts are shown; **Show every detail** reveals the rest. Rows where sources disagree are outlined in red with a **See who says what** button. Other candidates appear as cards side by side; tick two and press **Compare**. Type in the search box (or press `/`) to search every finding, entity, person, place, timeline event and note at once. Add **notes** to a person or to any finding; they are saved with the case and printed in the TXT, HTML and PDF reports. The Location tab shows a weekday × hour activity heatmap (local time or UTC); the Timeline is a horizontal axis; the Relationship graph can be filtered by entity type, coloured by collector, searched, and focused on a node's neighbours. The theme switch (auto / light / dark), collapsible input groups and your option and collector choices are remembered in this browser; the subject's details never are.
+The Person page opens with one hero card (photo, name, match score, sources, confirmed facts). Every fact carries a trust colour: green = stated by 2+ platforms, amber = the person's own profile or a reliable source, grey = a single third-party source. By default only confirmed and self-reported facts are shown; **Show every detail** reveals the rest. Rows where sources disagree are outlined in red with a **See who says what** button. Other candidates appear as cards side by side; tick two and press **Compare**. Type in the search box (or press `/`) to search every finding, entity, person, place, timeline event and note at once. Add **notes** to a person or to any finding; they are saved with the case and printed in the TXT, HTML and PDF reports. The Location tab shows a weekday × hour activity heatmap (local time or UTC); the Timeline is a horizontal axis; the Relationship graph can be filtered by entity type, coloured by collector, searched, and focused on a node's neighbours. The theme switch (auto / light / dark), collapsible input groups and your option and collector choices are remembered in this browser; the subject's details never are.
 
 ## Cases, comparison and source status
 
@@ -478,7 +467,7 @@ internal/
   engine/               Planner (Enrich/Plan) and Run: dispatch, collect, report
   pool/                 Bounded worker pool shared by all modules
   httpx/                HTTP client: UA rotation, header spoofing, proxies, retry
-  output/               Coloured console, JSON / CSV / TXT export
+  output/               Coloured console and every export format
   modules/
     social/             Username enumeration (+ embedded sites_default.json.gz, 10,600+ sites in tiers)
     iddecode/ keys/ lookalike/ webhistory/   Platform-ID timestamps, OpenPGP keys, look-alike domains, tracking-ID history
@@ -548,7 +537,7 @@ Shared helpers (`util.GetJSON`, `util.Clip`, `util.Put`…) live in `internal/ut
 - **Search engines.** Google and DuckDuckGo usually challenge plain-HTTP scrapers, and Bing may return unrelated pages; Brave works best. Blocked engines are skipped for the rest of the run. The dorks module reports this as errors, and footprint only keeps pages it could fetch and verify. A proxy via `-proxy` may help, but results are never guaranteed.
 - **Site signatures.** Social checks depend on each platform's current responses and can produce false positives or negatives.
 - **Breach data is names only.** The `breach` module queries the public XposedOrNot index and reports which breaches an e-mail appears in (names, dates, data types). `footprint` and ARGUS never download or store breach contents or credentials.
-- **Offline phone analysis.** The calling-code table is partial and does not look up carriers or owners.
+- **Offline phone analysis.** The carrier shown is the number's original (allocation-time) carrier from libphonenumber data; ported numbers and owners are not looked up.
 
 ## Credits
 

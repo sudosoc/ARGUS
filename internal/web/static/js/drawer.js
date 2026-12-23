@@ -85,6 +85,17 @@
     updateNav();
   })();
 
+  /** The page behind a full-screen drawer or the phone case panel cannot be reached by Tab or a screen reader while it is open. */
+  function setBackgroundInert(on) {
+    for (const sel of [".topbar", "#workspace", "#casepanel"]) {
+      const n = document.querySelector(sel);
+      if (!n) continue;
+      const panelUp = sel === "#workspace" && UI.panelOpen && UI.panelOpen() && window.matchMedia && window.matchMedia("(max-width: 1100px)").matches;
+      if ((on && !(sel === "#casepanel" && !UI.panelOpen())) || panelUp) n.setAttribute("inert", ""); else n.removeAttribute("inert");
+    }
+  }
+  UI.setBackgroundInert = setBackgroundInert;
+
   UI.openDrawer = function openDrawer(title, kicker) {
     const dr = $("drawer"), body = $("drawerBody");
     if (dr.hidden) { opener = document.activeElement; hist.back = []; hist.fwd = []; }
@@ -97,9 +108,17 @@
     $("drawerKicker").textContent = kicker || "";
     body.replaceChildren();
     body.scrollTop = 0;
+    const wasHidden = dr.hidden;
     dr.hidden = false;
     document.body.classList.add("has-drawer");
     updateNav();
+    if (wasHidden) {
+      // keyboard and screen-reader users land in the drawer; on a narrow screen it covers the page, so the page behind is inert
+      const t = $("drawerTitle");
+      t.setAttribute("tabindex", "-1");
+      setTimeout(() => { if (!dr.hidden && !dr.contains(document.activeElement)) t.focus({ preventScroll: true }); }, 0);
+      if (window.matchMedia && window.matchMedia("(max-width: 1100px)").matches) setBackgroundInert(true);
+    }
     return body;
   };
   /** dir -1 = back to the previous item, +1 = forward again. */
@@ -120,6 +139,7 @@
     if ($("drawer").hidden) return;
     $("drawer").hidden = true;
     document.body.classList.remove("has-drawer");
+    setBackgroundInert(false);
     hist.back = []; hist.fwd = [];
     updateNav();
     document.dispatchEvent(new CustomEvent("argus:drawer-closed"));
@@ -127,7 +147,7 @@
     opener = null;
   };
   $("drawerClose").addEventListener("click", UI.closeDrawer);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pinned && !$("drawer").hidden && !document.querySelector(".overlay, .popover")) UI.closeDrawer(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !e.defaultPrevented && !pinned && !$("drawer").hidden && !document.querySelector(".overlay, .popover")) UI.closeDrawer(); });
 
   const section = (title, ...kids) => el("section", { class: "dsec" }, el("h4", { text: title }), ...kids);
   UI.section = section;
@@ -213,6 +233,24 @@
   // ------------------------------------------------------------------ notes
   // Analyst notes are saved with the case on the server (and appear in reports).
   const saveTimers = new Map();
+  const synced = new Set();
+  /** After a page reload the "done" event the page replays can predate notes and board entries saved since: read the saved ones
+   *  once per case and fill in what this page does not hold. Local edits are never overwritten. */
+  function syncAnalysis() {
+    const S = UI.S;
+    if (!S || !S.id || !S.report || S.state === "running" || synced.has(S.id)) return;
+    synced.add(S.id);
+    const id = S.id;
+    UI.api("/api/scans/" + encodeURIComponent(id) + "/export?format=json").then((rep) => {
+      if (!rep || !UI.S || UI.S.id !== id || !UI.S.report) return;
+      const r = UI.S.report;
+      let changed = false;
+      for (const [k, v] of Object.entries(rep.notes || {})) { r.notes = r.notes || {}; if (!(k in r.notes)) { r.notes[k] = v; changed = true; } }
+      if (Array.isArray(rep.hypotheses) && rep.hypotheses.length && !(r.hypotheses || []).length) { r.hypotheses = rep.hypotheses; changed = true; }
+      if (changed && UI.scheduleRender) UI.scheduleRender(true);
+    }).catch(() => synced.delete(id));
+  }
+  UI.syncAnalysis = syncAnalysis;
   UI.notes = {
     get(key) { const r = UI.S && UI.S.report; return (r && r.notes && r.notes[key]) || ""; },
     ready() { return !!(UI.S && UI.S.report && UI.S.state !== "running"); },
@@ -234,6 +272,7 @@
         wrap.append(el("div", { class: "hint", text: "Notes can be added once the scan has finished." }));
         return wrap;
       }
+      syncAnalysis();
       const ta = el("textarea", { class: "notebox", maxlength: "4000", "aria-label": "Analyst note", placeholder: placeholder || "Your note (saved with the case and included in the reports)…" });
       ta.value = UI.notes.get(key);
       const st = el("span", { class: "hint" });

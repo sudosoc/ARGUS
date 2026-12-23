@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -41,9 +43,11 @@ type Manifest struct {
 	Status     int       `json:"status"`
 	Access     string    `json:"access"`
 	BodySHA256 string    `json:"body_sha256"`
-	Files      []File    `json:"files"`
-	Archive    string    `json:"archive_url,omitempty"` // where the Internet Archive kept it, when asked
-	Notes      []string  `json:"notes,omitempty"`
+	// WARCPayloadDigest is set only when the stored payload is not the served bytes (the page was converted to UTF-8).
+	WARCPayloadDigest string   `json:"warc_payload_digest,omitempty"`
+	Files             []File   `json:"files"`
+	Archive           string   `json:"archive_url,omitempty"` // where the Internet Archive kept it, when asked
+	Notes             []string `json:"notes,omitempty"`
 }
 
 // Extra holds the steps that send something to a third party. Both are off unless the operator asks.
@@ -53,6 +57,27 @@ type Extra struct {
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// freeBase returns base, or base.N, so that none of the files of a snapshot with that name exists yet.
+func freeBase(dir, base string) string {
+	taken := func(b string) bool {
+		for _, ext := range []string{".warc", ".png", ".manifest.json", ".warc.ots"} {
+			if _, err := os.Lstat(filepath.Join(dir, b+ext)); err == nil {
+				return true
+			}
+		}
+		return false
+	}
+	if !taken(base) {
+		return base
+	}
+	for i := 1; i < 1000; i++ {
+		if b := fmt.Sprintf("%s.%d", base, i); !taken(b) {
+			return b
+		}
+	}
+	return base
+}
 
 func hashFile(path string) (File, error) {
 	b, err := os.ReadFile(path)
@@ -90,6 +115,7 @@ func Take(ctx context.Context, c *httpx.Client, rawURL, dir string, withScreensh
 		base = base[:60]
 	}
 	base = fmt.Sprintf("%s-%s", strings.Trim(base, "_"), at.UTC().Format("20060102T150405Z"))
+	base = freeBase(dir, base) // a second snapshot of the same address within the same second gets ".1", ".2" … and never overwrites
 	m := &Manifest{Schema: "argus.snapshot/1", URL: rawURL, Final: page.Final, FetchedAt: at, Status: page.Status, Access: page.Access, BodySHA256: page.Evidence.SHA256}
 	if len(page.Body) > 0 {
 		wp := filepath.Join(dir, base+".warc")
@@ -100,7 +126,20 @@ func Take(ctx context.Context, c *httpx.Client, rawURL, dir string, withScreensh
 		w := warc.New(fh)
 		err = w.Info(at, "SUDOSOC ARGUS "+version, "single public page captured by the operator")
 		if err == nil {
-			err = w.Response(rawURL, at, page.Status, page.Header, page.Body)
+			hdr, target := page.Header, rawURL
+			if page.Final != "" && page.Final != rawURL {
+				target = page.Final // the 200 that was read came from the final address, not from the one that redirected
+				m.Notes = append(m.Notes, "the WARC record is filed under the final address "+page.Final+" (the address typed redirected there)")
+			}
+			if sum := sha256.Sum256(page.Body); page.Evidence.SHA256 != "" && !strings.EqualFold(hex.EncodeToString(sum[:]), page.Evidence.SHA256) {
+				stored := warc.Digest(page.Body)
+				// fetch converted the page to UTF-8, so the stored bytes are not the served bytes: say so, and do not leave a header
+				// that names the old character set (a replay tool would show garbled text)
+				hdr = utf8Header(page.Header)
+				m.WARCPayloadDigest = stored
+				m.Notes = append(m.Notes, "the page was converted to UTF-8 before it was stored: the WARC payload digest ("+stored+") differs from body_sha256, which covers the bytes as served")
+			}
+			err = w.Response(target, at, page.Status, hdr, page.Body)
 		}
 		if cerr := fh.Close(); err == nil {
 			err = cerr
@@ -150,4 +189,24 @@ func Take(ctx context.Context, c *httpx.Client, rawURL, dir string, withScreensh
 		return nil, err
 	}
 	return m, nil
+}
+
+// utf8Header is h with the character set of Content-Type replaced by utf-8 (the body held in a snapshot has been converted).
+func utf8Header(h http.Header) http.Header {
+	out := h.Clone()
+	if out == nil {
+		out = http.Header{}
+	}
+	ct := out.Get("Content-Type")
+	if ct == "" {
+		out.Set("Content-Type", "text/html; charset=utf-8")
+		return out
+	}
+	mt, params, err := mime.ParseMediaType(ct)
+	if err != nil {
+		return out
+	}
+	params["charset"] = "utf-8"
+	out.Set("Content-Type", mime.FormatMediaType(mt, params))
+	return out
 }

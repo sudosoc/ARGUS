@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sudosoc/argus/internal/extract"
 	"github.com/sudosoc/argus/internal/models"
@@ -48,10 +49,12 @@ func phoneTest(pi phoneInfo) idTest {
 		if len(d) < 7 {
 			return false
 		}
-		if d == pi.digits {
-			return true
+		// structured data ties other facts to the number, so it must be the same number: in international form, with the
+		// country code. A national-format number could be another country's (+44 207 vs a US 207 area code).
+		if pi.cc == "" {
+			return false
 		}
-		return pi.cc != "" && len(pi.national) >= 8 && (d == pi.national || d == "0"+pi.national || d == "00"+pi.digits)
+		return d == pi.digits || d == "00"+pi.digits
 	}
 }
 
@@ -136,7 +139,9 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 		var links []string
 		links = append(links, n.sameAs...)
 		for _, p := range extract.Social(links) {
-			f.add(models.Entity{Type: models.EntUsername, Value: p.Handle, Strong: true, Basis: "a social profile that structured data on this page lists for the same entity as the identifier (" + p.Platform + ")"})
+			if h := searchHandle(p); h != "" {
+				f.add(models.Entity{Type: models.EntUsername, Value: h, Strong: true, Basis: "a social profile that structured data on this page lists for the same entity as the identifier (" + p.Platform + ")"})
+			}
 			f.add(models.Entity{Type: models.EntURL, Value: p.URL})
 			f.note("profile (structured data)", p.Platform+": "+p.Handle)
 		}
@@ -153,8 +158,8 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 		f.details["page type"] = "a long list of contacts: only structured data was used, nothing was read from what sits beside the identifier"
 		return f
 	}
-	before := pr.text[max(0, lo-160):lo]
-	after := pr.text[hi:min(len(pr.text), hi+160)]
+	before := pr.text[runeStart(pr.text, lo-160):lo]
+	after := pr.text[hi:runeStart(pr.text, hi+160)]
 	if name := nameBefore(before, host); name != "" {
 		f.add(models.Entity{Type: models.EntName, Value: name})
 		f.note("name next to it", name)
@@ -162,8 +167,8 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 		f.add(models.Entity{Type: models.EntName, Value: name})
 		f.note("name next to it", name)
 	}
-	window := pr.text[max(0, lo-200):min(len(pr.text), hi+200)]
-	body := stripChrome(pr.raw)
+	window := pr.text[runeStart(pr.text, lo-200):runeStart(pr.text, hi+200)]
+	body := stripChrome(scriptRe.ReplaceAllString(headBlock.ReplaceAllString(pr.raw, " "), " "))
 	at := rawIndex(body, m)
 	labelled := window
 	if at >= 0 { // tags become boundaries, so a label's value stops where its element ends
@@ -182,12 +187,16 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 			f.note("address next to it", a)
 		}
 	}
-	// other contact details in the same window
+	// other contact details in the same window; a value cut by the window edge is not on the page in that form
+	onPage := map[string]bool{}
+	for _, v := range append(extract.Emails(pr.text), extract.Phones(pr.text)...) {
+		onPage[v] = true
+	}
 	n := 0
 	switch kind {
 	case "phone":
 		for _, e := range extract.Emails(window) {
-			if n < 3 && validEmail(e) {
+			if n < 3 && onPage[e] && validEmail(e) {
 				f.add(models.Entity{Type: models.EntEmail, Value: e})
 				f.note("e-mail next to it", e)
 				n++
@@ -195,14 +204,14 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 		}
 	case "email":
 		for _, p := range extract.Phones(window) {
-			if n < 3 && !is(p) {
+			if n < 3 && onPage[p] && !is(p) {
 				f.add(models.Entity{Type: models.EntPhone, Value: p})
 				f.note("phone next to it", p)
 				n++
 			}
 		}
 		for _, e := range extract.Emails(window) { // a second address beside the first (work and private)
-			if n < 3 && !is(e) && validEmail(e) {
+			if n < 3 && onPage[e] && !is(e) && validEmail(e) {
 				f.add(models.Entity{Type: models.EntEmail, Value: e})
 				f.note("e-mail next to it", e)
 				n++
@@ -218,13 +227,35 @@ func extractNear(pr pageRead, kind string, is idTest, m matcher, lo, hi int) fou
 				if siteBrand(host, p.Handle) {
 					continue
 				}
-				f.add(models.Entity{Type: models.EntUsername, Value: p.Handle})
+				if h := searchHandle(p); h != "" {
+					f.add(models.Entity{Type: models.EntUsername, Value: h})
+				}
 				f.add(models.Entity{Type: models.EntURL, Value: p.URL})
 				f.note("profile next to it", p.Platform+": "+p.Handle)
 			}
 		}
 	}
 	return f
+}
+
+var headBlock = regexp.MustCompile(`(?is)<head\b.*?</head>`)
+
+// searchHandle is the part of a profile link that is a username, or "" when the link holds none (a WhatsApp number, an invite code,
+// a channel id). A "in/" or "company/" prefix is dropped.
+func searchHandle(p extract.Profile) string {
+	if p.Platform == "whatsapp" || p.Platform == "discord" || strings.HasPrefix(strings.ToLower(p.Handle), "channel/") {
+		return ""
+	}
+	return p.Handle[strings.LastIndexByte(p.Handle, '/')+1:]
+}
+
+// runeStart moves i into the text and back to the start of a character, so a slice never cuts an Arabic letter in half.
+func runeStart(s string, i int) int {
+	i = max(0, min(len(s), i))
+	for i > 0 && i < len(s) && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return i
 }
 
 func hostOnly(raw string) string {
@@ -295,7 +326,7 @@ func inSiteChrome(raw string, at int) bool {
 const capWord = `\p{Lu}[\p{L}'’.\-]+`
 
 var (
-	trailSep    = regexp.MustCompile(`(?i)[\s:,;\-–—|()\[\]/•·<>]*(?:(?:e-?mail|mail|tel(?:ephone)?|phone|mobile|mob|cell|call|whatsapp|contact|reach|write|fax|on|at|me|us|number|no\.?)[\s:,;\-–—|()\[\]/•·<>]*)*$`)
+	trailSep    = regexp.MustCompile(`(?i)[\s:,،؛;\-–—|()\[\]/•·<>]*(?:(?:هاتف|تليفون|تلفون|موبايل|جوال|محمول|واتساب|واتس|رقم|بريد|البريد|إيميل|ايميل|الهاتف|الجوال|e-?mail|mail|tel(?:ephone)?|phone|mobile|mob|cell|call|whatsapp|contact|reach|write|fax|on|at|me|us|number|no\.?)[\s:,،؛;\-–—|()\[\]/•·<>]*)*$`)
 	nameTail    = regexp.MustCompile(`(` + capWord + `(?:\s+` + capWord + `){1,3}|[\p{Arabic}]{2,}(?:\s+[\p{Arabic}]{2,}){1,3})$`)
 	nameHead    = regexp.MustCompile(`^\s*(?:\(\s*|[–—-]\s+)(` + capWord + `(?:\s+` + capWord + `){1,3})\s*(?:\)|[,.;]|$)`)
 	orgLabel    = regexp.MustCompile(`(?i)(?:company|business|organi[sz]ation|firm|employer|works at|owned by|shop|store|agency)\s*:\s*([^|;\n]{3,70})`)
@@ -320,7 +351,8 @@ func plausibleName(n, host string) string {
 		return ""
 	}
 	for _, w := range words {
-		if stopWords[strings.ToLower(strings.Trim(w, ".,'’-"))] {
+		lw := strings.ToLower(strings.Trim(w, ".,'’-"))
+		if stopWords[lw] || orgWords[lw] {
 			return ""
 		}
 	}
@@ -331,14 +363,45 @@ func plausibleName(n, host string) string {
 // when a separator or a contact word stands between them (so a title-case heading is not taken for a name).
 func nameBefore(before, host string) string {
 	trimmed := trailSep.ReplaceAllString(before, "")
-	if trimmed == before || !strings.ContainsAny(before[len(trimmed):], ":,;-–—|()[]") {
+	if trimmed == before || !strings.ContainsAny(before[len(trimmed):], ":,،؛;-–—|()[]") {
 		return "" // a bare "Roe Plumbing Call +1…" is a heading, not "name, then number"
 	}
 	m := nameTail.FindStringSubmatch(trimmed)
 	if m == nil {
 		return ""
 	}
+	if arabicRun.MatchString(m[1]) {
+		head := strings.TrimSpace(strings.TrimSuffix(trimmed, m[1]))
+		if head != "" {
+			last, _ := utf8.DecodeLastRuneInString(head)
+			if !strings.ContainsRune(":,،؛-|()", last) {
+				return "" // the end of a sentence ("to contact customer service"), not a name standing on its own
+			}
+		}
+		for _, w := range strings.Fields(m[1]) {
+			if arabicStop[w] {
+				return ""
+			}
+		}
+	}
+	if streetBefore.MatchString(trimmed[:len(trimmed)-len(m[1])]) {
+		return "" // the last part of an address line ("5 Elm Road, New Cairo"), not a person
+	}
 	return plausibleName(m[1], host)
+}
+
+var (
+	arabicRun    = regexp.MustCompile(`\p{Arabic}`)
+	arabicStop   = map[string]bool{}
+	streetBefore = regexp.MustCompile(`\d+\s+\p{L}[^,]*,\s*$`)
+	orgWords     = map[string]bool{"company": true, "trading": true, "ltd": true, "llc": true, "inc": true, "city": true, "kingdom": true, "road": true,
+		"street": true, "avenue": true, "states": true, "republic": true, "group": true, "corporation": true, "co": true, "gmbh": true}
+)
+
+func init() {
+	for _, w := range strings.Fields("للتواصل اتصل اتصال الاتصال تواصل التواصل راسلنا معنا بنا مع على من في إلى خدمة خدمات العملاء عملاء مبيعات المبيعات الدعم الفني الإدارة ادارة إدارة شركة مؤسسة مكتب عيادة مركز محل متجر شارع مدينة ميدان العنوان عنوان الاسم للحجز الحجز للاستفسار الاستفسار والاستفسار فرع الفرع أرقام ارقام القاهرة الجيزة الإسكندرية مصر السعودية") {
+		arabicStop[w] = true
+	}
 }
 
 // nameAfter reads "jane@… (Jane Roe)" and "+1 555… – Jane Roe".

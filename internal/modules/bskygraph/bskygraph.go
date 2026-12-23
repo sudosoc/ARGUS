@@ -156,13 +156,32 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 }
 
 func (s *Scanner) one(ctx context.Context, handle string, d scanner.Deps, emit func(models.Finding)) {
-	var me Account
-	if !util.GetJSON(ctx, d.HTTP, api+"/app.bsky.actor.getProfile?actor="+url.QueryEscape(handle), &me) || me.DID == "" {
+	var me struct {
+		Account
+		Labels []struct {
+			Val string `json:"val"`
+		} `json:"labels"`
+	}
+	code, ok := util.GetJSONStatus(ctx, d.HTTP, api+"/app.bsky.actor.getProfile?actor="+url.QueryEscape(handle), &me)
+	if !ok || me.DID == "" {
+		if code != 0 && code != 400 && code != 404 { // refused or broken: say so instead of looking like "no such account"
+			emit(models.Finding{Source: "Bluesky social circle: @" + handle, Category: "graph", Status: models.StatusError,
+				Details: map[string]string{"error": "Bluesky answered HTTP " + strconv.Itoa(code) + ": the follow lists were not read"}})
+		}
 		return // no such Bluesky account: not an error, most usernames do not exist there
+	}
+	for _, l := range me.Labels {
+		if l.Val == "!no-unauthenticated" {
+			emit(models.Finding{Source: "Bluesky social circle: @" + handle, Category: "graph", Status: models.StatusError,
+				Details: map[string]string{"error": "the account asked not to be shown to people who are not signed in: its follow lists were not read"}})
+			return
+		}
 	}
 	follows, ok1 := list(ctx, d.HTTP, "getFollows", me.DID)
 	followers, ok2 := list(ctx, d.HTTP, "getFollowers", me.DID)
 	if !ok1 && !ok2 {
+		emit(models.Finding{Source: "Bluesky social circle: @" + handle, Category: "graph", Status: models.StatusError,
+			Details: map[string]string{"error": "the follow lists could not be read (refused or unreachable)"}})
 		return
 	}
 
@@ -192,7 +211,7 @@ func (s *Scanner) one(ctx context.Context, handle string, d scanner.Deps, emit f
 	}
 
 	det := map[string]string{
-		"account": "@" + me.Handle, "follows sampled": strconv.Itoa(len(follows)), "followers sampled": strconv.Itoa(len(followers)),
+		"account": "@" + me.Handle, "follows sampled": sampled(len(follows), ok1), "followers sampled": sampled(len(followers), ok2),
 		"note": "public follow lists only; a connection is a lead about who the subject interacts with, not proof of a relationship",
 	}
 	var ents []models.Entity
@@ -216,4 +235,12 @@ func (s *Scanner) one(ctx context.Context, handle string, d scanner.Deps, emit f
 	}
 	emit(models.Finding{Source: "Bluesky social circle", Category: "graph", URL: "https://bsky.app/profile/" + me.Handle,
 		Status: models.StatusFound, Confidence: 0.6, Details: det, Entities: ents})
+}
+
+// sampled words a list size; a list that could not be read is not "0".
+func sampled(n int, ok bool) string {
+	if !ok {
+		return "could not be read"
+	}
+	return strconv.Itoa(n)
 }

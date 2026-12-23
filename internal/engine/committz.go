@@ -82,6 +82,9 @@ func commitClock(d map[string]string, tz *models.TZEstimate) *models.CommitTZ {
 	if inside != nil {
 		c.Label, c.Offset, c.Share, c.Point = inside.Label, inside.Offset, inside.Share, true
 		frac := float64(insideN) / float64(n)
+		if frac < 0.5 { // a handful of commits among many must not name the zone
+			c.Point = false
+		}
 		c.Confidence = 0.3 + 0.4*frac // agreement raises it; the best case is 0.7
 		c.Fit = "inside the range the activity hours allow (" + tz.Range + ")"
 		if insideN < n {
@@ -105,4 +108,4 @@ func commitClock(d map[string]string, tz *models.TZEstimate) *models.CommitTZ {
 }
 
 // widthOK reports whether a range is narrow enough to name one offset.
-func widthOK(r geo.OffsetRange) bool { return r.Hi-r.Lo <= models.MaxPointRange }
+func widthOK(r geo.OffsetRange) bool { return !r.Wrapped && r.Hi-r.Lo <= models.MaxPointRange }

@@ -65,10 +65,13 @@ type Config struct {
 	Workers        int           // concurrent tasks in the shared pool (default 200)
 	QueueSize      int           // pending-task buffer (default 4*Workers)
 	Modules        []string      // restrict to these module names; empty = all applicable
+	NameModules    []string      // collectors the operator ticked to search a name the run finds (plan.NamePivotModules only); added to what Modules allows
 	DeriveFromName bool          // derive candidate usernames from the full name
 	MaxAliases     int           // cap on derived usernames (default 6)
 	KeepAll        bool          // retain not_found/error findings in the report
 	Pivot          bool          // follow strong discovered entities
+	Proxied        bool          // requests go through a proxy: stages that would dial directly (the certificate diagnosis) are skipped
+	NoArchive      bool          // send nothing to the Internet Archive from the engine (the archive history stage)
 	MaxPivots      int           // cap on followed entities over the whole run (default 10)
 	PivotDepth     int           // how many rounds of following (default 2: input -> lead -> lead of the lead)
 	Adaptive       bool          // keep following past PivotDepth while a round still produces new confirmed entities, up to MaxDepth
@@ -401,6 +404,9 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	}
 	early := e.newEarlyFollower(ctx, rep.Target)
 	enrichEarly := e.newEarlyEnricher(ctx, mods)
+	if enrichEarly != nil {
+		enrichEarly.target = rep.Target
+	}
 	var hooks runHooks
 	if early != nil {
 		hooks.done = early.watch
@@ -554,7 +560,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 					continue
 				}
 				allowed := p.modules
-				if len(e.cfg.Modules) > 0 { // honour an explicit -modules restriction
+				if len(e.cfg.Modules) > 0 && p.kind != "name" { // honour an explicit -modules restriction (a name's collectors were already chosen in nameModules)
 					allowed = intersect(p.modules, e.cfg.Modules)
 				}
 				if len(allowed) == 0 {
@@ -668,7 +674,7 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.lateEnrichStage(ctx, rep)
 	e.attributionStage(rep)
 	e.locationStage(ctx, rep)
-	if e.cfg.Pivot {
+	if e.cfg.Pivot && !e.cfg.NoArchive {
 		e.archiveStage(ctx, rep)
 	}
 	e.emailPatternStage(rep)
@@ -678,8 +684,6 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	e.correlateStage(rep)
 	e.inferStage(rep)
 	rep.Entities = collectEntities(rep) // the accounts and links found since the first pass
-	rep.Insights = insights.Build(rep)
-	rep.Dossiers = dossier.Build(rep)
 	rep.ManualLeads = leads.Build(rep.Target)
 	e.tlsStage(ctx, rep)
 	checks := 0
@@ -692,8 +696,11 @@ func (e *Engine) Run(ctx context.Context, t models.Target) (*models.Report, erro
 	rep.Wrapped = wrappedSummary(rep)
 	rep.Interrupted = ctx.Err() != nil
 	rep.FinishedAt = time.Now().UTC()
-	rep.Phases = append(rep.Phases, models.Phase{Name: PhaseAnalysis, Start: analysisStart, End: rep.FinishedAt})
 	rep.Settings = e.settings()
+	// Insights and dossiers read ManualLeads, Coverage and FinishedAt, so they are built after them.
+	rep.Insights = insights.Build(rep)
+	rep.Dossiers = dossier.Build(rep)
+	rep.Phases = append(rep.Phases, models.Phase{Name: PhaseAnalysis, Start: analysisStart, End: rep.FinishedAt})
 
 	sort.SliceStable(rep.Findings, func(a, b int) bool {
 		fa, fb := rep.Findings[a], rep.Findings[b]
@@ -1271,6 +1278,9 @@ func collectEntities(rep *models.Report) []models.Entity {
 			k := ent.Type + ":" + strings.ToLower(ent.Value)
 			if i, dup := seen[k]; dup {
 				out[i].Strong = out[i].Strong || ent.Strong
+				if out[i].Basis == "" && ent.Strong {
+					out[i].Basis = ent.Basis
+				}
 				continue
 			}
 			seen[k] = len(out)

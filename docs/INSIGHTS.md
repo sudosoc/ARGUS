@@ -107,3 +107,9 @@ too. It cannot recognise every way of saying these things, so it lowers the risk
 ## Hypothesis board
 
 Insights → *Hypothesis board* is the analyst's own space. Add a claim you are testing (for example "these two accounts are one person"), set it open / supported / refuted, and attach what supports it and what speaks against it, each with an optional page or account address. ARGUS computes nothing from it: it keeps the reasoning next to the evidence. The board is saved with the case (`POST /api/scans/{id}/hypotheses`, validated and size-limited) and appears in the Markdown export. Similarity is never proof: write down what would settle the question.
+
+## Changes of the December 2026 audit
+
+- **Protected topics** are withheld from every insight: glued hashtags, Arabic plurals and dossier topics are caught, and a person's own name is not a protected word. Shared evidence is never rewritten by the scrub.
+- WHOIS dates are not account-creation dates, and records about other people are not credited to the best match.
+- A hosting or cloud data centre is never named as the most likely location.

@@ -43,11 +43,11 @@ var hdr = map[string]string{"User-Agent": "argus research (+https://github.com/s
 func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emit func(models.Finding)) error {
 	var jobs []func()
 	if len(strings.Fields(t.FullName)) >= 2 {
-		jobs = append(jobs, func() { edgar(ctx, d.HTTP, t.FullName, emit) })
+		jobs = append(jobs, func() { edgar(ctx, d.HTTP, t.FullName, t.FullName, emit) })
 		if strings.Contains(os.Getenv("ARGUS_CONTACT"), "@") { // without a contact address edgar only reports that it was skipped, once
 			for _, v := range identity.SearchVariants(t.FullName, 2) {
 				v := v
-				jobs = append(jobs, func() { edgar(ctx, d.HTTP, v, emit) })
+				jobs = append(jobs, func() { edgar(ctx, d.HTTP, v, t.FullName, emit) })
 			}
 		}
 	}
@@ -70,7 +70,9 @@ func (s *Scanner) Scan(ctx context.Context, t models.Target, d scanner.Deps, emi
 	return ctx.Err()
 }
 
-func edgar(ctx context.Context, c *httpx.Client, name string, emit func(models.Finding)) {
+// edgar searches for name (the typed name or another spelling of it); a result found only through another spelling is graded
+// against the typed name.
+func edgar(ctx context.Context, c *httpx.Client, name, typed string, emit func(models.Finding)) {
 	// The SEC refuses anonymous automated clients: its fair-access policy asks
 	// every client to identify itself with a contact address, which is the
 	// operator's to give.
@@ -83,6 +85,14 @@ func edgar(ctx context.Context, c *httpx.Client, name string, emit func(models.F
 	h := map[string]string{"User-Agent": "argus/1.0 " + contact, "Accept": "application/json"}
 	resp, err := c.Do(ctx, httpx.Request{URL: "https://efts.sec.gov/LATEST/search-index?q=" + url.QueryEscape(`"`+name+`"`), Timeout: 30 * time.Second, Headers: h})
 	if err != nil || resp.StatusCode != 200 {
+		if ctx.Err() == nil {
+			why := "could not be reached"
+			if err == nil {
+				why = fmt.Sprintf("HTTP %d: refused or rate limited", resp.StatusCode)
+			}
+			emit(models.Finding{Source: "SEC EDGAR filings", Category: "registry", Status: models.StatusError, Details: map[string]string{
+				"error": "the search for " + name + " " + why + "; not searched"}})
+		}
 		return
 	}
 	var r struct {
@@ -144,12 +154,28 @@ func edgar(ctx context.Context, c *httpx.Client, name string, emit func(models.F
 		pl = append(pl, p)
 	}
 	sort.Strings(pl)
-	emit(models.Finding{Source: "SEC EDGAR filings", Category: "registry", Status: models.StatusUncertain, Confidence: 0.55,
+	conf, via := 0.55, ""
+	if typed != "" && !strings.EqualFold(typed, name) {
+		strongTyped := false
+		for p := range people {
+			if identity.MatchNames(p, typed) == identity.NameStrong {
+				strongTyped = true
+			}
+		}
+		if !strongTyped {
+			conf, via = 0.3, "another spelling: "+name+" (similar to the typed name only; may be a different person)"
+		}
+	}
+	f := models.Finding{Source: "SEC EDGAR filings", Category: "registry", Status: models.StatusUncertain, Confidence: conf,
 		URL: "https://efts.sec.gov/LATEST/search-index?q=" + url.QueryEscape(`"`+name+`"`),
 		Details: map[string]string{"names as filed": strings.Join(pl, "; "), "filings naming this person": fmt.Sprint(r.Hits.Total.Value),
 			"companies in the same filings": strings.Join(cl, "; "), "form types": topForms(forms), "first filing": first, "latest filing": last,
 			"note": "insiders of US-listed companies file under their name; any person with this name matches, so check the company against your subject"},
-		Entities: ents})
+		Entities: ents}
+	if via != "" {
+		f.Details["found by"] = via
+	}
+	emit(f)
 }
 
 func cleanDisplay(s string) string {

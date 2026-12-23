@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ledongthuc/pdf"
-
 	"github.com/sudosoc/argus/internal/extract"
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/media"
@@ -74,40 +72,6 @@ func FetchText(ctx context.Context, c *httpx.Client, rawURL string) (string, err
 		return clip(extract.Text(string(resp.Body))), nil
 	}
 	return "", errors.New("unsupported document type")
-}
-
-// pdfText extracts text from the first pages. The PDF library can panic on
-// malformed files, which must never take a scan down.
-func pdfText(data []byte) (out string, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			out, err = "", fmt.Errorf("unreadable PDF: %v", r)
-		}
-	}()
-	r, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
-	if err != nil {
-		return "", err
-	}
-	var sb strings.Builder
-	for i := 1; i <= r.NumPage() && i <= maxPages; i++ {
-		p := r.Page(i)
-		if p.V.IsNull() {
-			continue
-		}
-		t, perr := p.GetPlainText(nil)
-		if perr != nil {
-			continue
-		}
-		sb.WriteString(t)
-		sb.WriteByte('\n')
-		if sb.Len() > maxText {
-			break
-		}
-	}
-	if strings.TrimSpace(sb.String()) == "" {
-		return "", errors.New("no extractable text (scanned image?)")
-	}
-	return clip(sb.String()), nil
 }
 
 func clip(s string) string {

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/sudosoc/argus/internal/httpx"
 	"github.com/sudosoc/argus/internal/identity"
@@ -151,9 +152,19 @@ func relevant(query string, r result) bool {
 	if identity.NameInText(r.Title+" "+r.Snippet, m[1]) { // another spelling of the same name (José / Jose, El-Sayed / Elsayed)
 		return true
 	}
-	hay := strings.ToLower(r.Title + " " + r.URL + " " + r.Snippet)
-	for _, tok := range strings.FieldsFunc(strings.ToLower(m[1]), func(c rune) bool { return c == ' ' }) {
-		if !strings.Contains(hay, tok) {
+	// whole words only ("ball" is not "football"); in the address the words may be joined (johnbell) or separated by - _ /
+	split := func(x string) []string {
+		return strings.FieldsFunc(strings.ToLower(x), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) })
+	}
+	words := map[string]bool{}
+	for _, w := range split(r.Title + " " + r.Snippet + " " + r.URL) {
+		words[w] = true
+	}
+	toks := split(m[1])
+	urlJoined := strings.Join(split(r.URL), "")
+	joined := strings.Join(toks, "")
+	for _, tok := range toks {
+		if !words[tok] && !strings.Contains(urlJoined, joined) {
 			return false
 		}
 	}

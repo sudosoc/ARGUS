@@ -53,9 +53,12 @@ func (s *Scanner) Scan(_ context.Context, t models.Target, _ scanner.Deps, emit 
 	}
 	num, err := phonenumbers.Parse(raw, region)
 	if err != nil {
-		emit(models.Finding{Source: "Phone number", Category: "phone", Status: models.StatusUncertain, Confidence: 0.3,
-			Details: map[string]string{"error": err.Error(),
-				"hint": "give the number in international format, e.g. +201001234567"}})
+		det := map[string]string{"error": err.Error(),
+			"hint": "give the number in international format, e.g. +201001234567"}
+		if how == "" && !strings.HasPrefix(raw, "+") {
+			det["country assumed"] = "none: the number has no country code and its country could not be told (it may fit several countries); add a + and the code (e.g. +20) or a place"
+		}
+		emit(models.Finding{Source: "Phone number", Category: "phone", Status: models.StatusUncertain, Confidence: 0.3, Details: det})
 		return nil
 	}
 
@@ -194,6 +197,28 @@ func RegionFor(t models.Target) (region, how string) {
 		}
 	}
 	return "", ""
+}
+
+// E164 is the target's number in international form ("+201012345678"), or "" when its country is not known or the number is not
+// valid there. Collectors that build links or search strings from the number use this instead of the text as typed, so that
+// "0020 10 1234 5678" and "01012345678" (with a place) give the same number the phone card shows.
+func E164(t models.Target) string {
+	raw := Normalize(t.Phone)
+	if raw == "" {
+		return ""
+	}
+	region, how := RegionFor(t)
+	if how == "" {
+		return ""
+	}
+	if how == "code" {
+		raw = "+" + raw
+	}
+	n, err := phonenumbers.Parse(raw, region)
+	if err != nil || !phonenumbers.IsValidNumber(n) {
+		return ""
+	}
+	return phonenumbers.Format(n, phonenumbers.E164)
 }
 
 // Region is RegionFor for callers that only have the number and a place.

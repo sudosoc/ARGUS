@@ -61,7 +61,7 @@
   /** Fill what the report knows about this picture when the caller has only an address (a picture inside a post, a profile avatar). */
   function enrich(p) {
     const known = (UI.photoList ? UI.photoList() : []).find((x) => x.url === p.url);
-    return known ? Object.assign({}, known, p, { sources: (p.sources && p.sources.length ? p.sources : known.sources) }) : p;
+    return known ? Object.assign({}, known, p, { sources: (p.sources && p.sources.length ? p.sources : known.sources), group: p.group || known.group, width: p.width || known.width, height: p.height || known.height, bytes: p.bytes || known.bytes }) : p;
   }
 
   UI.showPhoto = function showPhoto(p0, siblings) {

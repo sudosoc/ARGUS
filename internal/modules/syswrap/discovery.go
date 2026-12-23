@@ -82,7 +82,7 @@ func robotsGuard(ctx context.Context, c *httpx.Client, in Inputs) string {
 
 // robotsClosesAll reports whether the "User-agent: *" group disallows "/".
 func robotsClosesAll(txt string) bool {
-	star := false
+	star, inRules := false, false // consecutive User-agent lines form one group; a rule line closes the list of agents
 	for _, l := range strings.Split(txt, "\n") {
 		if i := strings.Index(l, "#"); i >= 0 {
 			l = l[:i]
@@ -94,11 +94,17 @@ func robotsClosesAll(txt string) bool {
 		k, v = strings.ToLower(strings.TrimSpace(k)), strings.TrimSpace(v)
 		switch k {
 		case "user-agent":
-			star = v == "*"
+			if inRules {
+				star, inRules = false, false
+			}
+			star = star || v == "*"
 		case "disallow":
+			inRules = true
 			if star && v == "/" {
 				return true
 			}
+		case "allow", "crawl-delay":
+			inRules = true
 		}
 	}
 	return false

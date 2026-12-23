@@ -9,10 +9,10 @@ In the web form, **Question** decides which collectors are proposed. On the comm
 
 | Question (`-goal`) | Collectors proposed |
 |---|---|
-| **Identify who this is** (`identify`) | social, profiles, people, images, activity, devtrace, keys, bskygraph, footprint, phone |
-| **Check a claimed identity** (`verify`) | people, profiles, social, records, sanctions, mentions, bizreg, company, devtrace, keys |
-| **See what is exposed** (`exposure`) | social, profiles, footprint, phone, breach, images, keys, devtrace, codesearch, mentions, ahmia, activity |
-| **Investigate a domain, IP or company** (`infrastructure`) | domain, ip, asn, sitefiles, docmeta, lookalike, webhistory, company, bizreg, records, syswrap, dorks |
+| **Identify who this is** (`identify`) | social, profiles, profilecard, idproofs, people, images, activity, devtrace, keys, bskygraph, footprint, phone |
+| **Check a claimed identity** (`verify`) | people, profiles, profilecard, idproofs, social, records, sanctions, mentions, bizreg, company, devtrace, keys |
+| **See what is exposed** (`exposure`) | social, profiles, profilecard, idproofs, footprint, phone, breach, images, keys, devtrace, codesearch, mentions, ahmia, activity, keyed |
+| **Investigate a domain, IP or company** (`infrastructure`) | domain, ip, asn, sitefiles, docmeta, lookalike, webhistory, company, bizreg, records, syswrap, dorks, keyed |
 | **Everything available** (`everything`) | every collector that applies to what you entered |
 
 `uploads`, `iddecode`, `crypto`, `ens` and `context` stay in every question: they only ever work on something you supplied explicitly

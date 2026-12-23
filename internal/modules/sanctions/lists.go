@@ -228,6 +228,25 @@ func (ix *index) matchPerson(name string) []Entry {
 	return out
 }
 
+// nearPerson lists individuals whose name agrees only partly (spelling skeleton, one shared word): never a hit, only a hint
+// that a clean result is not proof.
+func (ix *index) nearPerson(name string) []Entry {
+	if len(identity.Words(name)) < 2 {
+		return nil
+	}
+	var out []Entry
+	for _, i := range ix.candidates(append(identity.Words(name), identity.NameKeys(name)...)) {
+		e := ix.entries[i]
+		if e.Kind == "individual" && len(identity.Words(e.Name)) >= 2 && identity.MatchNames(name, e.Name) == identity.NamePartial {
+			out = append(out, e)
+			if len(out) >= 20 {
+				break
+			}
+		}
+	}
+	return out
+}
+
 // matchOrg finds listed entities with the same significant words as name.
 func (ix *index) matchOrg(name string) []Entry {
 	want := orgWords(name)

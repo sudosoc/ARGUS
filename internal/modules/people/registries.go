@@ -36,7 +36,12 @@ func arxiv(ctx context.Context, c *httpx.Client, t models.Target, emit func(mode
 	}
 	q := `au:"` + strings.ReplaceAll(t.FullName, " ", "+") + `"`
 	resp, err := c.Do(ctx, httpx.Request{URL: "https://export.arxiv.org/api/query?max_results=25&search_query=" + strings.ReplaceAll(url.QueryEscape(q), "%2B", "+"), Timeout: 30 * time.Second})
-	if err != nil || resp.StatusCode != 200 {
+	if err != nil {
+		noteGap(ctx, 0, err)
+		return
+	}
+	if resp.StatusCode != 200 {
+		noteGap(ctx, resp.StatusCode, nil)
 		return
 	}
 	var feed struct {
@@ -88,7 +93,7 @@ func arxiv(ctx context.Context, c *httpx.Client, t models.Target, emit func(mode
 	for _, k := range topKeys(cats, 5) {
 		interests = append(interests, "arXiv "+k)
 	}
-	rec := models.Record{Platform: "arXiv", URL: "https://arxiv.org/a/" + strings.ReplaceAll(strings.ToLower(t.FullName), " ", "_"), Name: name, Employers: affs, Interests: interests,
+	rec := models.Record{Platform: "arXiv", URL: "https://arxiv.org/search/?searchtype=author&query=" + url.QueryEscape(t.FullName), Name: name, Employers: affs, Interests: interests,
 		Bio: fmt.Sprintf("%d preprint(s) under this name, e.g. %s", papers, strings.Join(titles, "; "))}
 	emit(finding("arXiv authors", "person", 0.45, rec, t))
 }

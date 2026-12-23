@@ -31,3 +31,19 @@ func NamePivotFor(chosen []string) []string {
 
 // NamePivotNote says in one sentence what the name pivot does, for the plan step.
 const NamePivotNote = "If a profile that ties to what you entered states a person's name (written by the owner, or the same on two platforms), these collectors may also search that name, with the place, employer and handles already known to tell people of that name apart. Common or single-source names are only offered, never followed, and nothing found by name is merged into the person by the name alone."
+
+// NamePivotChoice is one collector offered in the plan step under "If a name is found".
+type NamePivotChoice struct {
+	Name     string `json:"name"`
+	Selected bool   `json:"selected"` // ticked by default: the question includes it (a sanctions check is never ticked for the operator)
+}
+
+// NamePivotChoices lists the collectors that may search a name found during the run, for the plan step's tick boxes. The operator's ticks
+// travel back as the run's NameModules; nothing outside this list can run on a found name, and nothing runs unless a name is found.
+func NamePivotChoices(g Goal) []NamePivotChoice {
+	var out []NamePivotChoice
+	for _, m := range NamePivotModules {
+		out = append(out, NamePivotChoice{Name: m, Selected: g.Includes(m) && !namePivotNeedsChoice[m]})
+	}
+	return out
+}

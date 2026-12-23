@@ -5,6 +5,7 @@ package domain
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +29,27 @@ var takeoverServices = []struct{ suffix, service string }{
 	{".myshopify.com", "Shopify"}, {".statuspage.io", "Statuspage"}, {".unbouncepages.com", "Unbounce"},
 	{".fly.dev", "Fly.io"}, {".firebaseapp.com", "Firebase"}, {".web.app", "Firebase Hosting"},
 	{".tumblr.com", "Tumblr"}, {".webflow.io", "Webflow"}, {".uservoice.com", "UserVoice"},
+}
+
+// s3Name matches regional S3 endpoints (bkt.s3.us-west-2.amazonaws.com) and website endpoints written with a dash
+// (bkt.s3-website-us-east-1.amazonaws.com) or a dot (bkt.s3-website.eu-central-1.amazonaws.com).
+var s3Name = regexp.MustCompile(`\.s3[.-](website[.-])?([a-z0-9-]+\.)?amazonaws\.com(\.cn)?$`)
+
+// takeoverService names the platform a CNAME target belongs to, "" when it is none of the known ones.
+func takeoverService(cn string) string {
+	cn = strings.TrimSuffix(strings.ToLower(cn), ".")
+	if m := s3Name.FindStringSubmatch(cn); m != nil {
+		if m[1] != "" {
+			return "AWS S3 website"
+		}
+		return "AWS S3"
+	}
+	for _, s := range takeoverServices {
+		if strings.HasSuffix(cn, s.suffix) || strings.Contains(cn, s.suffix+".") {
+			return s.service
+		}
+	}
+	return ""
 }
 
 // takeoverCandidates inspects the CNAME of each non-resolving name.
@@ -54,13 +76,10 @@ func takeoverCandidates(ctx context.Context, domain string, dead []string, emit 
 			if err != nil || cn == "" || cn == n {
 				return
 			}
-			for _, s := range takeoverServices {
-				if strings.HasSuffix(cn, s.suffix) || strings.Contains(cn, s.suffix+".") {
-					mu.Lock()
-					hits = append(hits, hit{n, cn, s.service})
-					mu.Unlock()
-					return
-				}
+			if svc := takeoverService(cn); svc != "" {
+				mu.Lock()
+				hits = append(hits, hit{n, cn, svc})
+				mu.Unlock()
 			}
 		}()
 	}

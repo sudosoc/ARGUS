@@ -310,7 +310,7 @@ window.UI = window.UI || {};
   // Escape closes the innermost transient thing first.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    if (openPop) { const a = openPop.anchor; UI.closePopover(); a.focus(); return; }
+    if (openPop) { const a = openPop.anchor; UI.closePopover(); a.focus(); e.preventDefault(); return; } // preventDefault: the drawer must not close with it
     closeInfo();
   });
 })();

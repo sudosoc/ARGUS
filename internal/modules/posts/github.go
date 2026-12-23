@@ -59,7 +59,7 @@ func github(ctx context.Context, c *httpx.Client, handle string) ([]models.Post,
 	sp := &spacer{}
 	sp.wait(ctx)
 	var events []ghEvent
-	code, ok := util.GetJSONStatus(ctx, c, githubAPI+"/users/"+url.PathEscape(name)+"/events/public?per_page=100", &events)
+	code, ok := util.GetJSONStatus(ctx, c, githubAPI+"/users/"+url.PathEscape(name)+"/events/public?per_page=100", &events, noRetry)
 	switch {
 	case code == 404:
 		return nil, "", "no GitHub account with this name"
@@ -89,7 +89,7 @@ func github(ctx context.Context, c *httpx.Client, handle string) ([]models.Post,
 		Created     time.Time `json:"created_at"`
 		Pushed      time.Time `json:"pushed_at"`
 	}
-	rcode, rok := util.GetJSONStatus(ctx, c, githubAPI+"/users/"+url.PathEscape(name)+"/repos?sort=pushed&per_page=40", &repos)
+	rcode, rok := util.GetJSONStatus(ctx, c, githubAPI+"/users/"+url.PathEscape(name)+"/repos?sort=pushed&per_page=40", &repos, noRetry)
 	if !rok && note == "" && rcode != 404 {
 		note = failNote("GitHub's repository list", rcode, false)
 	}

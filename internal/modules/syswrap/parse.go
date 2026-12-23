@@ -144,7 +144,7 @@ func parseSherlock(in Inputs, _ []string, out string) []models.Finding {
 func parseSubfinder(in Inputs, _ []string, out string) []models.Finding {
 	var hosts []string
 	for _, l := range strings.Split(out, "\n") {
-		if l = strings.ToLower(strings.TrimSpace(l)); l != "" && strings.HasSuffix(l, in.Domain) && len(hosts) < maxItems {
+		if l = strings.ToLower(strings.TrimSpace(l)); l != "" && (l == in.Domain || strings.HasSuffix(l, "."+in.Domain)) && len(hosts) < maxItems {
 			hosts = append(hosts, l)
 		}
 	}

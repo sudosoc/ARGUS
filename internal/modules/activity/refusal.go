@@ -28,7 +28,7 @@ func noteRefusal(ctx context.Context, code int) {
 	if n == nil || ctx.Err() != nil {
 		return
 	}
-	if code == 0 || code == 403 || code == 429 || code >= 500 {
+	if code == -1 || code == 0 || code == 403 || code == 429 || code >= 500 {
 		n.mu.Lock()
 		if !n.set {
 			n.set, n.code = true, code
@@ -40,6 +40,9 @@ func noteRefusal(ctx context.Context, code int) {
 func getJSON(ctx context.Context, c *httpx.Client, u string, out any, opts ...util.GetOption) bool {
 	code, ok := util.GetJSONStatus(ctx, c, u, out, opts...)
 	if !ok {
+		if code == 200 {
+			code = -1 // answered 200 but the body was not what was expected
+		}
 		noteRefusal(ctx, code)
 	}
 	return ok
@@ -55,6 +58,8 @@ func (n *refusalNote) gap(source, handle string) (models.Finding, bool) {
 	switch {
 	case n.code == 403 || n.code == 429:
 		what = fmt.Sprintf("HTTP %d: refused or rate limited", n.code)
+	case n.code == -1:
+		what = "answered with something unreadable"
 	case n.code >= 500:
 		what = fmt.Sprintf("HTTP %d: the service failed", n.code)
 	}

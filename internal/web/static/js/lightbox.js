@@ -19,7 +19,7 @@
   /** What the report says about this picture: the gallery record, plus the findings that reported it. */
   function about(p0) {
     const known = (UI.photoList ? UI.photoList() : []).find((x) => x.url === p0.url);
-    const p = known ? Object.assign({}, known, p0, { sources: (p0.sources && p0.sources.length ? p0.sources : known.sources) }) : p0;
+    const p = known ? Object.assign({}, known, p0, { sources: (p0.sources && p0.sources.length ? p0.sources : known.sources), group: p0.group || known.group, width: p0.width || known.width, height: p0.height || known.height, bytes: p0.bytes || known.bytes }) : p0;
     const ent = UI.S && UI.S.entities && UI.S.entities.get("image:" + String(p.url || "").toLowerCase());
     return { p, findings: (ent && ent.findings) || [] };
   }
@@ -183,7 +183,7 @@
     infoBtn.setAttribute("aria-pressed", String(showInfo));
 
     // ---------------------------------------------------------- zoom & pan
-    let s = 1, tx = 0, ty = 0, token = 0;
+    let s = 1, tx = 0, ty = 0, token = 0, infoTimer = 0;
     const clamp = () => {
       const W = stage.clientWidth, H = stage.clientHeight, w = img.offsetWidth * s, h = img.offsetHeight * s;
       const mx = Math.max(0, (w - W) / 2), my = Math.max(0, (h - H) / 2);
@@ -194,6 +194,8 @@
       img.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
       zPct.textContent = Math.round(s * 100) + "%";
       zOut.disabled = s <= 1; zIn.disabled = s >= MAX;
+      // a disabled button that had focus drops it to <body>: keep the keys working inside the viewer
+      if (document.activeElement && document.activeElement.disabled) root.focus();
       stage.classList.toggle("zoomed", s > 1);
     };
     /** Zoom to scale s2 keeping the point under (cx, cy) (screen coordinates) where it is. */
@@ -268,7 +270,9 @@
       let natural = null;
       const render = () => { const cur = withInfo(p); info.replaceChildren(title, caption(cur, findings, natural, reading && !fileInfo.has(p.url))); };
       info.replaceChildren(title, caption(pp, findings, null, reading));
-      if (reading) readInfo(p.url).then(() => { if (mine === token) render(); });
+      // stepping quickly through many pictures must not send one server read per picture passed
+      clearTimeout(infoTimer);
+      if (reading) infoTimer = setTimeout(() => { if (mine === token) readInfo(p.url).then(() => { if (mine === token) render(); }); }, 300);
       fit();
       img.hidden = true;
       img.removeAttribute("src");

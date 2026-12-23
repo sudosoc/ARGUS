@@ -193,10 +193,12 @@ func (u *updater) checkSudoPassword(ctx context.Context, sudo string, pw []byte)
 		return fmt.Errorf("%w: %v", errHelper, err)
 	}
 	defer os.RemoveAll(dir)
-	ctx, cancel := context.WithTimeout(ctx, sudoCheckLimit)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sudoCheckLimit) // a client that leaves must not hide a wrong password
 	defer cancel()
 	forget := func() {
-		c := exec.CommandContext(ctx, sudo, "-k")
+		fctx, fcancel := context.WithTimeout(context.Background(), 5*time.Second) // runs after a timeout too
+		defer fcancel()
+		c := exec.CommandContext(fctx, sudo, "-k")
 		c.Env, c.Stdin, c.Stdout, c.Stderr = updateEnv(), nil, io.Discard, io.Discard
 		detach(c)
 		_ = c.Run()
@@ -207,7 +209,7 @@ func (u *updater) checkSudoPassword(ctx context.Context, sudo string, pw []byte)
 	env, buf := secretEnv(pw)
 	defer clear(buf)
 	cmd := exec.CommandContext(ctx, sudo, "-A", "-v")
-	cmd.Env = append(updateEnv(), "SUDO_ASKPASS="+helper, env)
+	cmd.Env = append(updateEnv(), "LC_ALL=C", "LANGUAGE=", "SUDO_ASKPASS="+helper, env)
 	var out limitedBuffer
 	out.max = 4096
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, &out, &out

@@ -24,6 +24,25 @@ var dateKeys = map[string]string{
 	"first mention": "first press mention", "latest mention": "latest press mention", "expires": "expires", "updated": "profile updated", "created at": "created",
 }
 
+// moduleLabel names a "created" date after what it belongs to: a WHOIS or certificate date is the domain's, a PDF's
+// is the document's, a key's is the key's; none of them is an account of the person.
+func moduleLabel(module, label string) string {
+	if label != "account created" {
+		return label
+	}
+	switch module {
+	case "domain":
+		return "domain created"
+	case "syswrap", "company", "bizreg", "keyed", "records":
+		return "record created"
+	case "docmeta":
+		return "document created"
+	case "keys":
+		return "key created"
+	}
+	return label
+}
+
 // timelineStage orders every dated fact (account creations, first and last
 // activity, archive snapshots, domain registration, photo capture times) into
 // one chronology, so changes and gaps are visible.
@@ -53,6 +72,7 @@ func (e *Engine) timelineStage(rep *models.Report) {
 				continue
 			}
 			date := d[:10]
+			label = moduleLabel(f.Module, label)
 			key := date + f.Source + label
 			if seen[key] {
 				continue

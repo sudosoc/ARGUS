@@ -104,18 +104,20 @@ func (e *Engine) photoStage(ctx context.Context, rep *models.Report) {
 		sem <- struct{}{}
 		go func() {
 			defer func() { <-sem; wg.Done() }()
+			if ctx.Err() != nil {
+				return // stopped before this one began: not a broken picture
+			}
 			img, err := media.Fetch(ctx, e.http, u)
 			if err != nil {
-				errs[i] = err.Error()
+				if ctx.Err() == nil { // a download cut off by Stop is not a broken picture
+					errs[i] = err.Error()
+				}
 				return
 			}
 			imgs[i] = img
 		}()
 	}
-	wg.Wait()
-	if ctx.Err() != nil {
-		return
-	}
+	wg.Wait() // after Stop, the pictures already downloaded are still analysed: Stop promises to keep what was found
 
 	// A picture is judged by what was downloaded, not by the address it came from: a resolver's address says nothing about the artwork it
 	// returned. Site artwork and defaults shown for many accounts are kept in the list (with the reason) but never compared or grouped.

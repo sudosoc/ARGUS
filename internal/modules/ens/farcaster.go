@@ -69,6 +69,17 @@ type fcAccount struct {
 
 // farcaster finds the Farcaster account tied to an address and/or an .eth name and reads it. addr may be "" (a name the
 // registry does not resolve); tied says the name is the address's own (typed, or a forward-checked primary name).
+// hubFailure words a failed hub request; only 404/400 (unknown name or address) mean "no such account".
+func hubFailure(code int) string {
+	switch {
+	case code == 0:
+		return "the Farcaster node could not be reached"
+	case code == 200:
+		return "the Farcaster node's answer was unreadable"
+	}
+	return fmt.Sprintf("the Farcaster node answered HTTP %d", code)
+}
+
 func farcaster(ctx context.Context, c *httpx.Client, addr, name string, tied bool, emit func(models.Finding)) {
 	found := map[uint64]*fcAccount{}
 	var order []uint64
@@ -94,8 +105,8 @@ func farcaster(ctx context.Context, c *httpx.Client, addr, name string, tied boo
 		case ok && p.FID > 0:
 			a := add(p.FID, "it uses "+name+" as its username (a username proof on the Farcaster network)")
 			a.proofOwner = addrOf(p.Owner)
-		case code == 429 || code == 403:
-			refused = fmt.Sprintf("the Farcaster node refused the request (HTTP %d)", code)
+		case !ok && code != 404 && code != 400:
+			refused = hubFailure(code)
 		}
 	}
 	if addr != "" && refused == "" {
@@ -110,8 +121,8 @@ func farcaster(ctx context.Context, c *httpx.Client, addr, name string, tied boo
 		switch {
 		case ok && ev.FID > 0 && strings.EqualFold(addrOf(ev.Body.To), addr):
 			add(ev.FID, "the wallet is its custody address (the address that holds the account)").custody = true
-		case code == 429 || code == 403:
-			refused = fmt.Sprintf("the Farcaster node refused the request (HTTP %d)", code)
+		case !ok && code != 404 && code != 400:
+			refused = hubFailure(code)
 		}
 	}
 	what := strings.TrimSpace(strings.Join(nonEmpty(name, short(addr)), " / "))

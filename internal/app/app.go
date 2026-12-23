@@ -89,7 +89,9 @@ type Options struct {
 	OnlySites  []string // check just these site names (re-run of the failed checks)
 
 	// dorks / footprint
-	NoWayback bool // skip the Internet Archive query in the domain module
+	// NameModules are the collectors the operator ticked to search a name the run finds (plan.NamePivotModules only).
+	NameModules []string
+	NoWayback   bool // skip the Internet Archive query in the domain module
 	// NoFollowPosts stops copying the public posts of the accounts found for the best-matching person (on by default).
 	NoFollowPosts bool
 	DorkEngines   []string
@@ -133,6 +135,7 @@ func Build(o Options) (*Built, error) {
 	eng := engine.New(engine.Config{
 		Workers: o.Workers, Modules: o.Modules, DeriveFromName: o.Derive, KeepAll: o.KeepAll,
 		Pivot: !o.NoPivot, EarlyPivots: !o.NoPivot && !o.NoEarlyPivot, EarlyEnrich: !o.NoEarlyEnrich, MaxPivots: o.MaxPivots, PivotDepth: o.PivotDepth, HistoryPath: o.HistoryPath,
+		NoArchive: o.NoWayback, Proxied: len(o.Proxies) > 0, NameModules: o.NameModules,
 		Adaptive: o.Discover, MaxDepth: o.MaxDepth, TimeBudget: o.DiscoverBudget, ApproveLeads: o.Discover,
 	}, httpClient)
 
@@ -173,14 +176,14 @@ func Build(o Options) (*Built, error) {
 	// Tools named with -tools are split between the default module and the opt-in one (socialscan, yt-dlp, gallery-dl).
 	defTools, optTools := syswrap.Split(o.Tools)
 	if len(o.Tools) == 0 || len(defTools) > 0 {
-		sysMod, err := syswrap.New(syswrap.Config{Tools: defTools, ToolsFile: o.ToolsFile, TimeoutCap: o.ToolTimeout, Keys: o.Keys})
+		sysMod, err := syswrap.New(syswrap.Config{Tools: defTools, ToolsFile: o.ToolsFile, TimeoutCap: o.ToolTimeout, Keys: o.Keys, Proxy: firstProxy(o.Proxies)})
 		if err != nil {
 			return nil, fmt.Errorf("syswrap module: %w", err)
 		}
 		eng.Register(sysMod)
 	}
 	if len(o.Tools) == 0 || len(optTools) > 0 {
-		optMod, err := syswrap.New(syswrap.Config{Tools: optTools, Optional: true, TimeoutCap: o.ToolTimeout, Keys: o.Keys})
+		optMod, err := syswrap.New(syswrap.Config{Tools: optTools, Optional: true, TimeoutCap: o.ToolTimeout, Keys: o.Keys, Proxy: firstProxy(o.Proxies)})
 		if err != nil {
 			return nil, fmt.Errorf("syswrap opt-in module: %w", err)
 		}
@@ -333,4 +336,12 @@ func retryBudget() time.Duration {
 		return time.Duration(n) * time.Second
 	}
 	return social.DefaultRetryBudget
+}
+
+// firstProxy is the address handed to wrapped tools: the first -proxy value, or "".
+func firstProxy(p []string) string {
+	if len(p) == 0 {
+		return ""
+	}
+	return p[0]
 }

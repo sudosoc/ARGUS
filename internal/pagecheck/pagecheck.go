@@ -51,6 +51,29 @@ func clean(s string) string {
 }
 
 // stripSite removes the site's own name from either end of a title ("Jane Roe | Medium").
+// hasSiteWord reports whether s holds site as a whole word ("Kick" is not in "Kicki Berg").
+func hasSiteWord(s, site string) bool {
+	s, site = strings.ToLower(s), strings.ToLower(site)
+	for from := 0; ; {
+		i := strings.Index(s[from:], site)
+		if i < 0 {
+			return false
+		}
+		i += from
+		end := i + len(site)
+		before := i == 0 || !isWordRune(rune(s[i-1]))
+		after := end >= len(s) || !isWordRune(rune(s[end]))
+		if before && after {
+			return true
+		}
+		from = i + 1
+	}
+}
+
+func isWordRune(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r >= 0x80
+}
+
 func stripSite(t, site string) string {
 	t = clean(t)
 	site = strings.ToLower(strings.TrimSpace(site))
@@ -61,9 +84,9 @@ func stripSite(t, site string) string {
 		if i := strings.Index(t, sep); i > 0 {
 			head, tail := t[:i], t[i+len(sep):]
 			switch {
-			case strings.Contains(strings.ToLower(tail), site):
+			case hasSiteWord(tail, site):
 				return strings.TrimSpace(head)
-			case strings.Contains(strings.ToLower(head), site):
+			case hasSiteWord(head, site):
 				return strings.TrimSpace(tail)
 			}
 		}
@@ -100,6 +123,9 @@ func Title(title, desc, site string) Reason {
 	if st := stripSite(t, site); st != "" && site != "" && strings.EqualFold(st, strings.TrimSpace(site)) {
 		return SiteOnly
 	}
+	if d != "" && NameFor(t, site) != "" {
+		d = "" // the title names somebody: the description is that person's own bio ("coming soon", "grow your business")
+	}
 	if landing.MatchString(t) || landing.MatchString(d) {
 		return Landing
 	}
@@ -115,8 +141,12 @@ func Title(title, desc, site string) Reason {
 // Page judges a whole document: title, Open Graph title, description and the page's visible headline.
 func Page(doc, site string) Reason {
 	m := extract.ParseMeta(doc)
+	desc := m.Description
+	if NameFor(m.Title, site) != "" || NameFor(m.OGTitle, site) != "" {
+		desc = "" // a title that names somebody makes the description that person's own bio
+	}
 	for _, t := range []string{m.Title, m.OGTitle} {
-		if r := Title(t, m.Description, site); r != OK {
+		if r := Title(t, desc, site); r != OK {
 			return r
 		}
 	}
@@ -146,13 +176,39 @@ func PersonName(name, site string) bool { return NameFor(name, site) != "" }
 
 var (
 	// templates sites wrap a name in: "Jane Roe on DeviantArt", "Jane at Taplink", "Jane's profile", "Profile of Jane", "Jane (@jane) • Site"
-	onSite      = regexp.MustCompile(`(?i)^(.+?)\s+(on|at|@|via|from|\|)\s+(.+)$`)
-	possessive  = regexp.MustCompile(`(?i)^(.+?)['’]s\s+(profile|page|account|channel|space|bio|link ?page|linktree|campsite\.bio|[a-z0-9.]+)$`)
-	profileOf   = regexp.MustCompile(`(?i)^(profile|page|account) (of|for)\s+(.+)$`)
-	atHandle    = regexp.MustCompile(`\s*[(\[]@[^)\]]*[)\]]`)
-	truncated   = regexp.MustCompile(`(\.\.\.|…)\s*$`)
-	genericName = regexp.MustCompile(`(?i)^(about( us)?|support|the best|best|top \d*|how to|why|what|make an?|create|alternatives?|blog|pricing|features|help( center)?|contact( us)?|terms|privacy|careers|jobs|download|welcome|explore|discover|news|press|team|company|products?|solutions?|resources?|community|forum|documentation|docs|api|status|store|shop|app|official|home|search|results?|error|page|profile|user|member|account|dashboard|settings)\b`)
+	onSite        = regexp.MustCompile(`(?i)^(.+?)\s+(on|at|@|via|from|\|)\s+(.+)$`)
+	possessive    = regexp.MustCompile(`(?i)^(.+?)['’]s\s+(profile|page|account|channel|space|bio|link ?page|linktree|campsite\.bio|[a-z0-9.]+)$`)
+	profileOf     = regexp.MustCompile(`(?i)^(profile|page|account) (of|for)\s+(.+)$`)
+	profileSuffix = regexp.MustCompile(`(?i)\s+[-–|]\s+profile$`)
+	atHandle      = regexp.MustCompile(`\s*[(\[]@[^)\]]*[)\]]`)
+	truncated     = regexp.MustCompile(`(\.\.\.|…)\s*$`)
+	genericName   = regexp.MustCompile(`(?i)^(about( us)?|support|the best|best|top \d*|how to|why|what|make an?|create|alternatives?|blog|pricing|features|help( center)?|contact( us)?|terms|privacy|careers|jobs|download|welcome|explore|discover|news|press|team|company|products?|solutions?|resources?|community|forum|documentation|docs|api|status|store|shop|app|official|home|search|results?|error|page|profile|user|member|account|dashboard|settings)\b`)
 )
+
+// ambiguousGeneric are template words that are also real given or family names ("Page Turner", "Best Amoah", "Jobs", "Welcome").
+var ambiguousGeneric = map[string]bool{"page": true, "best": true, "jobs": true, "welcome": true, "profile": true, "user": true, "member": true,
+	"home": true, "news": true, "press": true, "team": true, "store": true, "shop": true, "official": true, "search": true, "status": true,
+	"explore": true, "discover": true, "create": true, "help": true, "community": true, "company": true, "app": true, "api": true, "error": true, "docs": true}
+
+// genericTitle reports whether n is a page template ("About - Linktree", "Sign Up", "Help Center") and not a person. A template word
+// that is also a name ("Page Turner") only counts when the rest is generic too or follows a separator.
+func genericTitle(n string) bool {
+	loc := genericName.FindStringIndex(n)
+	if loc == nil {
+		return false
+	}
+	word := strings.ToLower(strings.TrimSpace(n[:loc[1]]))
+	rest := strings.TrimSpace(n[loc[1]:])
+	if rest == "" || strings.ContainsRune("-–—|:·•,", []rune(rest)[0]) || !ambiguousGeneric[word] {
+		return true
+	}
+	for _, w := range strings.Fields(rest) {
+		if !genericName.MatchString(w) {
+			return false
+		}
+	}
+	return true
+}
 
 // NameFor turns a page title or profile heading into a person's name, or returns "": no name is better than a title.
 // It strips the site's own template ("X on DeviantArt", "X at Taplink", "X's profile", "X - Linktree"), and rejects
@@ -162,7 +218,7 @@ func NameFor(name, site string, handles ...string) string {
 	n := clean(name)
 	if m := payTitle.FindStringSubmatch(n); m != nil {
 		n = strings.TrimSpace(m[1]) // "Pay Jane Roe using PayPal.Me": the owner chose the name the payer sees
-		if n == "" || genericName.MatchString(n) {
+		if n == "" || genericTitle(n) {
 			return ""
 		}
 		return nameTail(n, handles)
@@ -174,6 +230,12 @@ func NameFor(name, site string, handles ...string) string {
 		return ""
 	}
 	n = strings.TrimSpace(atHandle.ReplaceAllString(stripSite(n, site), ""))
+	for _, h := range handles {
+		if h = strings.TrimPrefix(h, "@"); h != "" { // "Layla Hassan (lhassan) - Profile"
+			n = strings.TrimSpace(regexp.MustCompile(`(?i)\s*\(`+regexp.QuoteMeta(h)+`\)`).ReplaceAllString(n, ""))
+		}
+	}
+	n = strings.TrimSpace(profileSuffix.ReplaceAllString(n, ""))
 	if m := profileOf.FindStringSubmatch(n); m != nil {
 		n = strings.TrimSpace(m[3])
 	}
@@ -184,11 +246,11 @@ func NameFor(name, site string, handles ...string) string {
 		n = strings.TrimSpace(m[1])
 	}
 	n = strings.Trim(n, " |-–—·•:")
-	if n == "" || strings.HasPrefix(n, "@") || genericName.MatchString(n) || truncated.MatchString(n) {
+	if n == "" || strings.HasPrefix(n, "@") || genericTitle(n) || truncated.MatchString(n) {
 		return ""
 	}
 	low := strings.ToLower(n)
-	if site = strings.ToLower(strings.TrimSpace(site)); len(site) >= 4 && strings.Contains(low, site) {
+	if site = strings.ToLower(strings.TrimSpace(site)); len(site) >= 4 && hasSiteWord(low, site) {
 		return "" // still names the site: a title, not a person
 	}
 	if platformWord.MatchString(n) && platformOnly(n) {
@@ -236,13 +298,13 @@ func StructuredName(name, site string, handles ...string) string {
 	if t := NameFor(n, site, handles...); t != "" {
 		return t
 	}
-	if Title(n, "", site) != OK || genericName.MatchString(n) {
+	if Title(n, "", site) != OK || genericTitle(n) {
 		return ""
 	}
 	if platformWord.MatchString(n) && platformOnly(n) {
 		return ""
 	}
-	if s := strings.ToLower(strings.TrimSpace(site)); len(s) >= 4 && strings.Contains(strings.ToLower(n), s) {
+	if s := strings.ToLower(strings.TrimSpace(site)); len(s) >= 4 && hasSiteWord(n, s) {
 		return ""
 	}
 	for _, h := range handles {

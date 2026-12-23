@@ -32,6 +32,16 @@ func Text(doc string) string {
 	return spaceRe.ReplaceAllString(html.UnescapeString(s), " ")
 }
 
+// textLines is Text that keeps line breaks (plain text lines, and the end of block elements).
+func textLines(doc string) string {
+	s := scriptRe.ReplaceAllString(doc, " ")
+	s = styleRe.ReplaceAllString(s, " ")
+	s = commentRe.ReplaceAllString(s, " ")
+	s = blockEnd.ReplaceAllString(s, "\n")
+	s = tagRe.ReplaceAllString(s, " ")
+	return hSpaceRe.ReplaceAllString(html.UnescapeString(s), " ")
+}
+
 // ---- e-mail / phone ----------------------------------------------------
 
 var emailRe = regexp.MustCompile(`(?i)[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,24}`)
@@ -75,7 +85,10 @@ func deobfuscate(s string) string {
 
 var (
 	telHrefRe = regexp.MustCompile(`(?i)href=["']tel:([^"']{6,30})["']`)
-	intlPhone = regexp.MustCompile(`\+\d{1,3}[\s.\-()]*\d[\d\s.\-()]{6,16}\d`)
+	// separators never include a line break: a number does not run on into the next line (a year, a heading)
+	intlPhone = regexp.MustCompile(`\+\d{1,3}[ \t.\-()]*\d[\d \t.\-()]{6,16}\d`)
+	blockEnd  = regexp.MustCompile(`(?i)<br\s*/?>|</(?:p|div|li|tr|h[1-6]|ul|ol|table|section|article|td)\s*>`)
+	hSpaceRe  = regexp.MustCompile(`[ \t\r\f\v]+`)
 )
 
 // Phones returns international-format numbers (starting with '+') found in
@@ -101,7 +114,7 @@ func Phones(doc string) []string {
 	for _, m := range telHrefRe.FindAllStringSubmatch(doc, -1) {
 		add(strings.TrimSpace(html.UnescapeString(m[1])))
 	}
-	for _, m := range intlPhone.FindAllString(Text(doc), -1) {
+	for _, m := range intlPhone.FindAllString(textLines(doc), -1) {
 		add(m)
 	}
 	return out

@@ -84,6 +84,10 @@ write_unit() { # write_unit PATH  (content on stdin)
 
 enable_auto() {
   local cal="$AUTO_FREQ"
+  # A root timer must not run a script that a regular account can rewrite.
+  if [[ "$MODE" == system && "$(stat -c %u "$SRC_DIR" 2>/dev/null || echo 0)" != 0 ]]; then
+    warn "$SRC_DIR is owned by another account and the timer would run its update.sh as root: anyone who can write there gets root. Prefer --user, or chown the checkout to root."
+  fi
   if use_systemd; then
     local d; d="$(unit_dir)"
     if [[ "$MODE" == system ]]; then $SUDO mkdir -p "$d"; else mkdir -p "$d"; fi
@@ -267,7 +271,8 @@ if [[ "${SKIP_BUILD:-0}" -eq 0 ]]; then
   info "rebuilding and reinstalling ($([[ " ${args[*]} " == *" --no-deps "* ]] && echo 'OS packages skipped' || echo 'OS packages and helper tools refreshed'))..."
   if ! bash ./install.sh "${args[@]}" 2>&1 | { if [[ $QUIET -eq 1 ]]; then cat >> "${LOG:-/dev/null}"; else cat; fi; }; then
     warn "the update failed: restoring the previous version of the source ($old)"
-    git reset --hard "$old" >/dev/null 2>&1 || true
+    # only undo a pull this run made; a plain rebuild failure must never discard the working tree
+    if [[ "$(git rev-parse --short HEAD)" != "$old" ]]; then git reset --hard "$old" >/dev/null 2>&1 || true; fi
     [[ $stashed -eq 1 ]] && git stash pop --quiet 2>/dev/null || true
     die "update failed; the previously installed version is unchanged"
   fi
@@ -282,6 +287,7 @@ upgrade_tools() {
       tool="$(basename "$venv")"
       case "$tool" in
         sherlock) pkg=sherlock-project ;;
+        xtf) continue ;;   # pinned to a reviewed commit by install.sh; never upgraded from a package index
         theHarvester) pkg="git+https://github.com/laramies/theHarvester.git" ;;
         *) pkg="$tool" ;;
       esac
